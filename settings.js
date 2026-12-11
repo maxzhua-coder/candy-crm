@@ -59,7 +59,10 @@ function renderSettings() {
           <td>UD_${u.display_name}</td>
           <td>UD_${u.username}</td>
           <td style="text-align:center">${u.role === 'admin' ? 'Так' : 'Ні'}</td>
-          <td><button class="btn btn-blue" style="padding:4px 8px" onclick="restoreUser(${u.id})">Відновити</button></td>
+          <td>
+            <button class="btn btn-blue" style="padding:4px 8px" onclick="restoreUser(${u.id})">Відновити</button>
+            <button class="btn btn-red" style="padding:4px 8px" onclick="hardDeleteUser(${u.id})">Знищити</button>
+          </td>
         </tr>`;
       }
       return `<tr>
@@ -70,7 +73,7 @@ function renderSettings() {
           <option value="partner" ${u.role!=='admin'?'selected':''}>Ні</option>
         </select></td>
         <td>
-          ${u.id !== curUser.id ? `<button class="btn btn-red" style="padding:4px 8px" onclick="deleteUser(${u.id})">Вид.</button>` : '<span style="color:#94a3b8; font-size:12px">Поточний</span>'}
+          ${u.id !== curUser.id ? `<button class="btn btn-red" style="padding:4px 8px" onclick="deleteUser(${u.id}, '${u.display_name}')">Вид.</button>` : '<span style="color:#94a3b8; font-size:12px">Поточний</span>'}
         </td>
       </tr>`;
     }).join("");
@@ -182,16 +185,31 @@ async function saveAllUsers() {
   loadAll();
 }
 
-async function deleteUser(id) {
-  if (confirm("Видалити цього користувача?")) {
-    await db.from("users").update({ is_active: false }).eq("id", id);
-    loadAll();
+async function deleteUser(id, dispName) {
+  const hasOps = journal.some(j => j.responsible === dispName || j.outlet_from === dispName || j.outlet_to === dispName);
+  if (hasOps) {
+    if (confirm(`По користувачу "${dispName}" вже є операції в журналі. Перенести його в архів (UD_), щоб не зламати звіти?`)) {
+      await db.from("users").update({ is_active: false }).eq("id", id);
+      loadAll();
+    }
+  } else {
+    if (confirm(`Видалити користувача "${dispName}" з бази назавжди?`)) {
+      await db.from("users").delete().eq("id", id);
+      loadAll();
+    }
   }
 }
 
 async function restoreUser(id) {
   await db.from("users").update({ is_active: true }).eq("id", id);
   loadAll();
+}
+
+async function hardDeleteUser(id) {
+  if (confirm("Знищити запис з бази назавжди?")) {
+    await db.from("users").delete().eq("id", id);
+    loadAll();
+  }
 }
 
 async function addOutlet() {
