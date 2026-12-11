@@ -39,7 +39,6 @@ function renderSellersTab() {
   const isAdmin = curUser && curUser.role === "admin";
   const today = new Date().toISOString().slice(0, 10);
 
-  // Знаходимо ID найсвіжішої ставки для кожного продавця
   const latestRateIds = new Set();
   allSellers.forEach(s => {
     const sRates = rates
@@ -88,7 +87,7 @@ function renderSellersTab() {
       const sel = allSellers.find(s => s.id === r.seller_id);
       const selName = sel ? (sel.is_active ? sel.name : `UD_${sel.name}`) : "—";
       const cls = latestRateIds.has(r.id) ? "class='posted'" : "";
-      return `<tr ${cls}><td>${r.effective_date}</td><td><b>${selName}</b></td><td>${r.fixed_rate} грн</td><td>${r.percent_rate}%</td><td>${r.min_daily || 0} грн</td></tr>`;
+      return `<tr ${cls}><td>${fmtDate(r.effective_date)}</td><td><b>${selName}</b></td><td>${r.fixed_rate} грн</td><td>${r.percent_rate}%</td><td>${r.min_daily || 0} грн</td></tr>`;
     }).join("");
   } else {
     rateRows = rates.map(r => {
