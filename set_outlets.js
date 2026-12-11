@@ -71,7 +71,7 @@ function renderOutletsTab() {
     prRows = outletPrices.map(p => {
       const tt = allOutlets.find(o => o.id === p.outlet_id);
       const ttName = tt ? (tt.is_active ? tt.name : `UD_${tt.name}`) : "—";
-      return `<tr><td>${p.effective_date}</td><td><b>${ttName}</b></td><td>${p.price} грн</td></tr>`;
+      return `<tr><td>${fmtDate(p.effective_date)}</td><td><b>${ttName}</b></td><td>${p.price} грн</td></tr>`;
     }).join("");
   } else {
     prRows = outletPrices.map(p => {
