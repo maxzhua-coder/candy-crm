@@ -2,22 +2,36 @@ const SUPABASE_URL = "https://ankebhtycohxatxtcsgm.supabase.co";
 const SUPABASE_KEY = "sb_publishable_SfCCI_o55Uz4d6Qmfth6mA_JUgw2Ba6";
 
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-let curUser = null, outlets = [], sellers = [], suppliers = [], users = [], allUsers = [], rates = [], journal = [];
+let curUser = null, outlets = [], allOutlets = [], outletPrices = [], sellers = [], suppliers = [], users = [], allUsers = [], rates = [], journal = [];
 
 async function loadAll() {
-  const [r1, r2, r3, r4, r5, r6] = await Promise.all([
-    db.from("outlets").select("*").eq("is_active", true).order("id"),
+  const [r1, r2, r3, r4, r5, r6, r7] = await Promise.all([
+    db.from("outlets").select("*").order("id"),
+    db.from("outlet_prices").select("*").order("effective_date", { ascending: false }).order("id", { ascending: false }),
     db.from("sellers").select("*").eq("is_active", true).order("id"),
     db.from("suppliers").select("*").eq("is_active", true).order("id"),
     db.from("users").select("*").order("id"),
     db.from("salary_rates").select("*").order("effective_date", { ascending: false }),
     db.from("journal").select("*").order("op_date", { ascending: false }).order("id", { ascending: false })
   ]);
-  outlets = r1.data || []; sellers = r2.data || []; suppliers = r3.data || [];
-  allUsers = r4.data || [];
+  allOutlets = r1.data || [];
+  outlets = allOutlets.filter(o => o.is_active);
+  outletPrices = r2.data || [];
+  sellers = r3.data || [];
+  suppliers = r4.data || [];
+  allUsers = r5.data || [];
   users = allUsers.filter(u => u.is_active);
-  rates = r5.data || []; journal = r6.data || [];
+  rates = r6.data || [];
+  journal = r7.data || [];
   renderDashboard(); renderJournal(); renderCalc(); renderSettings();
+}
+
+function getOutletPrice(ttName, onDate) {
+  const tt = allOutlets.find(o => o.name === ttName);
+  if (!tt) return 0;
+  const d = onDate || new Date().toISOString().slice(0, 10);
+  const found = outletPrices.find(p => p.outlet_id === tt.id && p.effective_date <= d);
+  return found ? +found.price : (+tt.base_price || 0);
 }
 
 function getCoef(ttName) {
