@@ -14,8 +14,41 @@ function openAddSellerModal() {
   document.getElementById("modalBg").style.display = "flex";
 }
 
+function openAddRateModal() {
+  if (!sellers.length) return alert("Спочатку додайте хоча б одного продавця!");
+  const sOpts = sellers.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+  const today = new Date().toISOString().slice(0, 10);
+  document.getElementById("modalBody").innerHTML = `
+    <h3 style="margin-top:0">Нова ставка мотивації</h3>
+    <div class="form-group"><label>Дата початку дії</label><input id="mrDate" type="date" value="${today}"></div>
+    <div class="form-group"><label>Продавець</label><select id="mrSel">${sOpts}</select></div>
+    <div class="row2">
+      <div class="form-group"><label>Ставка за вихід (грн)</label><input id="mrFix" type="number" value="0"></div>
+      <div class="form-group"><label>Відсоток від каси (+%)</label><input id="mrPct" type="number" step="0.5" value="0"></div>
+    </div>
+    <div class="form-group"><label>Мінімалка за день (грн)</label><input id="mrMin" type="number" value="0"></div>
+    <div id="mrErr" style="color:red; font-size:13px; margin-top:6px"></div>
+    <div style="margin-top:14px; display:flex; gap:6px">
+      <button class="btn btn-green" onclick="saveNewRate()">Зберегти</button>
+      <button class="btn btn-gray" onclick="closeModal()">Відміна</button>
+    </div>`;
+  document.getElementById("modalBg").style.display = "flex";
+}
+
 function renderSellersTab() {
   const isAdmin = curUser && curUser.role === "admin";
+  const today = new Date().toISOString().slice(0, 10);
+
+  // Знаходимо ID найсвіжішої ставки для кожного продавця
+  const latestRateIds = new Set();
+  allSellers.forEach(s => {
+    const sRates = rates
+      .filter(r => r.seller_id === s.id)
+      .sort((a, b) => b.effective_date.localeCompare(a.effective_date) || b.id - a.id);
+    const activeToday = sRates.find(r => r.effective_date <= today) || sRates[0];
+    if (activeToday) latestRateIds.add(activeToday.id);
+  });
+
   const visible = allSellers
     .filter(s => s.is_active || showDeletedSellers)
     .sort((a, b) => (a.is_active === b.is_active) ? (a.id - b.id) : (a.is_active ? -1 : 1));
@@ -24,7 +57,11 @@ function renderSellersTab() {
   if (!editSellersMode || !isAdmin) {
     selRows = visible.map(s => {
       const p = s.is_active ? "" : "UD_";
-      const st = s.is_active ? "" : "style='color:#94a3b8; background:#f8fafc;'";
+      const sRates = rates.filter(r => r.seller_id === s.id);
+      const hasValidRate = sRates.some(r => (+r.fixed_rate > 0 || +r.percent_rate > 0 || +r.min_daily > 0));
+      let st = "";
+      if (!s.is_active) st = "style='color:#94a3b8; background:#f8fafc;'";
+      else if (!hasValidRate) st = "class='deleted'";
       const linkedTt = outlets.find(o => o.default_seller === s.name);
       return `<tr ${st}><td><b>${p}${s.name}</b></td><td>${linkedTt ? linkedTt.name : '—'}</td></tr>`;
     }).join("");
@@ -45,26 +82,31 @@ function renderSellersTab() {
   const selActions = !isAdmin ? "" : (!editSellersMode
     ? `<div class="sub-actions"><button class="btn btn-blue" onclick="editSellersMode=true; renderSettings();">Редагувати таблицю</button></div>`
     : `<div class="sub-actions"><button class="btn btn-blue" onclick="openAddSellerModal()">+ Додати</button><button class="btn btn-green" onclick="saveAllSellers()">Готово</button><button class="btn btn-gray" onclick="editSellersMode=false; renderSettings();">Відміна</button></div>`);
-
   let rateRows = "";
   if (!editRatesMode || !isAdmin) {
-    rateRows = sellers.map(s => {
-      const r = rates.find(rt => rt.seller_id === s.id);
-      return `<tr><td><b>${s.name}</b></td><td>${r ? r.fixed_rate : 0} грн</td><td>${r ? r.percent_rate : 0}%</td><td>${r ? (r.min_daily || 0) : 0} грн</td></tr>`;
+    rateRows = rates.map(r => {
+      const sel = allSellers.find(s => s.id === r.seller_id);
+      const selName = sel ? (sel.is_active ? sel.name : `UD_${sel.name}`) : "—";
+      const cls = latestRateIds.has(r.id) ? "class='posted'" : "";
+      return `<tr ${cls}><td>${r.effective_date}</td><td><b>${selName}</b></td><td>${r.fixed_rate} грн</td><td>${r.percent_rate}%</td><td>${r.min_daily || 0} грн</td></tr>`;
     }).join("");
   } else {
-    rateRows = sellers.map(s => {
-      const r = rates.find(rt => rt.seller_id === s.id);
-      return `<tr><td><b>${s.name}</b></td>
-        <td><input id="erFix_${s.id}" type="number" style="width:75px" value="${r ? r.fixed_rate : 0}"></td>
-        <td><input id="erPct_${s.id}" type="number" style="width:65px" step="0.5" value="${r ? r.percent_rate : 0}"></td>
-        <td><input id="erMin_${s.id}" type="number" style="width:75px" value="${r ? (r.min_daily || 0) : 0}"></td></tr>`;
+    rateRows = rates.map(r => {
+      const sOpts = allSellers.map(s => `<option value="${s.id}" ${r.seller_id===s.id?'selected':''}>${s.name}</option>`).join("");
+      return `<tr>
+        <td><input id="erDate_${r.id}" type="date" style="width:auto" value="${r.effective_date}"></td>
+        <td><select id="erSel_${r.id}">${sOpts}</select></td>
+        <td><input id="erFix_${r.id}" type="number" style="width:75px" value="${r.fixed_rate}"></td>
+        <td><input id="erPct_${r.id}" type="number" style="width:65px" step="0.5" value="${r.percent_rate}"></td>
+        <td><input id="erMin_${r.id}" type="number" style="width:75px" value="${r.min_daily || 0}"></td>
+        <td><button class="btn btn-red" style="padding:4px 8px" onclick="deleteRate(${r.id})">Вид.</button></td>
+      </tr>`;
     }).join("");
   }
 
   const rateActions = !isAdmin ? "" : (!editRatesMode
     ? `<div class="sub-actions"><button class="btn btn-blue" onclick="editRatesMode=true; renderSettings();">Редагувати таблицю</button></div>`
-    : `<div class="sub-actions"><button class="btn btn-green" onclick="saveAllRates()">Готово</button><button class="btn btn-gray" onclick="editRatesMode=false; renderSettings();">Відміна</button></div>`);
+    : `<div class="sub-actions"><button class="btn btn-blue" onclick="openAddRateModal()">+ Додати</button><button class="btn btn-green" onclick="saveAllRates()">Готово</button><button class="btn btn-gray" onclick="editRatesMode=false; renderSettings();">Відміна</button></div>`);
 
   return `
     <h3 style="margin-top:0; margin-bottom:8px">Продавці</h3>
@@ -78,10 +120,11 @@ function renderSellersTab() {
     <h3 style="margin-top:0; margin-bottom:8px">Мотивація продавців</h3>
     ${rateActions}
     <table class="tbl-compact">
-      <tr><th>Продавець</th><th>Ставка</th><th>+%</th><th>Мін. за день</th></tr>
+      <tr><th>Дата</th><th>Продавець</th><th>Ставка</th><th>+%</th><th>Мін. за день</th>${(editRatesMode && isAdmin)?'<th>Дії</th>':''}</tr>
       ${rateRows}
     </table>`;
 }
+
 async function saveNewSeller() {
   const name = document.getElementById("msName").value.trim();
   const ttId = document.getElementById("msTt").value;
@@ -116,15 +159,34 @@ async function deleteSeller(id, name) {
 async function restoreSeller(id) { await db.from("sellers").update({ is_active: true }).eq("id", id); loadAll(); }
 async function hardDeleteSeller(id) { if (confirm("Знищити запис назавжди?")) { await db.from("sellers").delete().eq("id", id); loadAll(); } }
 
+async function saveNewRate() {
+  const effective_date = document.getElementById("mrDate").value;
+  const seller_id = +document.getElementById("mrSel").value;
+  const fixed_rate = +document.getElementById("mrFix").value || 0;
+  const percent_rate = +document.getElementById("mrPct").value || 0;
+  const min_daily = +document.getElementById("mrMin").value || 0;
+  if (!effective_date || !seller_id) { document.getElementById("mrErr").innerText = "Заповніть дату та продавця!"; return; }
+  await db.from("salary_rates").insert({ seller_id, effective_date, fixed_rate, percent_rate, min_daily });
+  closeModal(); loadAll();
+}
+
 async function saveAllRates() {
-  for (const s of sellers) {
-    const fEl = document.getElementById(`erFix_${s.id}`), pEl = document.getElementById(`erPct_${s.id}`), mEl = document.getElementById(`erMin_${s.id}`);
-    if (fEl && pEl && mEl) {
-      const fixed_rate = +fEl.value || 0, percent_rate = +pEl.value || 0, min_daily = +mEl.value || 0;
-      const existing = rates.find(rt => rt.seller_id === s.id);
-      if (existing) await db.from("salary_rates").update({ fixed_rate, percent_rate, min_daily }).eq("id", existing.id);
-      else await db.from("salary_rates").insert({ seller_id: s.id, effective_date: "2020-01-01", fixed_rate, percent_rate, min_daily });
+  for (const r of rates) {
+    const dEl = document.getElementById(`erDate_${r.id}`), sEl = document.getElementById(`erSel_${r.id}`);
+    const fEl = document.getElementById(`erFix_${r.id}`), pEl = document.getElementById(`erPct_${r.id}`), mEl = document.getElementById(`erMin_${r.id}`);
+    if (dEl && sEl && fEl && pEl && mEl && dEl.value) {
+      await db.from("salary_rates").update({
+        effective_date: dEl.value,
+        seller_id: +sEl.value,
+        fixed_rate: +fEl.value || 0,
+        percent_rate: +pEl.value || 0,
+        min_daily: +mEl.value || 0
+      }).eq("id", r.id);
     }
   }
   editRatesMode = false; loadAll();
+}
+
+async function deleteRate(id) {
+  if (confirm("Видалити цей запис мотивації?")) { await db.from("salary_rates").delete().eq("id", id); loadAll(); }
 }
