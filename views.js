@@ -29,7 +29,8 @@ function renderDashboard() {
       if (j.outlet_from === t.name && ["Переміщення", "Спецціна", "Списання", "Взяв додому"].includes(j.op_type)) { s -= +j.amount_sell; b -= +j.amount_buy; }
     });
     const m = b > 0 ? ((s / b - 1) * 100).toFixed(1) : "0.0";
-    ttHtml += `<div class="card"><div class="card-title">${t.name} (${t.base_price} грн/кг)</div><div class="card-val">${s.toFixed(0)} грн</div><div class="card-sub">Закупівля: ${b.toFixed(0)} грн | Націнка: ${m}%</div></div>`;
+    const curPrice = getOutletPrice(t.name);
+    ttHtml += `<div class="card"><div class="card-title">${t.name} (${curPrice} грн/кг)</div><div class="card-val">${s.toFixed(0)} грн</div><div class="card-sub">Закупівля: ${b.toFixed(0)} грн | Націнка: ${m}%</div></div>`;
   });
 
   document.getElementById("tabHome").innerHTML = `
@@ -56,7 +57,7 @@ function renderJournal() {
       if (j.status !== "posted") btns += `<button class="btn btn-green" style="padding:3px 7px" onclick="setStatus(${j.id},'posted')">Провести</button> `;
       if (j.status !== "deleted") btns += `<button class="btn btn-red" style="padding:3px 7px" onclick="setStatus(${j.id},'deleted')">Вид.</button>`;
     }
-    trs += `<tr class="${j.status}"><td>${j.id}</td><td>${j.op_date}</td><td><b>${j.op_type}</b><br><small>${j.comment||""}</small></td><td>${j.outlet_from||""}</td><td>${j.outlet_to||j.supplier||j.seller||""}</td><td>${sum.toFixed(2)}</td><td>${j.responsible||""}</td><td>${btns}</td></tr>`;
+    trs += `<tr class="${j.status}"><td>${j.id}</td><td>${fmtDate(j.op_date)}</td><td><b>${j.op_type}</b><br><small>${j.comment||""}</small></td><td>${j.outlet_from||""}</td><td>${j.outlet_to||j.supplier||j.seller||""}</td><td>${sum.toFixed(2)}</td><td>${j.responsible||""}</td><td>${btns}</td></tr>`;
   });
 
   document.getElementById("tabJournal").innerHTML = `
