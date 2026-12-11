@@ -33,6 +33,10 @@ function enterApp(userObj) {
   document.getElementById("uName").innerText = curUser.display_name;
   document.getElementById("uRole").innerText = curUser.role === "admin" ? "(Адмін)" : "(Партнер)";
   if (curUser.role !== "admin") document.getElementById("btnNavSet").classList.add("hidden");
+  
+  let savedTab = localStorage.getItem("candy_tab") || "tabHome";
+  if (savedTab === "tabSet" && curUser.role !== "admin") savedTab = "tabHome";
+  showTab(savedTab);
   loadAll();
 }
 
@@ -80,12 +84,23 @@ async function doLogin() {
 
 function logout() {
   localStorage.removeItem("candy_user");
+  localStorage.removeItem("candy_tab");
   location.reload();
 }
 
 function showTab(id, btn) {
-  ["tabHome", "tabJournal", "tabCalc", "tabSet"].forEach(t => document.getElementById(t).classList.add("hidden"));
-  document.getElementById(id).classList.remove("hidden");
-  document.querySelectorAll(".nav button").forEach(b => b.classList.remove("active"));
-  btn.classList.add("active");
+  ["tabHome", "tabJournal", "tabCalc", "tabSet"].forEach(t => {
+    const el = document.getElementById(t);
+    if (el) el.classList.add("hidden");
+  });
+  const target = document.getElementById(id);
+  if (target) target.classList.remove("hidden");
+  localStorage.setItem("candy_tab", id);
+  
+  document.querySelectorAll(".nav button").forEach(b => {
+    b.classList.remove("active");
+    if (btn ? b === btn : (b.getAttribute("onclick") && b.getAttribute("onclick").includes(id))) {
+      b.classList.add("active");
+    }
+  });
 }
