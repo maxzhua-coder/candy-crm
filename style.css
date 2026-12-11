@@ -32,3 +32,8 @@ tr.deleted { background: #fee2e2; color: #991b1b; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hidden { display: none !important; }
 .login-box { max-width: 360px; margin: 60px auto; background: #fff; padding: 24px; border-radius: 10px; border: 1px solid var(--border); }
+.set-layout { display: grid; grid-template-columns: 210px 1fr; gap: 14px; align-items: start; }
+.set-menu { display: flex; flex-direction: column; gap: 6px; background: #fff; padding: 10px; border-radius: 8px; border: 1px solid var(--border); }
+.set-menu button { text-align: left; padding: 9px 12px; border: none; background: transparent; border-radius: 6px; cursor: pointer; font-weight: 600; color: var(--text); }
+.set-menu button.active { background: var(--primary); color: #fff; }
+@media (max-width: 700px) { .set-layout { grid-template-columns: 1fr; } .set-menu { flex-direction: row; overflow-x: auto; } }
