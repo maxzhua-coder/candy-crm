@@ -4,14 +4,20 @@ const SUPABASE_KEY = "sb_publishable_SfCCI_o55Uz4d6Qmfth6mA_JUgw2Ba6";
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let curUser = null, outlets = [], sellers = [], suppliers = [], users = [], rates = [], journal = [];
 
-window.onload = async function() {
-  const { data } = await db.from("users").select("id").limit(1);
-  if (!data || data.length === 0) {
-    document.getElementById("setupScreen").classList.remove("hidden");
-  } else {
+async function initApp() {
+  try {
+    const { data, error } = await db.from("users").select("id").limit(1);
+    if (!error && (!data || data.length === 0)) {
+      document.getElementById("setupScreen").classList.remove("hidden");
+    } else {
+      document.getElementById("loginScreen").classList.remove("hidden");
+    }
+  } catch (e) {
     document.getElementById("loginScreen").classList.remove("hidden");
   }
-};
+}
+initApp();
+
 
 async function finishSetup() {
   const sName = document.getElementById("sName").value.trim();
