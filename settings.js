@@ -1,7 +1,9 @@
 let activeSetTab = "stUsers";
+let editUsersMode = false;
 
 function showSetTab(id, btn) {
   activeSetTab = id;
+  editUsersMode = false;
   ["stUsers", "stOutlets", "stSellers", "stSuppliers", "stExpenses"].forEach(t => {
     document.getElementById(t).classList.add("hidden");
   });
@@ -10,8 +12,50 @@ function showSetTab(id, btn) {
   btn.classList.add("active");
 }
 
+function toggleEditUsers() {
+  editUsersMode = !editUsersMode;
+  renderSettings();
+}
+
+function openAddUserModal() {
+  document.getElementById("modalBody").innerHTML = `
+    <h3 style="margin-top:0">Новий користувач</h3>
+    <div class="form-group"><label>Ім'я (для звітів та гаманця)</label><input id="muName" placeholder="Напр. Олександр"></div>
+    <div class="form-group"><label>Логін для входу</label><input id="muLogin" placeholder="Напр. alex"></div>
+    <div class="form-group"><label>Пароль</label><input id="muPass" type="password"></div>
+    <div class="form-group"><label>Права адміністратора</label>
+      <select id="muAdmin"><option value="partner">Ні</option><option value="admin">Так</option></select>
+    </div>
+    <div style="margin-top:14px; display:flex; gap:6px">
+      <button class="btn btn-green" onclick="saveNewUser()">Зберегти</button>
+      <button class="btn btn-gray" onclick="closeModal()">Відміна</button>
+    </div>`;
+  document.getElementById("modalBg").style.display = "flex";
+}
+
 function renderSettings() {
-  const uRows = users.map(u => `<tr><td>${u.display_name}</td><td>${u.username}</td><td>${u.role==='admin'?'Адмін':'Партнер'}</td></tr>`).join("");
+  let uRows = "";
+  if (!editUsersMode) {
+    uRows = users.map(u => `<tr>
+      <td><b>${u.display_name}</b></td>
+      <td>${u.username}</td>
+      <td>${u.role === 'admin' ? 'Так' : 'Ні'}</td>
+    </tr>`).join("");
+  } else {
+    uRows = users.map(u => `<tr>
+      <td><input id="euName_${u.id}" value="${u.display_name}"></td>
+      <td><input id="euLogin_${u.id}" value="${u.username}"></td>
+      <td><select id="euRole_${u.id}">
+        <option value="admin" ${u.role==='admin'?'selected':''}>Так</option>
+        <option value="partner" ${u.role!=='admin'?'selected':''}>Ні</option>
+      </select></td>
+      <td>
+        <button class="btn btn-green" style="padding:4px 8px" onclick="updateUser(${u.id})">Ок</button>
+        ${u.id !== curUser.id ? `<button class="btn btn-red" style="padding:4px 8px" onclick="deleteUser(${u.id})">Вид.</button>` : ''}
+      </td>
+    </tr>`).join("");
+  }
+
   const ttRows = outlets.map(o => `<tr><td><b>${o.name}</b></td><td>${o.base_price} грн</td><td>${o.has_cashless?'Так':'Ні'}</td><td>${o.default_seller||'-'}</td></tr>`).join("");
   const selRows = sellers.map(s => {
     const r = rates.find(rt => rt.seller_id === s.id);
@@ -31,11 +75,17 @@ function renderSettings() {
       </div>
       <div>
         <div id="stUsers" class="card ${activeSetTab==='stUsers'?'':'hidden'}">
-          <h3>Користувачі системи</h3>
-          <table><tr><th>Ім'я</th><th>Логін</th><th>Роль</th></tr>${uRows}</table><hr>
-          <div class="row2"><input id="nuName" placeholder="Ім'я (напр. Олександр)"><input id="nuLogin" placeholder="Логін"></div>
-          <div class="row2" style="margin-top:8px"><input id="nuPass" placeholder="Пароль"><select id="nuRole"><option value="partner">Партнер (Чернетки і Звіти)</option><option value="admin">Адміністратор (Повний доступ)</option></select></div>
-          <button class="btn btn-blue" style="margin-top:8px" onclick="addUser()">+ Додати користувача</button>
+          <div class="head-bar">
+            <h3 style="margin:0">Користувачі системи</h3>
+            <div>
+              <button class="btn btn-blue" onclick="openAddUserModal()">+ Додати</button>
+              <button class="btn btn-gray" onclick="toggleEditUsers()">${editUsersMode ? 'Готово' : 'Редагувати таблицю'}</button>
+            </div>
+          </div>
+          <table class="tbl-compact">
+            <tr><th>Ім'я</th><th>Логін</th><th>Права адміністратора</th>${editUsersMode?'<th>Дії</th>':''}</tr>
+            ${uRows}
+          </table>
         </div>
         <div id="stOutlets" class="card ${activeSetTab==='stOutlets'?'':'hidden'}">
           <h3>Торгові точки</h3>
@@ -74,9 +124,31 @@ function renderSettings() {
     </div>`;
 }
 
-async function addUser() {
-  const display_name = document.getElementById("nuName").value.trim(), username = document.getElementById("nuLogin").value.trim(), password = document.getElementById("nuPass").value.trim(), role = document.getElementById("nuRole").value;
-  if (display_name && username && password) { await db.from("users").insert({ display_name, username, password, role }); loadAll(); }
+async function saveNewUser() {
+  const display_name = document.getElementById("muName").value.trim();
+  const username = document.getElementById("muLogin").value.trim();
+  const password = document.getElementById("muPass").value.trim();
+  const role = document.getElementById("muAdmin").value;
+  if (!display_name || !username || !password) return alert("Заповніть усі поля!");
+  await db.from("users").insert({ display_name, username, password, role });
+  closeModal(); loadAll();
+}
+
+async function updateUser(id) {
+  const display_name = document.getElementById(`euName_${id}`).value.trim();
+  const username = document.getElementById(`euLogin_${id}`).value.trim();
+  const role = document.getElementById(`euRole_${id}`).value;
+  if (display_name && username) {
+    await db.from("users").update({ display_name, username, role }).eq("id", id);
+    loadAll();
+  }
+}
+
+async function deleteUser(id) {
+  if (confirm("Видалити цього користувача?")) {
+    await db.from("users").update({ is_active: false }).eq("id", id);
+    loadAll();
+  }
 }
 
 async function addOutlet() {
