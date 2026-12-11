@@ -24,8 +24,32 @@ function renderAuthScreens() {
     <div id="lErr" style="color:red; margin-top:8px; font-size:13px"></div>`;
 }
 
+function enterApp(userObj) {
+  curUser = userObj;
+  localStorage.setItem("candy_user", JSON.stringify(userObj));
+  document.getElementById("setupScreen").classList.add("hidden");
+  document.getElementById("loginScreen").classList.add("hidden");
+  document.getElementById("appScreen").classList.remove("hidden");
+  document.getElementById("uName").innerText = curUser.display_name;
+  document.getElementById("uRole").innerText = curUser.role === "admin" ? "(Адмін)" : "(Партнер)";
+  if (curUser.role !== "admin") document.getElementById("btnNavSet").classList.add("hidden");
+  loadAll();
+}
+
 async function initApp() {
   renderAuthScreens();
+  const saved = localStorage.getItem("candy_user");
+  if (saved) {
+    try {
+      const u = JSON.parse(saved);
+      const { data } = await db.from("users").select("*").eq("id", u.id).eq("is_active", true);
+      if (data && data.length > 0) {
+        enterApp(data[0]);
+        return;
+      }
+    } catch (e) {}
+    localStorage.removeItem("candy_user");
+  }
   try {
     const { data, error } = await db.from("users").select("id").limit(1);
     if (!error && (!data || data.length === 0)) document.getElementById("setupScreen").classList.remove("hidden");
@@ -51,16 +75,13 @@ async function doLogin() {
   const u = document.getElementById("lUser").value.trim(), p = document.getElementById("lPass").value.trim();
   const { data, error } = await db.from("users").select("*").eq("username", u).eq("password", p).eq("is_active", true);
   if (error || !data.length) { document.getElementById("lErr").innerText = "Невірний логін або пароль"; return; }
-  curUser = data[0];
-  document.getElementById("loginScreen").classList.add("hidden");
-  document.getElementById("appScreen").classList.remove("hidden");
-  document.getElementById("uName").innerText = curUser.display_name;
-  document.getElementById("uRole").innerText = curUser.role === "admin" ? "(Адмін)" : "(Партнер)";
-  if (curUser.role !== "admin") document.getElementById("btnNavSet").classList.add("hidden");
-  loadAll();
+  enterApp(data[0]);
 }
 
-function logout() { location.reload(); }
+function logout() {
+  localStorage.removeItem("candy_user");
+  location.reload();
+}
 
 function showTab(id, btn) {
   ["tabHome", "tabJournal", "tabCalc", "tabSet"].forEach(t => document.getElementById(t).classList.add("hidden"));
