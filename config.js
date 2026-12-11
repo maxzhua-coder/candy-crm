@@ -1,0 +1,30 @@
+const SUPABASE_URL = "https://ankebhtycohxatxtcsgm.supabase.co";
+const SUPABASE_KEY = "sb_publishable_SfCCI_o55Uz4d6Qmfth6mA_JUgw2Ba6";
+
+
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let curUser = null, outlets = [], sellers = [], suppliers = [], users = [], rates = [], journal = [];
+
+async function loadAll() {
+  const [r1, r2, r3, r4, r5, r6] = await Promise.all([
+    db.from("outlets").select("*").eq("is_active", true).order("id"),
+    db.from("sellers").select("*").eq("is_active", true).order("id"),
+    db.from("suppliers").select("*").eq("is_active", true).order("id"),
+    db.from("users").select("*").eq("is_active", true).order("id"),
+    db.from("salary_rates").select("*").order("effective_date", { ascending: false }),
+    db.from("journal").select("*").order("op_date", { ascending: false }).order("id", { ascending: false })
+  ]);
+  outlets = r1.data || []; sellers = r2.data || []; suppliers = r3.data || [];
+  users = r4.data || []; rates = r5.data || []; journal = r6.data || [];
+  renderDashboard(); renderJournal(); renderCalc(); renderSettings();
+}
+
+function getCoef(ttName) {
+  const posted = journal.filter(j => j.status === "posted");
+  let s = 0, b = 0;
+  posted.forEach(j => {
+    if (j.outlet_to === ttName && ["Закупівля", "Стартовий залишок товару"].includes(j.op_type)) { s += +j.amount_sell; b += +j.amount_buy; }
+    if (j.outlet_to === ttName && j.op_type === "Переміщення") { s += (+j.amount_sell_to || +j.amount_sell); b += +j.amount_buy; }
+  });
+  return b > 0 ? (s / b) : 1.4;
+}
