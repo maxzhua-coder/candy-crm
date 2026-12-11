@@ -1,8 +1,15 @@
 const SUPABASE_URL = "https://ankebhtycohxatxtcsgm.supabase.co";
 const SUPABASE_KEY = "sb_publishable_SfCCI_o55Uz4d6Qmfth6mA_JUgw2Ba6";
 
+
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let curUser = null, outlets = [], allOutlets = [], outletPrices = [], sellers = [], allSellers = [], suppliers = [], users = [], allUsers = [], rates = [], journal = [];
+
+function fmtDate(d) {
+  if (!d) return "—";
+  const p = d.split("-");
+  return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : d;
+}
 
 async function loadAll() {
   const [r1, r2, r3, r4, r5, r6, r7] = await Promise.all([
