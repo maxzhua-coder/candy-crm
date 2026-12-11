@@ -20,9 +20,9 @@ function toggleEditUsers() {
 function openAddUserModal() {
   document.getElementById("modalBody").innerHTML = `
     <h3 style="margin-top:0">Новий користувач</h3>
-    <div class="form-group"><label>Ім'я (для звітів та гаманця)</label><input id="muName" placeholder="Напр. Олександр"></div>
-    <div class="form-group"><label>Логін для входу</label><input id="muLogin" placeholder="Напр. alex"></div>
-    <div class="form-group"><label>Пароль</label><input id="muPass" type="password"></div>
+    <div class="form-group"><label>Ім'я (для звітів та гаманця)</label><input id="muName" autocomplete="off" placeholder="Напр. Олександр"></div>
+    <div class="form-group"><label>Логін для входу</label><input id="muLogin" autocomplete="new-password" placeholder="Напр. alex"></div>
+    <div class="form-group"><label>Пароль</label><input id="muPass" type="text" autocomplete="new-password" placeholder="Введіть пароль"></div>
     <div class="form-group"><label>Права адміністратора</label>
       <select id="muAdmin"><option value="partner">Ні</option><option value="admin">Так</option></select>
     </div>
