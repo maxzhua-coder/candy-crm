@@ -40,13 +40,13 @@ function renderSettings() {
     uRows = users.map(u => `<tr>
       <td><b>${u.display_name}</b></td>
       <td>${u.username}</td>
-      <td>${u.role === 'admin' ? 'Так' : 'Ні'}</td>
+      <td style="text-align:center">${u.role === 'admin' ? 'Так' : 'Ні'}</td>
     </tr>`).join("");
   } else {
     uRows = users.map(u => `<tr>
       <td><input id="euName_${u.id}" value="${u.display_name}"></td>
       <td><input id="euLogin_${u.id}" value="${u.username}"></td>
-      <td><select id="euRole_${u.id}">
+      <td style="text-align:center"><select id="euRole_${u.id}">
         <option value="admin" ${u.role==='admin'?'selected':''}>Так</option>
         <option value="partner" ${u.role!=='admin'?'selected':''}>Ні</option>
       </select></td>
@@ -76,15 +76,13 @@ function renderSettings() {
       </div>
       <div>
         <div id="stUsers" class="card ${activeSetTab==='stUsers'?'':'hidden'}">
-          <div class="head-bar">
-            <h3 style="margin:0">Користувачі системи</h3>
-            <div>
-              <button class="btn btn-blue" onclick="openAddUserModal()">+ Додати</button>
-              <button class="btn btn-gray" onclick="toggleEditUsers()">${editUsersMode ? 'Готово' : 'Редагувати таблицю'}</button>
-            </div>
+          <h3 style="margin-top:0; margin-bottom:10px">Користувачі системи</h3>
+          <div class="sub-actions">
+            <button class="btn btn-blue" onclick="openAddUserModal()">+ Додати</button>
+            <button class="btn btn-gray" onclick="toggleEditUsers()">${editUsersMode ? 'Готово' : 'Редагувати таблицю'}</button>
           </div>
           <table class="tbl-compact">
-            <tr><th>Ім'я</th><th>Логін</th><th>Права адміністратора</th>${editUsersMode?'<th>Дії</th>':''}</tr>
+            <tr><th>Ім'я</th><th>Логін</th><th style="width:110px; text-align:center">Адмін</th>${editUsersMode?'<th>Дії</th>':''}</tr>
             ${uRows}
           </table>
         </div>
