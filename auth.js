@@ -31,11 +31,9 @@ function enterApp(userObj) {
   document.getElementById("loginScreen").classList.add("hidden");
   document.getElementById("appScreen").classList.remove("hidden");
   document.getElementById("uName").innerText = curUser.display_name;
-  document.getElementById("uRole").innerText = curUser.role === "admin" ? "(Адмін)" : "(Партнер)";
-  if (curUser.role !== "admin") document.getElementById("btnNavSet").classList.add("hidden");
+  document.getElementById("uRole").innerText = curUser.role === "admin" ? "(Адмін)" : "(Користувач)";
   
-  let savedTab = localStorage.getItem("candy_tab") || "tabHome";
-  if (savedTab === "tabSet" && curUser.role !== "admin") savedTab = "tabHome";
+  const savedTab = localStorage.getItem("candy_tab") || "tabHome";
   showTab(savedTab);
   loadAll();
 }
