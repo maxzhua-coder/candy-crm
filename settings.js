@@ -1,5 +1,6 @@
 let activeSetTab = "stUsers";
 let editUsersMode = false;
+let showDeletedUsers = false;
 
 function showSetTab(id, btn) {
   activeSetTab = id;
@@ -10,6 +11,11 @@ function showSetTab(id, btn) {
   document.getElementById(id).classList.remove("hidden");
   document.querySelectorAll(".set-menu button").forEach(b => b.classList.remove("active"));
   btn.classList.add("active");
+}
+
+function toggleShowDeletedUsers(checked) {
+  showDeletedUsers = checked;
+  renderSettings();
 }
 
 function startEditUsers() {
@@ -40,10 +46,14 @@ function openAddUserModal() {
 }
 
 function renderSettings() {
-  const sortedUsers = [...allUsers].sort((a, b) => (a.is_active === b.is_active) ? (a.id - b.id) : (a.is_active ? -1 : 1));
+  const isAdmin = curUser && curUser.role === "admin";
+  const visibleUsers = allUsers
+    .filter(u => u.is_active || showDeletedUsers)
+    .sort((a, b) => (a.is_active === b.is_active) ? (a.id - b.id) : (a.is_active ? -1 : 1));
+
   let uRows = "";
-  if (!editUsersMode) {
-    uRows = sortedUsers.map(u => {
+  if (!editUsersMode || !isAdmin) {
+    uRows = visibleUsers.map(u => {
       const prefix = u.is_active ? "" : "UD_";
       const rowStyle = u.is_active ? "" : "style='color:#94a3b8; background:#f8fafc;'";
       return `<tr ${rowStyle}>
@@ -53,7 +63,7 @@ function renderSettings() {
       </tr>`;
     }).join("");
   } else {
-    uRows = sortedUsers.map(u => {
+    uRows = visibleUsers.map(u => {
       if (!u.is_active) {
         return `<tr style="color:#94a3b8; background:#f8fafc;">
           <td>UD_${u.display_name}</td>
@@ -79,11 +89,16 @@ function renderSettings() {
     }).join("");
   }
 
-  const uActions = !editUsersMode
-    ? `<button class="btn btn-blue" onclick="startEditUsers()">Редагувати таблицю</button>`
-    : `<button class="btn btn-blue" onclick="openAddUserModal()">+ Додати</button>
-       <button class="btn btn-green" onclick="saveAllUsers()">Готово</button>
-       <button class="btn btn-gray" onclick="cancelEditUsers()">Відміна</button>`;
+  let uActions = "";
+  if (isAdmin) {
+    uActions = !editUsersMode
+      ? `<div class="sub-actions"><button class="btn btn-blue" onclick="startEditUsers()">Редагувати таблицю</button></div>`
+      : `<div class="sub-actions">
+           <button class="btn btn-blue" onclick="openAddUserModal()">+ Додати</button>
+           <button class="btn btn-green" onclick="saveAllUsers()">Готово</button>
+           <button class="btn btn-gray" onclick="cancelEditUsers()">Відміна</button>
+         </div>`;
+  }
 
   const ttRows = outlets.map(o => `<tr><td><b>${o.name}</b></td><td>${o.base_price} грн</td><td>${o.has_cashless?'Так':'Ні'}</td><td>${o.default_seller||'-'}</td></tr>`).join("");
   const selRows = sellers.map(s => {
@@ -104,10 +119,16 @@ function renderSettings() {
       </div>
       <div>
         <div id="stUsers" class="card ${activeSetTab==='stUsers'?'':'hidden'}">
-          <h3 style="margin-top:0; margin-bottom:10px">Користувачі системи</h3>
-          <div class="sub-actions">${uActions}</div>
+          <h3 style="margin-top:0; margin-bottom:8px">Користувачі системи</h3>
+          <div style="margin-bottom:10px">
+            <label style="font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:6px">
+              <input type="checkbox" ${showDeletedUsers?'checked':''} onchange="toggleShowDeletedUsers(this.checked)">
+              Показати видалені записи
+            </label>
+          </div>
+          ${uActions}
           <table class="tbl-compact">
-            <tr><th>Ім'я</th><th>Логін</th><th style="width:110px; text-align:center">Адмін</th>${editUsersMode?'<th>Дії</th>':''}</tr>
+            <tr><th>Ім'я</th><th>Логін</th><th style="width:110px; text-align:center">Адмін</th>${(editUsersMode && isAdmin)?'<th>Дії</th>':''}</tr>
             ${uRows}
           </table>
         </div>
