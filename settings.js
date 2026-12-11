@@ -35,26 +35,41 @@ function openAddUserModal() {
 }
 
 function renderSettings() {
+  const sortedUsers = [...allUsers].sort((a, b) => (a.is_active === b.is_active) ? (a.id - b.id) : (a.is_active ? -1 : 1));
   let uRows = "";
   if (!editUsersMode) {
-    uRows = users.map(u => `<tr>
-      <td><b>${u.display_name}</b></td>
-      <td>${u.username}</td>
-      <td style="text-align:center">${u.role === 'admin' ? 'Так' : 'Ні'}</td>
-    </tr>`).join("");
+    uRows = sortedUsers.map(u => {
+      const prefix = u.is_active ? "" : "UD_";
+      const rowStyle = u.is_active ? "" : "style='color:#94a3b8; background:#f8fafc;'";
+      return `<tr ${rowStyle}>
+        <td><b>${prefix}${u.display_name}</b></td>
+        <td>${prefix}${u.username}</td>
+        <td style="text-align:center">${u.role === 'admin' ? 'Так' : 'Ні'}</td>
+      </tr>`;
+    }).join("");
   } else {
-    uRows = users.map(u => `<tr>
-      <td><input id="euName_${u.id}" value="${u.display_name}"></td>
-      <td><input id="euLogin_${u.id}" value="${u.username}"></td>
-      <td style="text-align:center"><select id="euRole_${u.id}">
-        <option value="admin" ${u.role==='admin'?'selected':''}>Так</option>
-        <option value="partner" ${u.role!=='admin'?'selected':''}>Ні</option>
-      </select></td>
-      <td>
-        <button class="btn btn-green" style="padding:4px 8px" onclick="updateUser(${u.id})">Ок</button>
-        ${u.id !== curUser.id ? `<button class="btn btn-red" style="padding:4px 8px" onclick="deleteUser(${u.id}, '${u.username}')">Вид.</button>` : ''}
-      </td>
-    </tr>`).join("");
+    uRows = sortedUsers.map(u => {
+      if (!u.is_active) {
+        return `<tr style="color:#94a3b8; background:#f8fafc;">
+          <td>UD_${u.display_name}</td>
+          <td>UD_${u.username}</td>
+          <td style="text-align:center">${u.role === 'admin' ? 'Так' : 'Ні'}</td>
+          <td><button class="btn btn-blue" style="padding:4px 8px" onclick="restoreUser(${u.id}, '${u.username}')">Відновити</button></td>
+        </tr>`;
+      }
+      return `<tr>
+        <td><input id="euName_${u.id}" value="${u.display_name}"></td>
+        <td><input id="euLogin_${u.id}" value="${u.username}"></td>
+        <td style="text-align:center"><select id="euRole_${u.id}">
+          <option value="admin" ${u.role==='admin'?'selected':''}>Так</option>
+          <option value="partner" ${u.role!=='admin'?'selected':''}>Ні</option>
+        </select></td>
+        <td>
+          <button class="btn btn-green" style="padding:4px 8px" onclick="updateUser(${u.id})">Ок</button>
+          ${u.id !== curUser.id ? `<button class="btn btn-red" style="padding:4px 8px" onclick="deleteUser(${u.id}, '${u.username}')">Вид.</button>` : ''}
+        </td>
+      </tr>`;
+    }).join("");
   }
 
   const ttRows = outlets.map(o => `<tr><td><b>${o.name}</b></td><td>${o.base_price} грн</td><td>${o.has_cashless?'Так':'Ні'}</td><td>${o.default_seller||'-'}</td></tr>`).join("");
@@ -151,11 +166,16 @@ async function updateUser(id) {
   }
 }
 
-async function deleteUser(id, oldLogin) {
+async function deleteUser(id) {
   if (confirm("Видалити цього користувача?")) {
-    await db.from("users").update({ is_active: false, username: oldLogin + "_del_" + Date.now() }).eq("id", id);
+    await db.from("users").update({ is_active: false }).eq("id", id);
     loadAll();
   }
+}
+
+async function restoreUser(id) {
+  await db.from("users").update({ is_active: true }).eq("id", id);
+  loadAll();
 }
 
 async function addOutlet() {
