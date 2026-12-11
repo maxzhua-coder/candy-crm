@@ -28,11 +28,14 @@
 
 <div id="loginScreen" class="login-box hidden">
   <h2 style="margin-top:0">Вхід у систему обліку</h2>
-  <div class="form-group"><label>Логін</label><input id="lUser"></div>
-  <div class="form-group"><label>Пароль</label><input id="lPass" type="password"></div>
-  <button class="btn btn-blue" style="width:100%" onclick="doLogin()">Увійти</button>
+  <form onsubmit="event.preventDefault(); doLogin();">
+    <div class="form-group"><label>Логін</label><input id="lUser"></div>
+    <div class="form-group"><label>Пароль</label><input id="lPass" type="password"></div>
+    <button type="submit" class="btn btn-blue" style="width:100%">Увійти</button>
+  </form>
   <div id="lErr" style="color:red; margin-top:8px; font-size:13px"></div>
 </div>
+
 <div id="appScreen" class="hidden">
   <div class="topbar">
     <div><strong id="uName"></strong> <span id="uRole" style="font-size:12px; opacity:0.8"></span></div>
