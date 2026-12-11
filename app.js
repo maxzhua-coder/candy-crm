@@ -4,11 +4,38 @@ const SUPABASE_KEY = "sb_publishable_SfCCI_o55Uz4d6Qmfth6mA_JUgw2Ba6";
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let curUser = null, outlets = [], sellers = [], suppliers = [], users = [], rates = [], journal = [];
 
+window.onload = async function() {
+  const { data } = await db.from("users").select("id").limit(1);
+  if (!data || data.length === 0) {
+    document.getElementById("setupScreen").classList.remove("hidden");
+  } else {
+    document.getElementById("loginScreen").classList.remove("hidden");
+  }
+};
+
+async function finishSetup() {
+  const sName = document.getElementById("sName").value.trim();
+  const sUser = document.getElementById("sUser").value.trim();
+  const sPass = document.getElementById("sPass").value.trim();
+  if (!sName || !sUser || !sPass) { document.getElementById("sErr").innerText = "Заповніть усі поля адміністратора"; return; }
+  const toInsert = [{ username: sUser, password: sPass, display_name: sName, role: "admin" }];
+  if (document.getElementById("hasPartner").checked) {
+    const pName = document.getElementById("pName").value.trim();
+    const pUser = document.getElementById("pUser").value.trim();
+    const pPass = document.getElementById("pPass").value.trim();
+    if (!pName || !pUser || !pPass) { document.getElementById("sErr").innerText = "Заповніть усі поля партнера"; return; }
+    toInsert.push({ username: pUser, password: pPass, display_name: pName, role: "partner" });
+  }
+  const { error } = await db.from("users").insert(toInsert);
+  if (error) { document.getElementById("sErr").innerText = "Помилка збереження"; return; }
+  location.reload();
+}
+
 async function doLogin() {
   const u = document.getElementById("lUser").value.trim();
   const p = document.getElementById("lPass").value.trim();
   const { data, error } = await db.from("users").select("*").eq("username", u).eq("password", p).eq("is_active", true);
-  if (error || !data.length) { document.getElementById("lErr").innerText = "Помилка входу або невірний пароль"; return; }
+  if (error || !data.length) { document.getElementById("lErr").innerText = "Невірний логін або пароль"; return; }
   curUser = data[0];
   document.getElementById("loginScreen").classList.add("hidden");
   document.getElementById("appScreen").classList.remove("hidden");
@@ -50,6 +77,7 @@ function getCoef(ttName) {
   });
   return b > 0 ? (s / b) : 1.4;
 }
+
 function renderDashboard() {
   const posted = journal.filter(j => j.status === "posted");
   const drafts = journal.filter(j => j.status === "draft").length;
@@ -86,7 +114,6 @@ function renderDashboard() {
   });
   document.getElementById("ttCards").innerHTML = ttHtml;
 }
-
 function renderJournal() {
   const st = document.getElementById("fStatus").value;
   const rows = journal.filter(j => st === "all" || j.status === st);
@@ -107,6 +134,7 @@ async function setStatus(id, status) {
   await db.from("journal").update({ status }).eq("id", id);
   loadAll();
 }
+
 function renderCalc() {
   const posted = journal.filter(j => j.status === "posted");
   let supHtml = "";
@@ -163,17 +191,18 @@ function openModal(type) {
   const pOpts = users.map(u => `<option value="${u.display_name}">${u.display_name}</option>`).join("");
   const sOpts = sellers.map(s => `<option value="${s.name}">${s.name}</option>`).join("");
   const supOpts = suppliers.map(s => `<option value="${s.name}">${s.name}</option>`).join("");
+  const showResp = users.length > 1 ? "" : "hidden";
   const btns = `<div style="margin-top:12px; display:flex; gap:6px">${curUser.role==='admin'?`<button class="btn btn-green" onclick="saveOp('${type}','posted')">Провести</button>`:''}<button class="btn btn-yellow" onclick="saveOp('${type}','draft')">Записати</button><button class="btn btn-gray" onclick="closeModal()">Відміна</button></div>`;
 
   let h = "";
   if (type === "kasa") {
-    h = `<h3>Каса дня</h3><div class="row2"><div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${yest}"></div><div class="form-group"><label>Точка</label><select id="mTt" onchange="onTtChange()">${ttOpts}</select></div></div><div class="row2"><div class="form-group"><label>Готівка</label><input id="mCash" type="number" value="0"></div><div class="form-group" id="boxCashless"><label>Безготівка</label><input id="mCashless" type="number" value="0"></div></div><div class="row2"><div class="form-group"><label>Продавець</label><select id="mSeller">${sOpts}</select></div><div class="form-group"><label>Відповідальний</label><select id="mResp">${pOpts}</select></div></div><div class="form-group"><label>Коментар</label><input id="mComm"></div>${btns}`;
+    h = `<h3>Каса дня</h3><div class="row2"><div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${yest}"></div><div class="form-group"><label>Точка</label><select id="mTt" onchange="onTtChange()">${ttOpts}</select></div></div><div class="row2"><div class="form-group"><label>Готівка</label><input id="mCash" type="number" value="0"></div><div class="form-group" id="boxCashless"><label>Безготівка</label><input id="mCashless" type="number" value="0"></div></div><div class="row2"><div class="form-group"><label>Продавець</label><select id="mSeller">${sOpts}</select></div><div class="form-group ${showResp}"><label>Відповідальний</label><select id="mResp">${pOpts}</select></div></div><div class="form-group"><label>Коментар</label><input id="mComm"></div>${btns}`;
   } else if (type === "buy") {
-    h = `<h3>Закупівля</h3><div class="row2"><div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${today}"></div><div class="form-group"><label>Точка</label><select id="mTt">${ttOpts}</select></div></div><div class="row2"><div class="form-group"><label>Постачальник</label><select id="mSup">${supOpts}</select></div><div class="form-group"><label>Тип</label><select id="mCandy"><option value="true">Цукерки (кг)</option><option value="false">Супутка (грн)</option></select></div></div><div class="row2"><div class="form-group"><label>Вага (кг)</label><input id="mKg" type="number" value="0"></div><div class="form-group"><label>Сума закупівлі</label><input id="mBuy" type="number" value="0"></div></div><div class="form-group"><label>Сума продажу (супутка)</label><input id="mSell" type="number" value="0"></div><div class="row2"><div class="form-group"><label>Оплата</label><select id="mPay"><option value="paid">Оплачено одразу</option><option value="debt">В борг</option></select></div><div class="form-group"><label>Хто оплатив</label><select id="mResp">${pOpts}</select></div></div>${btns}`;
+    h = `<h3>Закупівля</h3><div class="row2"><div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${today}"></div><div class="form-group"><label>Точка</label><select id="mTt">${ttOpts}</select></div></div><div class="row2"><div class="form-group"><label>Постачальник</label><select id="mSup">${supOpts}</select></div><div class="form-group"><label>Тип</label><select id="mCandy"><option value="true">Цукерки (кг)</option><option value="false">Супутка (грн)</option></select></div></div><div class="row2"><div class="form-group"><label>Вага (кг)</label><input id="mKg" type="number" value="0"></div><div class="form-group"><label>Сума закупівлі</label><input id="mBuy" type="number" value="0"></div></div><div class="form-group"><label>Сума продажу (супутка)</label><input id="mSell" type="number" value="0"></div><div class="row2"><div class="form-group"><label>Оплата</label><select id="mPay"><option value="paid">Оплачено одразу</option><option value="debt">В борг</option></select></div><div class="form-group ${showResp}"><label>Хто оплатив</label><select id="mResp">${pOpts}</select></div></div>${btns}`;
   } else if (type === "move") {
-    h = `<h3>Переміщення</h3><div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${today}"></div><div class="row2"><div class="form-group"><label>Звідки</label><select id="mFrom">${ttOpts}</select></div><div class="form-group"><label>Куди</label><select id="mTo">${ttOpts}</select></div></div><div class="row2"><div class="form-group"><label>Тип</label><select id="mCandy"><option value="true">Цукерки (кг)</option><option value="false">Супутка (грн)</option></select></div><div class="form-group"><label>Кг або Сума грн</label><input id="mVal" type="number" value="0"></div></div><div class="form-group"><label>Відповідальний</label><select id="mResp">${pOpts}</select></div>${btns}`;
+    h = `<h3>Переміщення</h3><div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${today}"></div><div class="row2"><div class="form-group"><label>Звідки</label><select id="mFrom">${ttOpts}</select></div><div class="form-group"><label>Куди</label><select id="mTo">${ttOpts}</select></div></div><div class="row2"><div class="form-group"><label>Тип</label><select id="mCandy"><option value="true">Цукерки (кг)</option><option value="false">Супутка (грн)</option></select></div><div class="form-group"><label>Кг або Сума грн</label><input id="mVal" type="number" value="0"></div></div><div class="form-group ${showResp}"><label>Відповідальний</label><select id="mResp">${pOpts}</select></div>${btns}`;
   } else if (type === "exp") {
-    h = `<h3>Витрата або Виплата ЗП</h3><div class="row2"><div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${today}"></div><div class="form-group"><label>Тип</label><select id="mExpType"><option value="Витрата">Поточна витрата</option><option value="Виплата ЗП">Виплата ЗП</option></select></div></div><div class="form-group"><label>ТТ або Продавець</label><select id="mTarget"><option value="Загальні витрати">Загальні витрати</option>${ttOpts}${sOpts}</select></div><div class="row2"><div class="form-group"><label>Сума (грн)</label><input id="mCash" type="number" value="0"></div><div class="form-group"><label>З чийого гаманця</label><select id="mResp">${pOpts}</select></div></div><div class="form-group"><label>Коментар</label><input id="mComm"></div>${btns}`;
+    h = `<h3>Витрата або Виплата ЗП</h3><div class="row2"><div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${today}"></div><div class="form-group"><label>Тип</label><select id="mExpType"><option value="Витрата">Поточна витрата</option><option value="Виплата ЗП">Виплата ЗП</option></select></div></div><div class="form-group"><label>ТТ або Продавець</label><select id="mTarget"><option value="Загальні витрати">Загальні витрати</option>${ttOpts}${sOpts}</select></div><div class="row2"><div class="form-group"><label>Сума (грн)</label><input id="mCash" type="number" value="0"></div><div class="form-group ${showResp}"><label>З чийого гаманця</label><select id="mResp">${pOpts}</select></div></div><div class="form-group"><label>Коментар</label><input id="mComm"></div>${btns}`;
   } else if (type === "spec") {
     h = `<h3>Спецдії та Залишки</h3><div class="form-group"><label>Операція</label><select id="mSpecType"><option value="Передача готівки">Передача готівки між партнерами</option><option value="Виведення прибутку">Виведення прибутку</option><option value="Стартовий залишок грошей">Стартовий залишок грошей</option><option value="Стартовий залишок товару">Стартовий залишок товару</option></select></div><div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${today}"></div><div class="row2"><div class="form-group"><label>Хто / Звідки</label><select id="mFrom">${pOpts}${ttOpts}</select></div><div class="form-group"><label>Кому / Куди</label><select id="mTo">${pOpts}${ttOpts}</select></div></div><div class="row2"><div class="form-group"><label>Сума / Закупівля</label><input id="mCash" type="number" value="0"></div><div class="form-group"><label>Сума продажу (старт)</label><input id="mSell" type="number" value="0"></div></div>${btns}`;
   }
@@ -193,6 +222,8 @@ function closeModal() { document.getElementById("modalBg").style.display = "none
 
 async function saveOp(type, status) {
   const op_date = document.getElementById("mDate").value;
+  const respEl = document.getElementById("mResp");
+  const resp = respEl ? respEl.value : users[0].display_name;
   let row = { op_date, status };
   if (type === "kasa") {
     const tt = document.getElementById("mTt").value;
@@ -200,19 +231,19 @@ async function saveOp(type, status) {
     const seller = document.getElementById("mSeller").value, sObj = sellers.find(s => s.name === seller);
     let zp = 0;
     if (sObj) { const r = rates.find(rt => rt.seller_id === sObj.id && rt.effective_date <= op_date); if (r) zp = +r.fixed_rate + (cash + cashless) * (+r.percent_rate / 100); }
-    row = { ...row, op_type: "Каса", outlet_from: tt, responsible: document.getElementById("mResp").value, seller, amount_cash: cash, amount_cashless: cashless, amount_buy: +((cash+cashless)/getCoef(tt)).toFixed(2), salary_accrued: zp, comment: document.getElementById("mComm").value };
+    row = { ...row, op_type: "Каса", outlet_from: tt, responsible: resp, seller, amount_cash: cash, amount_cashless: cashless, amount_buy: +((cash+cashless)/getCoef(tt)).toFixed(2), salary_accrued: zp, comment: document.getElementById("mComm").value };
   } else if (type === "buy") {
     const tt = outlets.find(o => o.name === document.getElementById("mTt").value);
     const is_candy = document.getElementById("mCandy").value === "true", kg = +document.getElementById("mKg").value, buy = +document.getElementById("mBuy").value;
-    row = { ...row, op_type: "Закупівля", outlet_to: tt.name, supplier: document.getElementById("mSup").value, is_candy, weight_kg: kg, amount_buy: buy, amount_sell: is_candy ? +(kg * +tt.base_price).toFixed(2) : +document.getElementById("mSell").value, payment_status: document.getElementById("mPay").value, responsible: document.getElementById("mResp").value };
+    row = { ...row, op_type: "Закупівля", outlet_to: tt.name, supplier: document.getElementById("mSup").value, is_candy, weight_kg: kg, amount_buy: buy, amount_sell: is_candy ? +(kg * +tt.base_price).toFixed(2) : +document.getElementById("mSell").value, payment_status: document.getElementById("mPay").value, responsible: resp };
   } else if (type === "move") {
     const f = outlets.find(o => o.name === document.getElementById("mFrom").value), t = outlets.find(o => o.name === document.getElementById("mTo").value);
     const is_candy = document.getElementById("mCandy").value === "true", val = +document.getElementById("mVal").value;
     const sFrom = is_candy ? +(val * +f.base_price).toFixed(2) : val, sTo = is_candy ? +(val * +t.base_price).toFixed(2) : val;
-    row = { ...row, op_type: "Переміщення", outlet_from: f.name, outlet_to: t.name, is_candy, weight_kg: is_candy?val:0, amount_sell: sFrom, amount_sell_to: sTo, amount_buy: +(sFrom/getCoef(f.name)).toFixed(2), responsible: document.getElementById("mResp").value };
+    row = { ...row, op_type: "Переміщення", outlet_from: f.name, outlet_to: t.name, is_candy, weight_kg: is_candy?val:0, amount_sell: sFrom, amount_sell_to: sTo, amount_buy: +(sFrom/getCoef(f.name)).toFixed(2), responsible: resp };
   } else if (type === "exp") {
     const et = document.getElementById("mExpType").value, trg = document.getElementById("mTarget").value;
-    row = { ...row, op_type: et, outlet_from: et==="Витрата"?trg:null, seller: et==="Виплата ЗП"?trg:null, amount_cash: +document.getElementById("mCash").value, responsible: document.getElementById("mResp").value, comment: document.getElementById("mComm").value };
+    row = { ...row, op_type: et, outlet_from: et==="Витрата"?trg:null, seller: et==="Виплата ЗП"?trg:null, amount_cash: +document.getElementById("mCash").value, responsible: resp, comment: document.getElementById("mComm").value };
   } else if (type === "spec") {
     const st = document.getElementById("mSpecType").value, f = document.getElementById("mFrom").value, t = document.getElementById("mTo").value;
     const c = +document.getElementById("mCash").value, s = +document.getElementById("mSell").value;
