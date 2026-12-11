@@ -35,14 +35,13 @@ if st.session_state.user is None:
 user = st.session_state.user
 is_admin = (user["role"] == "admin")
 
-# Красиве українське меню навігації
 pages = [
-    st.Page("pages/1_Головна.py", title="Головна (Пульт)", icon="📊"),
+    st.Page("pages/1_Golovna.py", title="Головна (Пульт)", icon="📊"),
     st.Page("pages/2_Operacii.py", title="Внести операцію", icon="➕"),
     st.Page("pages/3_Zhurnal.py", title="Журнал операцій (ЖО)", icon="📒"),
 ]
 if is_admin:
-    pages.append(st.Page("pages/5_Налаштування.py", title="Налаштування", icon="⚙️"))
+    pages.append(st.Page("pages/5_Nalashtuvannya.py", title="Налаштування", icon="⚙️"))
 
 with st.sidebar:
     st.subheader(f"👤 {user['display_name']}")
