@@ -26,6 +26,7 @@ function openAddUserModal() {
     <div class="form-group"><label>Права адміністратора</label>
       <select id="muAdmin"><option value="partner">Ні</option><option value="admin">Так</option></select>
     </div>
+    <div id="muErr" style="color:red; font-size:13px; margin-top:6px"></div>
     <div style="margin-top:14px; display:flex; gap:6px">
       <button class="btn btn-green" onclick="saveNewUser()">Зберегти</button>
       <button class="btn btn-gray" onclick="closeModal()">Відміна</button>
@@ -51,7 +52,7 @@ function renderSettings() {
       </select></td>
       <td>
         <button class="btn btn-green" style="padding:4px 8px" onclick="updateUser(${u.id})">Ок</button>
-        ${u.id !== curUser.id ? `<button class="btn btn-red" style="padding:4px 8px" onclick="deleteUser(${u.id})">Вид.</button>` : ''}
+        ${u.id !== curUser.id ? `<button class="btn btn-red" style="padding:4px 8px" onclick="deleteUser(${u.id}, '${u.username}')">Вид.</button>` : ''}
       </td>
     </tr>`).join("");
   }
@@ -129,8 +130,15 @@ async function saveNewUser() {
   const username = document.getElementById("muLogin").value.trim();
   const password = document.getElementById("muPass").value.trim();
   const role = document.getElementById("muAdmin").value;
-  if (!display_name || !username || !password) return alert("Заповніть усі поля!");
-  await db.from("users").insert({ display_name, username, password, role });
+  if (!display_name || !username || !password) {
+    document.getElementById("muErr").innerText = "Заповніть усі поля!";
+    return;
+  }
+  const { error } = await db.from("users").insert({ display_name, username, password, role });
+  if (error) {
+    document.getElementById("muErr").innerText = "Помилка: такий логін вже існує!";
+    return;
+  }
   closeModal(); loadAll();
 }
 
@@ -139,14 +147,15 @@ async function updateUser(id) {
   const username = document.getElementById(`euLogin_${id}`).value.trim();
   const role = document.getElementById(`euRole_${id}`).value;
   if (display_name && username) {
-    await db.from("users").update({ display_name, username, role }).eq("id", id);
-    loadAll();
+    const { error } = await db.from("users").update({ display_name, username, role }).eq("id", id);
+    if (error) alert("Помилка: такий логін вже зайнятий!");
+    else loadAll();
   }
 }
 
-async function deleteUser(id) {
+async function deleteUser(id, oldLogin) {
   if (confirm("Видалити цього користувача?")) {
-    await db.from("users").update({ is_active: false }).eq("id", id);
+    await db.from("users").update({ is_active: false, username: oldLogin + "_del_" + Date.now() }).eq("id", id);
     loadAll();
   }
 }
