@@ -12,8 +12,13 @@ function showSetTab(id, btn) {
   btn.classList.add("active");
 }
 
-function toggleEditUsers() {
-  editUsersMode = !editUsersMode;
+function startEditUsers() {
+  editUsersMode = true;
+  renderSettings();
+}
+
+function cancelEditUsers() {
+  editUsersMode = false;
   renderSettings();
 }
 
@@ -54,7 +59,7 @@ function renderSettings() {
           <td>UD_${u.display_name}</td>
           <td>UD_${u.username}</td>
           <td style="text-align:center">${u.role === 'admin' ? 'Так' : 'Ні'}</td>
-          <td><button class="btn btn-blue" style="padding:4px 8px" onclick="restoreUser(${u.id}, '${u.username}')">Відновити</button></td>
+          <td><button class="btn btn-blue" style="padding:4px 8px" onclick="restoreUser(${u.id})">Відновити</button></td>
         </tr>`;
       }
       return `<tr>
@@ -65,12 +70,17 @@ function renderSettings() {
           <option value="partner" ${u.role!=='admin'?'selected':''}>Ні</option>
         </select></td>
         <td>
-          <button class="btn btn-green" style="padding:4px 8px" onclick="updateUser(${u.id})">Ок</button>
-          ${u.id !== curUser.id ? `<button class="btn btn-red" style="padding:4px 8px" onclick="deleteUser(${u.id}, '${u.username}')">Вид.</button>` : ''}
+          ${u.id !== curUser.id ? `<button class="btn btn-red" style="padding:4px 8px" onclick="deleteUser(${u.id})">Вид.</button>` : '<span style="color:#94a3b8; font-size:12px">Поточний</span>'}
         </td>
       </tr>`;
     }).join("");
   }
+
+  const uActions = !editUsersMode
+    ? `<button class="btn btn-blue" onclick="startEditUsers()">Редагувати таблицю</button>`
+    : `<button class="btn btn-blue" onclick="openAddUserModal()">+ Додати</button>
+       <button class="btn btn-green" onclick="saveAllUsers()">Готово</button>
+       <button class="btn btn-gray" onclick="cancelEditUsers()">Відміна</button>`;
 
   const ttRows = outlets.map(o => `<tr><td><b>${o.name}</b></td><td>${o.base_price} грн</td><td>${o.has_cashless?'Так':'Ні'}</td><td>${o.default_seller||'-'}</td></tr>`).join("");
   const selRows = sellers.map(s => {
@@ -92,10 +102,7 @@ function renderSettings() {
       <div>
         <div id="stUsers" class="card ${activeSetTab==='stUsers'?'':'hidden'}">
           <h3 style="margin-top:0; margin-bottom:10px">Користувачі системи</h3>
-          <div class="sub-actions">
-            <button class="btn btn-blue" onclick="openAddUserModal()">+ Додати</button>
-            <button class="btn btn-gray" onclick="toggleEditUsers()">${editUsersMode ? 'Готово' : 'Редагувати таблицю'}</button>
-          </div>
+          <div class="sub-actions">${uActions}</div>
           <table class="tbl-compact">
             <tr><th>Ім'я</th><th>Логін</th><th style="width:110px; text-align:center">Адмін</th>${editUsersMode?'<th>Дії</th>':''}</tr>
             ${uRows}
@@ -155,15 +162,24 @@ async function saveNewUser() {
   closeModal(); loadAll();
 }
 
-async function updateUser(id) {
-  const display_name = document.getElementById(`euName_${id}`).value.trim();
-  const username = document.getElementById(`euLogin_${id}`).value.trim();
-  const role = document.getElementById(`euRole_${id}`).value;
-  if (display_name && username) {
-    const { error } = await db.from("users").update({ display_name, username, role }).eq("id", id);
-    if (error) alert("Помилка: такий логін вже зайнятий!");
-    else loadAll();
+async function saveAllUsers() {
+  const activeUsers = allUsers.filter(u => u.is_active);
+  for (const u of activeUsers) {
+    const nameEl = document.getElementById(`euName_${u.id}`);
+    const loginEl = document.getElementById(`euLogin_${u.id}`);
+    const roleEl = document.getElementById(`euRole_${u.id}`);
+    if (nameEl && loginEl && roleEl) {
+      const display_name = nameEl.value.trim();
+      const username = loginEl.value.trim();
+      const role = roleEl.value;
+      if (display_name && username) {
+        const { error } = await db.from("users").update({ display_name, username, role }).eq("id", u.id);
+        if (error) { alert(`Помилка для ${display_name}: такий логін вже зайнятий!`); return; }
+      }
+    }
   }
+  editUsersMode = false;
+  loadAll();
 }
 
 async function deleteUser(id) {
