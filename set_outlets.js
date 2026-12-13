@@ -75,6 +75,7 @@ function hasPricesChanges() {
   }
   return false;
 }
+
 function openAddOutletModal() {
   syncOutletsDraftInputs();
   const sOpts = `<option value="">— Не вибрано —</option>` + sellers.map(s => `<option value="${s.name}">${s.name}</option>`).join("");
@@ -148,7 +149,6 @@ function addPriceToDraft() {
   closeAppModal();
   renderSettings();
 }
-
 function renderOutletsTab() {
   const isAdmin = curUser && curUser.role === "admin";
   const sourceTt = (editOutletsMode && isAdmin && draftOutlets) ? draftOutlets : allOutlets;
@@ -161,12 +161,12 @@ function renderOutletsTab() {
     ttRows = visible.map(o => {
       const p = o.is_active ? "" : "UD_";
       const st = o.is_active ? "" : "style='color:#94a3b8; background:#f8fafc;'";
-      return `<tr ${st}><td><b>${p}${o.name}</b></td><td style="text-align:center">${o.has_cashless ? 'Так' : 'Ні'}</td><td>${o.default_seller || '—'}</td><td>${o.daily_fee || 0} грн</td></tr>`;
+      return `<tr ${st}><td><b>${p}${o.name}</b></td><td style="text-align:center">${o.has_cashless ? 'Так' : 'Ні'}</td><td>${o.default_seller || '—'}</td><td style="text-align:right">${o.daily_fee || 0}</td></tr>`;
     }).join("");
   } else {
     ttRows = visible.map(o => {
       if (!o.is_active) {
-        return `<tr style="color:#94a3b8; background:#f8fafc;"><td>UD_${o.name}</td><td style="text-align:center">${o.has_cashless ? 'Так' : 'Ні'}</td><td>${o.default_seller || '—'}</td><td>${o.daily_fee || 0} грн</td>
+        return `<tr style="color:#94a3b8; background:#f8fafc;"><td>UD_${o.name}</td><td style="text-align:center">${o.has_cashless ? 'Так' : 'Ні'}</td><td>${o.default_seller || '—'}</td><td style="text-align:right">${o.daily_fee || 0}</td>
           <td><button class="btn btn-blue" style="padding:4px 8px" onclick="restoreOutletDraft('${o.id}')">Відновити</button> <button class="btn btn-red" style="padding:4px 8px" onclick="hardDeleteOutletDraft('${o.id}')">Знищити</button></td></tr>`;
       }
       const sOpts = `<option value="">—</option>` + sellers.map(s => `<option value="${s.name}" ${o.default_seller===s.name?'selected':''}>${s.name}</option>`).join("");
@@ -189,7 +189,7 @@ function renderOutletsTab() {
     prRows = visiblePr.map(p => {
       const tt = allOutlets.find(o => o.id === p.outlet_id);
       const ttName = tt ? (tt.is_active ? tt.name : `UD_${tt.name}`) : "—";
-      return `<tr><td>${fmtDate(p.effective_date)}</td><td><b>${ttName}</b></td><td>${p.price} грн</td></tr>`;
+      return `<tr><td>${fmtDate(p.effective_date)}</td><td><b>${ttName}</b></td><td style="text-align:right">${p.price}</td></tr>`;
     }).join("");
   } else {
     prRows = visiblePr.map(p => {
@@ -210,14 +210,14 @@ function renderOutletsTab() {
     <div style="margin-bottom:10px"><label style="font-size:13px; cursor:pointer"><input type="checkbox" ${showDeletedOutlets?'checked':''} onchange="syncOutletsDraftInputs(); showDeletedOutlets=this.checked; renderSettings();"> Показати видалені записи</label></div>
     ${ttActions}
     <table class="tbl-compact">
-      <tr><th>ТТ</th><th style="text-align:center">Безготівка</th><th>Продавець</th><th>Місце</th>${(editOutletsMode && isAdmin)?'<th>Дії</th>':''}</tr>
+      <tr><th>ТТ</th><th style="text-align:center">Безготівка</th><th>Продавець</th><th style="text-align:center">Місце<br>грн</th>${(editOutletsMode && isAdmin)?'<th>Дії</th>':''}</tr>
       ${ttRows}
     </table>
     <hr style="margin:18px 0">
     <h3 style="margin-top:0; margin-bottom:8px">Зміни основної ціни (1 кг)</h3>
     ${prActions}
     <table class="tbl-compact">
-      <tr><th>Дата</th><th>ТТ</th><th>Ціна</th>${(editPricesMode && isAdmin)?'<th>Дії</th>':''}</tr>
+      <tr><th>Дата</th><th>ТТ</th><th style="text-align:center">Ціна<br>грн</th>${(editPricesMode && isAdmin)?'<th>Дії</th>':''}</tr>
       ${prRows}
     </table>`;
 }
@@ -358,11 +358,10 @@ async function saveAllPrices() {
     }
     const orig = outletPrices.find(x => x.id === p.id);
     if (orig && (orig.effective_date !== p.effective_date || +orig.outlet_id !== +p.outlet_id || +orig.price !== +p.price)) {
-      await db.from("outlet_prices").update({ effective_date: p.effective_date, outlet_id: +p.outlet_id, price: +p.price }).eq("id", p.id);
-    }
-  }
-
-  editPricesMode = false;
-  draftPrices = null;
-  loadAll();
+await db.from("outlet_prices").update({ effective_date: p.effective_date, outlet_id: +p.outlet_id, price: +p.price }).eq("id", p.id);
+}
+}
+editPricesMode = false;
+draftPrices = null;
+loadAll();
 }
