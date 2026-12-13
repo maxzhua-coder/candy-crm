@@ -9,6 +9,27 @@ function parseNum(val) {
   return isNaN(num) ? 0 : num;
 }
 
+function applyCompactModalSize(body, isMob, customMaxWidth) {
+  if (!body) return;
+  if (isMob) {
+    body.style.width = 'calc(100vw - 24px)';
+    body.style.maxWidth = customMaxWidth || '380px';
+    body.style.minWidth = '0';
+    body.style.padding = '14px';
+    body.style.maxHeight = '90vh';
+    body.style.overflowY = 'auto';
+    body.style.boxSizing = 'border-box';
+  } else {
+    body.style.width = 'fit-content';
+    body.style.minWidth = '280px';
+    body.style.maxWidth = customMaxWidth || '430px';
+    body.style.padding = '18px 20px';
+    body.style.maxHeight = '90vh';
+    body.style.overflowY = 'auto';
+    body.style.boxSizing = 'border-box';
+  }
+}
+
 function openAppModal(opts) {
   const bg = document.getElementById('modalBg');
   const body = document.getElementById('modalBody');
@@ -26,10 +47,11 @@ function openAppModal(opts) {
   const isMob = isMobileDevice();
   bg.classList.toggle('is-mobile', isMob);
   body.classList.toggle('is-mobile', isMob);
+  applyCompactModalSize(body, isMob, opts.maxWidth);
 
   const buttons = opts.buttons || [];
   const footerHtml = buttons.length > 0
-    ? `<div style="display:flex; gap:8px; margin-top:16px; flex-wrap:wrap;">${buttons.map((b, i) => {
+    ? `<div style="display:flex; gap:8px; margin-top:14px; flex-wrap:wrap;">${buttons.map((b, i) => {
         const cls = b.type === 'green' ? 'btn btn-green'
                   : b.type === 'blue' ? 'btn btn-blue'
                   : b.type === 'red' ? 'btn btn-red'
@@ -40,7 +62,7 @@ function openAppModal(opts) {
     : '';
 
   body.innerHTML = `
-    <h3 style="margin-top:0;">${opts.title || ''}</h3>
+    <h3 style="margin-top:0; margin-bottom:10px; font-size:17px;">${opts.title || ''}</h3>
     <div class="mc-body">
       ${opts.bodyHtml || ''}
     </div>
