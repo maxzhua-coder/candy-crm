@@ -1,0 +1,96 @@
+const JO_COLS_DEF = [
+  { key: "date", label: "Дата", title: "Дата", filterType: "date" },
+  { key: "op", label: "Операція", title: "Операція", filterType: "list" },
+  { key: "tt1", label: "ТТ1", title: "ТТ1", filterType: "list" },
+  { key: "tt2", label: "ТТ2", title: "ТТ2", filterType: "list" },
+  { key: "resp", label: "Відповід.", title: "Відповід.", mobTitle: "Відп", filterType: "list" },
+  { key: "sum", label: "Сума (грн)", title: "Сума<br>грн", filterType: "none" },
+  { key: "seller", label: "Продавець", title: "Продавець", filterType: "list" },
+  { key: "supplier", label: "Постачальник", title: "Постачальник", filterType: "list" },
+  { key: "goods", label: "Прихід (кг/грн)", title: "Прихід<br>кг/грн", filterType: "none" },
+  { key: "comment", label: "Коментар", title: "Коментар", filterType: "list" }
+];
+
+const JO_HATCH_MAP = {
+  "Каса": ["tt2", "supplier", "goods"],
+  "Закупівля": ["tt2", "seller"],
+  "Переміщення": ["sum", "seller", "supplier"],
+  "Витрата": ["tt2", "seller", "supplier", "goods"],
+  "Виплата ЗП": ["tt1", "tt2", "supplier", "goods"]
+};
+
+const JO_CELL_BORDER = "border:1px solid #000;";
+const JO_HATCH_STYLE = "background-image: repeating-linear-gradient(-45deg, rgba(100,116,139,0.16), rgba(100,116,139,0.16) 4px, transparent 4px, transparent 8px);";
+const JO_ERR_STYLE = "background:#fecaca; box-shadow: inset 0 0 0 1px #ef4444;";
+
+function getJoEntityInfo(name, type, isMob) {
+  if (!name) return { text: "", color: "" };
+  if (name === "Борг") return { text: '<b style="color:#dc2626">Борг</b>', color: "" };
+  if (name === "Загальні витрати") return { text: name, color: "" };
+  if (type === "tt") {
+    const obj = allOutlets.find(o => o.name === name);
+    if (obj) return { text: (isMob && obj.short_name) ? obj.short_name : obj.name, color: obj.badge_color || "" };
+  } else if (type === "user") {
+    const obj = allUsers.find(u => u.display_name === name);
+    if (obj) return { text: (isMob && obj.short_name) ? obj.short_name : obj.display_name, color: obj.badge_color || "" };
+  }
+  return { text: name, color: "" };
+}
+
+function formatJoNum(v, dec) {
+  if (v === null || v === undefined || v === "" || +v === 0) return "";
+  const n = +v;
+  return Number.isInteger(n) ? String(n) : n.toFixed(dec);
+}
+
+function getJoRowValues(j, isMob) {
+  const op = j.op_type || "";
+  let sumNum = 0, goodsNum = 0;
+
+  if (["Каса", "Спецціна", "Повернення боргу", "Стартовий залишок грошей"].includes(op)) sumNum = +j.amount_cash + +j.amount_cashless;
+  else if (["Витрата", "Виплата ЗП", "Виведення прибутку", "Аванс під товар", "Оплата постачальнику"].includes(op)) sumNum = -Math.abs(+j.amount_cash);
+  else if (op === "Закупівля") sumNum = -Math.abs(+j.amount_buy);
+  else if (op === "Передача готівки") sumNum = +j.amount_cash;
+
+  if (["Закупівля", "Стартовий залишок товару"].includes(op)) goodsNum = +j.weight_kg > 0 ? +j.weight_kg : +j.amount_buy;
+  else if (op === "Переміщення") goodsNum = +j.weight_kg > 0 ? +j.weight_kg : +j.amount_sell;
+  else if (["Спецціна", "Списання", "Взяв додому"].includes(op)) goodsNum = +j.weight_kg > 0 ? -Math.abs(+j.weight_kg) : -Math.abs(+j.amount_sell);
+
+  const rawTt1 = j.outlet_from || j.outlet_to || "";
+  const rawTt2 = j.outlet_to || "";
+  const rawResp = op === "Закупівля" ? (j.responsible || "Борг") : (j.responsible || "");
+
+  const tt1Info = getJoEntityInfo(rawTt1, op === "Передача готівки" ? "user" : "tt", isMob);
+  const tt2Info = getJoEntityInfo(rawTt2, op === "Передача готівки" ? "user" : "tt", isMob);
+  const respInfo = getJoEntityInfo(rawResp, "user", isMob);
+
+  return {
+    date: fmtDate(j.op_date),
+    op: `<b>${op}</b>`,
+    tt1: tt1Info.text, tt1Color: tt1Info.color,
+    tt2: tt2Info.text, tt2Color: tt2Info.color,
+    resp: respInfo.text, respColor: respInfo.color,
+    sum: formatJoNum(sumNum, 2), sumNum,
+    seller: j.seller || "",
+    supplier: j.supplier || "",
+    goods: formatJoNum(goodsNum, +j.weight_kg > 0 ? 3 : 2), goodsNum,
+    comment: j.comment || ""
+  };
+}
+
+function getJoRowErrors(j, vals) {
+  const op = j.op_type || "";
+  if (!JO_HATCH_MAP[op]) return [];
+  const hatched = JO_HATCH_MAP[op];
+  const errs = [];
+  JO_COLS_DEF.forEach(c => {
+    if (c.key === "comment" || hatched.includes(c.key)) return;
+    if (c.key === "sum") { if (vals.sumNum === 0) errs.push(c.key); }
+    else if (c.key === "goods") { if (vals.goodsNum === 0) errs.push(c.key); }
+    else {
+      const raw = String(vals[c.key] || "").replace(/<[^>]*>/g, "").trim();
+      if (!raw || raw === "—") errs.push(c.key);
+    }
+  });
+  return errs;
+}
