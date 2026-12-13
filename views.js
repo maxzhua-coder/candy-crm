@@ -31,7 +31,7 @@ function getJoRawFilterVal(j, key) {
   if (key === "op") v = j.op_type || "";
   else if (key === "tt1") v = j.outlet_from || j.outlet_to || "";
   else if (key === "tt2") v = j.outlet_to || "";
-  else if (key === "resp") v = j.responsible || "";
+  else if (key === "resp") v = (j.op_type === "Закупівля") ? (j.responsible || "Борг") : (j.responsible || "");
   else if (key === "seller") v = j.seller || "";
   else if (key === "supplier") v = j.supplier || "";
   else if (key === "comment") v = j.comment || "";
@@ -102,7 +102,7 @@ function renderDashboard() {
       if (j.responsible === p && ["Каса", "Спецціна", "Повернення боргу", "Стартовий залишок грошей"].includes(j.op_type)) c += (+j.amount_cash + +j.amount_cashless);
       if (j.outlet_to === p && j.op_type === "Передача готівки") c += +j.amount_cash;
       if (j.responsible === p && ["Витрата", "Виплата ЗП", "Виведення прибутку", "Аванс під товар", "Оплата постачальнику"].includes(j.op_type)) c -= +j.amount_cash;
-      if (j.responsible === p && j.op_type === "Закупівля" && j.payment_status === "paid") c -= +j.amount_buy;
+      if (j.responsible === p && j.op_type === "Закупівля") c -= +j.amount_buy;
       if (j.outlet_from === p && j.op_type === "Передача готівки") c -= +j.amount_cash;
     });
     totalCash += c;
@@ -145,7 +145,7 @@ function getJoRowValues(j) {
     sumNum = +j.amount_cash + +j.amount_cashless;
   } else if (["Витрата", "Виплата ЗП", "Виведення прибутку", "Аванс під товар", "Оплата постачальнику"].includes(op)) {
     sumNum = -Math.abs(+j.amount_cash);
-  } else if (op === "Закупівля" && j.payment_status === "paid") {
+  } else if (op === "Закупівля") {
     sumNum = -Math.abs(+j.amount_buy);
   } else if (op === "Передача готівки") {
     sumNum = +j.amount_cash;
@@ -159,12 +159,16 @@ function getJoRowValues(j) {
     goodsNum = +j.weight_kg > 0 ? -Math.abs(+j.weight_kg) : -Math.abs(+j.amount_sell);
   }
 
+  const respText = op === "Закупівля"
+    ? (j.responsible || "Борг")
+    : (j.responsible || "");
+
   return {
     date: fmtDate(j.op_date),
     op: `<b>${op}</b>`,
     tt1: j.outlet_from || j.outlet_to || "",
     tt2: j.outlet_to || "",
-    resp: j.responsible || "",
+    resp: respText,
     sum: formatJoNum(sumNum, 2),
     sumNum,
     seller: j.seller || "",
@@ -183,7 +187,6 @@ function getJoRowErrors(j, vals) {
   JO_COLS_DEF.forEach(c => {
     if (c.key === "comment" || hatched.includes(c.key)) return;
     if (c.key === "sum") {
-      if (op === "Закупівля" && j.payment_status !== "paid") return;
       if (vals.sumNum === 0) errs.push(c.key);
     } else if (c.key === "goods") {
       if (vals.goodsNum === 0) errs.push(c.key);
@@ -478,7 +481,7 @@ function renderCalc() {
   suppliers.forEach(s => {
     let bal = 0;
     posted.forEach(j => {
-      if (j.supplier === s.name && j.op_type === "Закупівля" && j.payment_status === "debt") bal -= +j.amount_buy;
+      if (j.supplier === s.name && j.op_type === "Закупівля" && !j.responsible) bal -= +j.amount_buy;
       if (j.supplier === s.name && ["Аванс під товар", "Оплата постачальнику"].includes(j.op_type)) bal += +j.amount_cash;
     });
     supHtml += `<div style="padding:6px 0; border-bottom:1px solid #eee"><b>${s.name}:</b> <span style="color:${bal<0?'red':'green'}">${bal.toFixed(2)} грн</span></div>`;
