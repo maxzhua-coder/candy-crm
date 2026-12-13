@@ -29,7 +29,7 @@ let joFilters = {
 function getJoRawFilterVal(j, key) {
   let v = "";
   if (key === "op") v = j.op_type || "";
-  else if (key === "tt1") v = j.outlet_from || "";
+  else if (key === "tt1") v = j.outlet_from || j.outlet_to || "";
   else if (key === "tt2") v = j.outlet_to || "";
   else if (key === "resp") v = j.responsible || "";
   else if (key === "seller") v = j.seller || "";
@@ -175,6 +175,26 @@ function getJoRowValues(j) {
   };
 }
 
+function getJoRowErrors(j, vals) {
+  const op = j.op_type || "";
+  if (!JO_HATCH_MAP[op]) return [];
+  const hatched = JO_HATCH_MAP[op];
+  const errs = [];
+  JO_COLS_DEF.forEach(c => {
+    if (c.key === "comment" || hatched.includes(c.key)) return;
+    if (c.key === "sum") {
+      if (op === "Закупівля" && j.payment_status !== "paid") return;
+      if (vals.sumNum === 0) errs.push(c.key);
+    } else if (c.key === "goods") {
+      if (vals.goodsNum === 0) errs.push(c.key);
+    } else {
+      const raw = String(vals[c.key] || "").replace(/<[^>]*>/g, "").trim();
+      if (!raw || raw === "—") errs.push(c.key);
+    }
+  });
+  return errs;
+}
+
 function openJoHeaderFilter(key) {
   const col = JO_COLS_DEF.find(c => c.key === key);
   if (!col || col.filterType === "none") return;
@@ -216,7 +236,11 @@ function openJoHeaderFilter(key) {
   const stEl = document.getElementById("fStatus");
   const st = stEl ? stEl.value : "all";
   const baseRows = journal.filter(j => {
-    if (st !== "all" && j.status !== st) return false;
+    if (st === "errors") {
+      if (getJoRowErrors(j, getJoRowValues(j)).length === 0) return false;
+    } else if (st !== "all" && j.status !== st) {
+      return false;
+    }
     if (joFilters.dateFrom && (j.op_date || "") < joFilters.dateFrom) return false;
     if (joFilters.dateTo && (j.op_date || "") > joFilters.dateTo) return false;
     if (joFilters.exactDate && (j.op_date || "") !== joFilters.exactDate) return false;
@@ -311,7 +335,11 @@ function renderJournal(keepDropOpen) {
 
   const rows = journal
     .filter(j => {
-      if (st !== "all" && j.status !== st) return false;
+      if (st === "errors") {
+        if (getJoRowErrors(j, getJoRowValues(j)).length === 0) return false;
+      } else if (st !== "all" && j.status !== st) {
+        return false;
+      }
       if (joFilters.dateFrom && (j.op_date || "") < joFilters.dateFrom) return false;
       if (joFilters.dateTo && (j.op_date || "") > joFilters.dateTo) return false;
       if (joFilters.exactDate && (j.op_date || "") !== joFilters.exactDate) return false;
@@ -342,22 +370,26 @@ function renderJournal(keepDropOpen) {
   if (isAdmin) ths += `<th style="position:sticky; top:0; z-index:10; background:#f1f5f9; text-align:left;">Дії</th>`;
 
   const hatchStyle = "background-image: repeating-linear-gradient(-45deg, rgba(100,116,139,0.16), rgba(100,116,139,0.16) 4px, transparent 4px, transparent 8px);";
+  const errCellStyle = "background:#fecaca; box-shadow: inset 0 0 0 1px #ef4444;";
 
   let trs = `<thead><tr>${ths}</tr></thead><tbody>`;
   rows.forEach(j => {
     const vals = getJoRowValues(j);
     const hatchedKeys = JO_HATCH_MAP[j.op_type] || [];
+    const errKeys = getJoRowErrors(j, vals);
 
     let tds = activeDefs.map(c => {
       if (hatchedKeys.includes(c.key)) {
         return `<td style="${hatchStyle}"></td>`;
       }
+      const isErr = errKeys.includes(c.key);
+      const cellErr = isErr ? errCellStyle : "";
       if (c.key === "sum" || c.key === "goods") {
         const num = c.key === "sum" ? vals.sumNum : vals.goodsNum;
         const color = num < 0 ? "#dc2626" : "#0f172a";
-        return `<td style="text-align:right; font-weight:500; color:${color}">${vals[c.key]}</td>`;
+        return `<td style="text-align:right; font-weight:500; color:${color}; ${cellErr}">${vals[c.key]}</td>`;
       }
-      return `<td>${vals[c.key]}</td>`;
+      return `<td style="${cellErr}">${vals[c.key]}</td>`;
     }).join("");
 
     if (isAdmin) {
@@ -414,6 +446,7 @@ function renderJournal(keepDropOpen) {
         <option value="posted" ${st==='posted'?'selected':''}>Проведені (Зелені)</option>
         <option value="draft" ${st==='draft'?'selected':''}>Записані (Жовті)</option>
         <option value="deleted" ${st==='deleted'?'selected':''}>Видалені (Червоні)</option>
+        <option value="errors" ${st==='errors'?'selected':''}>З помилками</option>
       </select>
       <div id="joColsWrap" style="position:relative; display:inline-block;">
         <button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:13px;" onclick="toggleJoColsMenu(event)">Стовпці ▾</button>
