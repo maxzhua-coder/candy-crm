@@ -152,7 +152,6 @@ function addRateToDraft() {
   closeAppModal();
   renderSettings();
 }
-
 function renderSellersTab() {
   const isAdmin = curUser && curUser.role === "admin";
   const today = new Date().toISOString().slice(0, 10);
@@ -170,6 +169,7 @@ function renderSellersTab() {
   const visible = sourceSel
     .filter(s => !s._toHardDelete && (s.is_active || showDeletedSellers))
     .sort((a, b) => (a.is_active === b.is_active) ? String(a.id).localeCompare(String(b.id), undefined, { numeric: true }) : (a.is_active ? -1 : 1));
+
   let selRows = "";
   if (!editSellersMode || !isAdmin) {
     selRows = visible.map(s => {
@@ -208,7 +208,7 @@ function renderSellersTab() {
       const sel = allSellers.find(s => s.id === r.seller_id);
       const selName = sel ? (sel.is_active ? sel.name : `UD_${sel.name}`) : "—";
       const cls = latestRateIds.has(r.id) ? "class='posted'" : "";
-      return `<tr ${cls}><td>${fmtDate(r.effective_date)}</td><td><b>${selName}</b></td><td>${r.fixed_rate} грн</td><td>${r.percent_rate}%</td><td>${r.min_daily || 0} грн</td></tr>`;
+      return `<tr ${cls}><td>${fmtDate(r.effective_date)}</td><td><b>${selName}</b></td><td style="text-align:right">${r.fixed_rate}</td><td style="text-align:right">${r.percent_rate}</td><td style="text-align:right">${r.min_daily || 0}</td></tr>`;
     }).join("");
   } else {
     rateRows = visibleRates.map(r => {
@@ -240,7 +240,7 @@ function renderSellersTab() {
     <h3 style="margin-top:0; margin-bottom:8px">Мотивація продавців</h3>
     ${rateActions}
     <table class="tbl-compact">
-      <tr><th>Дата</th><th>Продавець</th><th>Ставка</th><th>+%</th><th>Мін. за день</th>${(editRatesMode && isAdmin)?'<th>Дії</th>':''}</tr>
+      <tr><th>Дата</th><th>Продавець</th><th style="text-align:center">Ставка<br>грн</th><th style="text-align:center">+%</th><th style="text-align:center">Мін. за день<br>грн</th>${(editRatesMode && isAdmin)?'<th>Дії</th>':''}</tr>
       ${rateRows}
     </table>`;
 }
