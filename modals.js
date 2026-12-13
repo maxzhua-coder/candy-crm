@@ -42,9 +42,12 @@ function openEditOpModal(id) {
   const rec = journal.find(j => j.id === id);
   if (!rec) return;
   const op = rec.op_type || "";
+  if (op === "Каса") {
+    openKasaFormModal(rec.outlet_from || "", rec);
+    return;
+  }
   let type = "spec";
-  if (op === "Каса") type = "kasa";
-  else if (op === "Закупівля") type = "buy";
+  if (op === "Закупівля") type = "buy";
   else if (op === "Переміщення") type = "move";
   else if (op === "Витрата") type = "exp";
   else if (op === "Виплата ЗП") type = "salary";
@@ -59,10 +62,15 @@ function escAttr(s) {
   return s ? String(s).replace(/"/g, "&quot;") : "";
 }
 function openModal(type, rec) {
+  if (type === "kasa") {
+    if (rec) openKasaFormModal(rec.outlet_from || "", rec);
+    else openKasaSelectOutletModal();
+    return;
+  }
+
   editingJournalId = rec ? rec.id : null;
-  const yest = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   const today = new Date().toISOString().slice(0, 10);
-  const defDate = rec ? rec.op_date : (type === "kasa" ? yest : today);
+  const defDate = rec ? rec.op_date : today;
 
   const showResp = users.length > 1 ? "" : "hidden";
   const defResp = rec ? (rec.responsible || "") : (curUser ? curUser.display_name : "");
@@ -72,27 +80,7 @@ function openModal(type, rec) {
   let title = "";
   let bodyHtml = "";
 
-  if (type === "kasa") {
-    title = rec ? `Каса дня (№${rec.id})` : "Каса дня";
-    const defTt = rec ? rec.outlet_from : (outlets[0] ? outlets[0].name : "");
-    const ttOpts = buildSelectOpts(outlets, "name", "name", defTt);
-    const sOpts = buildSelectOpts(sellers, "name", "name", rec ? rec.seller : "");
-    bodyHtml = `
-      <div class="row2">
-        <div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${defDate}"></div>
-        <div class="form-group"><label>Точка</label><select id="mTt" onchange="onTtChange(${rec ? 'true' : 'false'})">${ttOpts}</select></div>
-      </div>
-      <div class="row2">
-        <div class="form-group"><label>Готівка (грн)</label><input id="mCash" class="num-only" value="${fmtEditNum(rec ? rec.amount_cash : 0)}"></div>
-        <div class="form-group" id="boxCashless"><label>Безготівка (грн)</label><input id="mCashless" class="num-only" value="${fmtEditNum(rec ? rec.amount_cashless : 0)}"></div>
-      </div>
-      <div class="row2">
-        <div class="form-group"><label>Продавець</label><select id="mSeller">${sOpts}</select></div>
-        <div class="form-group ${showResp}"><label>Відповідальний</label><select id="mResp">${pOpts}</select></div>
-      </div>
-      <div class="form-group"><label>Коментар</label><input id="mComm" value="${escAttr(rec ? rec.comment : "")}"></div>
-      ${btns}`;
-  } else if (type === "buy") {
+  if (type === "buy") {
     title = rec ? `Закупівля (№${rec.id})` : "Закупівля";
     const ttOpts = buildSelectOpts(outlets, "name", "name", rec ? rec.outlet_to : "");
     const supOpts = buildSelectOpts(suppliers, "name", "name", rec ? rec.supplier : "");
@@ -129,8 +117,7 @@ function openModal(type, rec) {
       </div>
       <div class="form-group"><label>Коментар</label><input id="mComm" value="${escAttr(rec ? rec.comment : "")}"></div>
       ${btns}`;
-  }
-  else if (type === "move") {
+  } else if (type === "move") {
     title = rec ? `Переміщення (№${rec.id})` : "Переміщення";
     const fromOpts = buildSelectOpts(outlets, "name", "name", rec ? rec.outlet_from : (outlets[0] ? outlets[0].name : ""));
     const toOpts = buildSelectOpts(outlets, "name", "name", rec ? rec.outlet_to : (outlets[1] ? outlets[1].name : (outlets[0] ? outlets[0].name : "")));
@@ -154,7 +141,8 @@ function openModal(type, rec) {
       <div class="form-group ${showResp}"><label>Відповідальний</label><select id="mResp">${pOpts}</select></div>
       <div class="form-group"><label>Коментар</label><input id="mComm" value="${escAttr(rec ? rec.comment : "")}"></div>
       ${btns}`;
-  } else if (type === "exp") {
+  }
+  else if (type === "exp") {
     title = rec ? `Витрата (№${rec.id})` : "Витрата";
     const ttList = [{ name: "Загальні витрати" }, ...outlets];
     const ttOpts = buildSelectOpts(ttList, "name", "name", rec ? (rec.outlet_from || "Загальні витрати") : "Загальні витрати");
@@ -237,18 +225,9 @@ function openModal(type, rec) {
     title,
     bodyHtml,
     onOpen: () => {
-      if (type === "kasa") onTtChange(!!rec);
       if (type === "buy") onBuyCandyChange();
     }
   });
-}
-
-function onTtChange(keepSeller) {
-  const tt = outlets.find(o => o.name === document.getElementById("mTt").value);
-  if (!tt) return;
-  document.getElementById("boxCashless").style.display = tt.has_cashless ? "block" : "none";
-  if (!tt.has_cashless) document.getElementById("mCashless").value = "";
-  if (!keepSeller && tt.default_seller) document.getElementById("mSeller").value = tt.default_seller;
 }
 
 function onBuyCandyChange() {
@@ -266,118 +245,55 @@ function closeModal() {
 }
 
 async function saveOp(type, status) {
+  if (type === "kasa") {
+    await saveKasaOp(status);
+    return;
+  }
+
   const op_date = document.getElementById("mDate").value;
   if (!op_date) { alert("Вкажіть дату операції!"); return; }
 
   const respEl = document.getElementById("mResp");
   let resp = respEl ? respEl.value : (users[0] ? users[0].display_name : "");
 
-  if (users.length > 1 && respEl && !resp && ["kasa", "buy", "move", "exp", "salary"].includes(type)) {
+  if (users.length > 1 && respEl && !resp && ["buy", "move", "exp", "salary"].includes(type)) {
     if (!confirm("Ввести дані без відповідально?")) return;
   }
 
   let row = {
-    op_date,
-    status,
-    outlet_from: null,
-    outlet_to: null,
+    op_date, status,
+    outlet_from: null, outlet_to: null,
     responsible: resp || null,
-    seller: null,
-    supplier: null,
-    expense_category: null,
-    is_candy: null,
-    weight_kg: 0,
-    amount_cash: 0,
-    amount_cashless: 0,
-    amount_buy: 0,
-    amount_sell: 0,
-    amount_sell_to: 0,
-    payment_status: null,
-    salary_accrued: 0,
+    seller: null, supplier: null, expense_category: null,
+    is_candy: null, weight_kg: 0,
+    amount_cash: 0, amount_cashless: 0,
+    amount_buy: 0, amount_sell: 0, amount_sell_to: 0,
+    payment_status: null, salary_accrued: 0,
     comment: document.getElementById("mComm") ? document.getElementById("mComm").value.trim() : ""
   };
 
-  if (type === "kasa") {
-    const tt = document.getElementById("mTt").value;
-    const cash = parseNum(document.getElementById("mCash").value);
-    const cashless = parseNum(document.getElementById("mCashless").value);
-    const seller = document.getElementById("mSeller").value;
-    const sObj = allSellers.find(s => s.name === seller);
-    let zp = 0;
-    if (sObj) {
-      const sRates = rates.filter(rt => rt.seller_id === sObj.id && rt.effective_date <= op_date)
-        .sort((a, b) => b.effective_date.localeCompare(a.effective_date) || b.id - a.id);
-      const r = sRates[0];
-      if (r) {
-        const calc = (+r.fixed_rate || 0) + (cash + cashless) * ((+r.percent_rate || 0) / 100);
-        zp = (+r.min_daily || 0) > 0 ? Math.max(calc, +r.min_daily) : calc;
-      }
-    }
-    row = {
-      ...row,
-      op_type: "Каса",
-      outlet_from: tt,
-      seller,
-      amount_cash: cash,
-      amount_cashless: cashless,
-      amount_buy: +((cash + cashless) / getCoef(tt)).toFixed(2),
-      salary_accrued: +zp.toFixed(2)
-    };
-  } else if (type === "buy") {
+  if (type === "buy") {
     const ttName = document.getElementById("mTt").value;
     const price = getOutletPrice(ttName, op_date);
     const is_candy = document.getElementById("mCandy").value === "true";
     const kg = is_candy ? parseNum(document.getElementById("mKg").value) : 0;
     const buy = parseNum(document.getElementById("mBuy").value);
     const sell = is_candy ? +(kg * price).toFixed(2) : parseNum(document.getElementById("mSell").value);
-    row = {
-      ...row,
-      op_type: "Закупівля",
-      outlet_to: ttName,
-      supplier: document.getElementById("mSup").value,
-      is_candy,
-      weight_kg: kg,
-      amount_buy: buy,
-      amount_sell: sell,
-      payment_status: document.getElementById("mPay").value
-    };
+    row = { ...row, op_type: "Закупівля", outlet_to: ttName, supplier: document.getElementById("mSup").value, is_candy, weight_kg: kg, amount_buy: buy, amount_sell: sell, payment_status: document.getElementById("mPay").value };
   } else if (type === "move") {
     const fName = document.getElementById("mFrom").value;
     const tName = document.getElementById("mTo").value;
     const is_candy = document.getElementById("mCandy").value === "true";
     const val = parseNum(document.getElementById("mVal").value);
-    const priceFrom = getOutletPrice(fName, op_date);
-    const priceTo = getOutletPrice(tName, op_date);
-    const sFrom = is_candy ? +(val * priceFrom).toFixed(2) : val;
-    const sTo = is_candy ? +(val * priceTo).toFixed(2) : val;
-    row = {
-      ...row,
-      op_type: "Переміщення",
-      outlet_from: fName,
-      outlet_to: tName,
-      is_candy,
-      weight_kg: is_candy ? val : 0,
-      amount_sell: sFrom,
-      amount_sell_to: sTo,
-      amount_buy: +(sFrom / getCoef(fName)).toFixed(2)
-    };
+    const sFrom = is_candy ? +(val * getOutletPrice(fName, op_date)).toFixed(2) : val;
+    const sTo = is_candy ? +(val * getOutletPrice(tName, op_date)).toFixed(2) : val;
+    row = { ...row, op_type: "Переміщення", outlet_from: fName, outlet_to: tName, is_candy, weight_kg: is_candy ? val : 0, amount_sell: sFrom, amount_sell_to: sTo, amount_buy: +(sFrom / getCoef(fName)).toFixed(2) };
   } else if (type === "exp") {
     const trg = document.getElementById("mTarget").value;
     const cat = document.getElementById("mExpCat") ? document.getElementById("mExpCat").value : "";
-    row = {
-      ...row,
-      op_type: "Витрата",
-      outlet_from: trg,
-      expense_category: cat || null,
-      amount_cash: parseNum(document.getElementById("mCash").value)
-    };
+    row = { ...row, op_type: "Витрата", outlet_from: trg, expense_category: cat || null, amount_cash: parseNum(document.getElementById("mCash").value) };
   } else if (type === "salary") {
-    row = {
-      ...row,
-      op_type: "Виплата ЗП",
-      seller: document.getElementById("mSeller").value,
-      amount_cash: parseNum(document.getElementById("mCash").value)
-    };
+    row = { ...row, op_type: "Виплата ЗП", seller: document.getElementById("mSeller").value, amount_cash: parseNum(document.getElementById("mCash").value) };
   } else if (type === "spec") {
     const st = document.getElementById("mSpecType").value;
     const f = document.getElementById("mFrom").value;
