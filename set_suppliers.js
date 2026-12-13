@@ -4,7 +4,7 @@ async function syncSuppliersCache() {
   const { data } = await db.from("suppliers").select("*").order("id");
   if (data) {
     fullSuppliersCache = data;
-    suppliers = data.filter(s => s.is_active !== false);
+    suppliers = data.filter(s => s.is_active !== false).sort((a, b) => a.name.localeCompare(b.name, "uk"));
   }
   renderSettings();
 }
@@ -70,9 +70,7 @@ function renderSuppliersTab() {
     .sort((a, b) => {
       const aAct = a.is_active !== false, bAct = b.is_active !== false;
       if (aAct !== bAct) return aAct ? -1 : 1;
-      if (a._isNew && !b._isNew) return 1;
-      if (!a._isNew && b._isNew) return -1;
-      return String(a.id).localeCompare(String(b.id), undefined, { numeric: true });
+      return a.name.localeCompare(b.name, "uk");
     });
 
   let rows = "";
