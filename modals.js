@@ -42,7 +42,7 @@ function openEditOpModal(id) {
   const rec = journal.find(j => j.id === id);
   if (!rec) return;
   const op = rec.op_type || "";
-  if (op === "Каса") {
+  if (op === "Каса" || op === "Каса б/г") {
     openKasaFormModal(rec.outlet_from || "", rec);
     return;
   }
@@ -142,6 +142,7 @@ function openModal(type, rec) {
       <div class="form-group"><label>Коментар</label><input id="mComm" value="${escAttr(rec ? rec.comment : "")}"></div>
       ${btns}`;
   }
+
   else if (type === "exp") {
     title = rec ? `Витрата (№${rec.id})` : "Витрата";
     const ttList = [{ name: "Загальні витрати" }, ...outlets];
