@@ -11,6 +11,14 @@ const JO_COLS_DEF = [
   { key: "comment", label: "Коментар", title: "Коментар", filterType: "list" }
 ];
 
+const JO_HATCH_MAP = {
+  "Каса": ["tt2", "supplier", "goods"],
+  "Закупівля": ["tt2", "seller"],
+  "Переміщення": ["sum", "seller", "supplier"],
+  "Витрата": ["tt2", "seller", "supplier", "goods"],
+  "Виплата ЗП": ["tt1", "tt2", "supplier", "goods"]
+};
+
 let joFilters = {
   dateFrom: "",
   dateTo: "",
@@ -154,7 +162,7 @@ function getJoRowValues(j) {
   return {
     date: fmtDate(j.op_date),
     op: `<b>${op}</b>`,
-    tt1: j.outlet_from || "",
+    tt1: j.outlet_from || j.outlet_to || "",
     tt2: j.outlet_to || "",
     resp: j.responsible || "",
     sum: formatJoNum(sumNum, 2),
@@ -223,7 +231,7 @@ function openJoHeaderFilter(key) {
   const uniqVals = Array.from(uniqSet).sort((a, b) => a.localeCompare(b, "uk"));
   const activeArr = Array.isArray(joFilters.cols[key]) ? joFilters.cols[key] : uniqVals;
 
-  const listHtml = uniqVals.map((val, idx) => `
+  const listHtml = uniqVals.map(val => `
     <label style="display:flex; align-items:center; gap:8px; padding:5px 4px; cursor:pointer; font-size:14px;">
       <input type="checkbox" class="jf-item-cb" value="${val.replace(/"/g, "&quot;")}" ${activeArr.includes(val) ? "checked" : ""} onchange="syncJoFilterMasterCbs()">
       <span>${val}</span>
@@ -333,10 +341,17 @@ function renderJournal(keepDropOpen) {
   }).join("");
   if (isAdmin) ths += `<th style="position:sticky; top:0; z-index:10; background:#f1f5f9; text-align:left;">Дії</th>`;
 
+  const hatchStyle = "background-image: repeating-linear-gradient(-45deg, rgba(100,116,139,0.16), rgba(100,116,139,0.16) 4px, transparent 4px, transparent 8px);";
+
   let trs = `<thead><tr>${ths}</tr></thead><tbody>`;
   rows.forEach(j => {
     const vals = getJoRowValues(j);
+    const hatchedKeys = JO_HATCH_MAP[j.op_type] || [];
+
     let tds = activeDefs.map(c => {
+      if (hatchedKeys.includes(c.key)) {
+        return `<td style="${hatchStyle}"></td>`;
+      }
       if (c.key === "sum" || c.key === "goods") {
         const num = c.key === "sum" ? vals.sumNum : vals.goodsNum;
         const color = num < 0 ? "#dc2626" : "#0f172a";
