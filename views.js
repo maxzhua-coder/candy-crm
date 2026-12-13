@@ -1,3 +1,57 @@
+const JO_COLS_DEF = [
+  { key: "date", label: "Дата", title: "Дата" },
+  { key: "op", label: "Операція", title: "Операція" },
+  { key: "tt1", label: "ТТ1", title: "ТТ1" },
+  { key: "tt2", label: "ТТ2", title: "ТТ2" },
+  { key: "resp", label: "Відповід.", title: "Відповід." },
+  { key: "sum", label: "Сума (грн)", title: "Сума<br>грн" },
+  { key: "seller", label: "Продавець", title: "Продавець" },
+  { key: "supplier", label: "Постачальник", title: "Постачальник" },
+  { key: "goods", label: "Прихід (кг/грн)", title: "Прихід<br>кг/грн" },
+  { key: "comment", label: "Коментар", title: "Коментар" }
+];
+
+function getJoVisibleCols() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("candy_jo_cols"));
+    if (Array.isArray(saved) && saved.length > 0) return saved;
+  } catch (e) {}
+  return JO_COLS_DEF.map(c => c.key);
+}
+
+function toggleJoCol(key, checked) {
+  let cols = getJoVisibleCols();
+  if (checked && !cols.includes(key)) cols.push(key);
+  if (!checked && cols.length > 1) cols = cols.filter(c => c !== key);
+  localStorage.setItem("candy_jo_cols", JSON.stringify(cols));
+  renderJournal(true);
+}
+
+function toggleJoColsMenu(e) {
+  if (e) e.stopPropagation();
+  const menu = document.getElementById("joColsDrop");
+  if (menu) menu.classList.toggle("hidden");
+}
+
+document.addEventListener("click", (e) => {
+  const menu = document.getElementById("joColsDrop");
+  if (menu && !menu.classList.contains("hidden") && !e.target.closest("#joColsWrap")) {
+    menu.classList.add("hidden");
+  }
+});
+
+function getOpButtonsHtml() {
+  return `
+    <div class="btn-bar">
+      <button class="btn btn-blue" onclick="openModal('kasa')">Каса дня</button>
+      <button class="btn btn-blue" onclick="openModal('buy')">Закупівля</button>
+      <button class="btn btn-blue" onclick="openModal('move')">Переміщення</button>
+      <button class="btn btn-blue" onclick="openModal('exp')">Витрата</button>
+      <button class="btn btn-blue" onclick="openModal('salary')">Виплата ЗП</button>
+      <button class="btn btn-gray" onclick="openModal('spec')">Спецдії</button>
+    </div>`;
+}
+
 function renderDashboard() {
   const posted = journal.filter(j => j.status === "posted");
   const drafts = journal.filter(j => j.status === "draft").length;
@@ -34,46 +88,126 @@ function renderDashboard() {
   });
 
   document.getElementById("tabHome").innerHTML = `
-    <div class="btn-bar">
-      <button class="btn btn-blue" onclick="openModal('kasa')">+ Каса дня</button>
-      <button class="btn btn-blue" onclick="openModal('buy')">+ Закупівля</button>
-      <button class="btn btn-blue" onclick="openModal('move')">+ Переміщення</button>
-      <button class="btn btn-blue" onclick="openModal('exp')">+ Витрата / ЗП</button>
-      <button class="btn btn-gray" onclick="openModal('spec')">+ Спецдії / Залишки</button>
-    </div>
+    ${getOpButtonsHtml()}
     <div class="grid">${cashHtml}</div>
     <div class="grid">${ttHtml}</div>`;
 }
+function formatJoNum(v, dec) {
+  if (v === null || v === undefined || v === "" || +v === 0) return "";
+  const n = +v;
+  return Number.isInteger(n) ? String(n) : n.toFixed(dec);
+}
 
-function renderJournal() {
+function getJoRowValues(j) {
+  const op = j.op_type || "";
+  let sumVal = "";
+  let goodsVal = "";
+
+  if (op === "Каса" || op === "Спецціна" || op === "Повернення боргу" || op === "Стартовий залишок грошей") {
+    sumVal = formatJoNum(+j.amount_cash + +j.amount_cashless, 2);
+  } else if (["Витрата", "Виплата ЗП", "Виведення прибутку", "Аванс під товар", "Оплата постачальнику"].includes(op)) {
+    sumVal = formatJoNum(-Math.abs(+j.amount_cash), 2);
+  } else if (op === "Закупівля" && j.payment_status === "paid") {
+    sumVal = formatJoNum(-Math.abs(+j.amount_buy), 2);
+  } else if (op === "Передача готівки") {
+    sumVal = formatJoNum(+j.amount_cash, 2);
+  }
+
+  if (op === "Закупівля" || op === "Стартовий залишок товару") {
+    goodsVal = +j.weight_kg > 0 ? formatJoNum(+j.weight_kg, 3) : formatJoNum(+j.amount_buy, 2);
+  } else if (op === "Переміщення") {
+    goodsVal = +j.weight_kg > 0 ? formatJoNum(+j.weight_kg, 3) : formatJoNum(+j.amount_sell, 2);
+  } else if (["Спецціна", "Списання", "Взяв додому"].includes(op)) {
+    goodsVal = +j.weight_kg > 0 ? formatJoNum(-Math.abs(+j.weight_kg), 3) : formatJoNum(-Math.abs(+j.amount_sell), 2);
+  }
+
+  return {
+    date: fmtDate(j.op_date),
+    op: `<b>${op}</b>`,
+    tt1: j.outlet_from || "",
+    tt2: j.outlet_to || "",
+    resp: j.responsible || "",
+    sum: sumVal,
+    seller: j.seller || "",
+    supplier: j.supplier || "",
+    goods: goodsVal,
+    comment: j.comment || ""
+  };
+}
+
+function renderJournal(keepDropOpen) {
   const stEl = document.getElementById("fStatus");
   const st = stEl ? stEl.value : "all";
   const rows = journal.filter(j => st === "all" || j.status === st);
-  let trs = `<tr><th>ID</th><th>Дата</th><th>Дія</th><th>Звідки / ТТ</th><th>Куди / Постач.</th><th>Сума</th><th>Відповід.</th><th>Дії</th></tr>`;
+  const visCols = getJoVisibleCols();
+  const isAdmin = curUser && curUser.role === "admin";
+
+  const activeDefs = JO_COLS_DEF.filter(c => visCols.includes(c.key));
+  let ths = activeDefs.map(c => {
+    const align = (c.key === "sum" || c.key === "goods") ? "style='text-align:center'" : "";
+    return `<th ${align}>${c.title}</th>`;
+  }).join("");
+  if (isAdmin) ths += `<th style="text-align:center">Дії</th>`;
+
+  let trs = `<tr>${ths}</tr>`;
   rows.forEach(j => {
-    const sum = +j.amount_cash + +j.amount_cashless + (j.op_type === "Закупівля" ? +j.amount_buy : 0);
-    let btns = "";
-    if (curUser.role === "admin") {
-      if (j.status !== "posted") btns += `<button class="btn btn-green" style="padding:3px 7px" onclick="setStatus(${j.id},'posted')">Провести</button> `;
-      if (j.status !== "deleted") btns += `<button class="btn btn-red" style="padding:3px 7px" onclick="setStatus(${j.id},'deleted')">Вид.</button>`;
+    const vals = getJoRowValues(j);
+    let tds = activeDefs.map(c => {
+      const align = (c.key === "sum" || c.key === "goods") ? "style='text-align:right; font-weight:500'" : "";
+      return `<td ${align}>${vals[c.key]}</td>`;
+    }).join("");
+
+    if (isAdmin) {
+      let btns = "";
+      if (j.status === "draft") {
+        btns += `<button class="btn btn-green" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'posted')">Провести</button> `;
+        btns += `<button class="btn btn-red" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'deleted')">Вид.</button>`;
+      } else if (j.status === "posted") {
+        btns += `<button class="btn btn-yellow" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'draft')">Розпровести</button> `;
+        btns += `<button class="btn btn-red" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'deleted')">Вид.</button>`;
+      } else if (j.status === "deleted") {
+        btns += `<button class="btn btn-blue" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'draft')">Відновити</button> `;
+        btns += `<button class="btn btn-red" style="padding:3px 7px" onclick="event.stopPropagation(); hardDeleteOp(${j.id})">Знищити</button>`;
+      }
+      tds += `<td style="white-space:nowrap; text-align:center">${btns}</td>`;
     }
-    trs += `<tr class="${j.status}"><td>${j.id}</td><td>${fmtDate(j.op_date)}</td><td><b>${j.op_type}</b><br><small>${j.comment||""}</small></td><td>${j.outlet_from||""}</td><td>${j.outlet_to||j.supplier||j.seller||""}</td><td>${sum.toFixed(2)}</td><td>${j.responsible||""}</td><td>${btns}</td></tr>`;
+
+    trs += `<tr class="${j.status}" style="cursor:pointer" onclick="openEditOpModal(${j.id})">${tds}</tr>`;
   });
 
+  const colsChecks = JO_COLS_DEF.map(c => `
+    <label style="display:flex; align-items:center; gap:6px; padding:4px 8px; cursor:pointer; font-size:13px; white-space:nowrap;">
+      <input type="checkbox" ${visCols.includes(c.key) ? "checked" : ""} onchange="toggleJoCol('${c.key}', this.checked)">
+      ${c.label}
+    </label>`).join("");
+
   document.getElementById("tabJournal").innerHTML = `
-    <div style="margin-bottom:10px">
-      <select id="fStatus" onchange="renderJournal()" style="padding:6px; border-radius:6px">
+    ${getOpButtonsHtml()}
+    <div style="margin-bottom:10px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <select id="fStatus" onchange="renderJournal()" style="padding:6px 10px; border-radius:6px; border:1px solid #cbd5e1;">
         <option value="all" ${st==='all'?'selected':''}>Усі статуси</option>
         <option value="posted" ${st==='posted'?'selected':''}>Проведені (Зелені)</option>
         <option value="draft" ${st==='draft'?'selected':''}>Записані (Жовті)</option>
         <option value="deleted" ${st==='deleted'?'selected':''}>Видалені (Червоні)</option>
       </select>
+      <div id="joColsWrap" style="position:relative; display:inline-block;">
+        <button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:13px;" onclick="toggleJoColsMenu(event)">Стовпці ▾</button>
+        <div id="joColsDrop" class="${keepDropOpen ? '' : 'hidden'}" style="position:absolute; top:100%; left:0; margin-top:4px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:6px 4px; box-shadow:0 4px 12px rgba(0,0,0,0.12); z-index:50; min-width:170px;">
+          ${colsChecks}
+        </div>
+      </div>
     </div>
-    <div style="overflow-x:auto"><table>${trs}</table></div>`;
+    <div style="overflow-x:auto"><table class="tbl-compact">${trs}</table></div>`;
 }
 
 async function setStatus(id, status) {
   await db.from("journal").update({ status }).eq("id", id);
+  loadAll();
+}
+
+async function hardDeleteOp(id) {
+  if (!confirm("Видалити цей запис назавжди з бази даних?")) return;
+  await db.from("journal").delete().eq("id", id);
   loadAll();
 }
 
