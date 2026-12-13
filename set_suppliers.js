@@ -29,6 +29,20 @@ function syncDraftInputs() {
   });
 }
 
+function hasSuppliersChanges() {
+  if (!draftSuppliers) return false;
+  syncDraftInputs();
+  const base = fullSuppliersCache || [];
+  if (draftSuppliers.length !== base.length) return true;
+  for (const s of draftSuppliers) {
+    if (s._isNew || s._toHardDelete) return true;
+    const orig = base.find(o => o.id === s.id);
+    if (!orig) return true;
+    if (orig.name !== s.name.trim() || (orig.is_active !== false) !== (s.is_active !== false)) return true;
+  }
+  return false;
+}
+
 function openAddSupplierModal() {
   syncDraftInputs();
   openAppModal({
