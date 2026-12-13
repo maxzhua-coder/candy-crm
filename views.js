@@ -3,7 +3,7 @@ const JO_COLS_DEF = [
   { key: "op", label: "Операція", title: "Операція", filterType: "list" },
   { key: "tt1", label: "ТТ1", title: "ТТ1", filterType: "list" },
   { key: "tt2", label: "ТТ2", title: "ТТ2", filterType: "list" },
-  { key: "resp", label: "Відповід.", title: "Відповід.", filterType: "list" },
+  { key: "resp", label: "Відповід.", title: "Відповід.", mobTitle: "Відп", filterType: "list" },
   { key: "sum", label: "Сума (грн)", title: "Сума<br>грн", filterType: "none" },
   { key: "seller", label: "Продавець", title: "Продавець", filterType: "list" },
   { key: "supplier", label: "Постачальник", title: "Постачальник", filterType: "list" },
@@ -28,7 +28,8 @@ let joFilters = {
 
 function getJoEntityInfo(name, type, isMob) {
   if (!name) return { text: "", color: "" };
-  if (name === "Борг" || name === "Загальні витрати") return { text: name, color: "" };
+  if (name === "Борг") return { text: '<b style="color:#dc2626">Борг</b>', color: "" };
+  if (name === "Загальні витрати") return { text: name, color: "" };
   if (type === "tt") {
     const obj = allOutlets.find(o => o.name === name);
     if (obj) {
@@ -358,6 +359,7 @@ function syncJoFilterMasterCbs() {
 function resetAllJoFilters() {
   joFilters = { dateFrom: "", dateTo: "", exactDate: "", cols: {} };
   const stEl = document.getElementById("fStatus");
+
 if (stEl) stEl.value = "all";
 renderJournal();
 }
@@ -390,6 +392,7 @@ function renderJournal(keepDropOpen) {
   const isAdmin = curUser && curUser.role === "admin";
   const hasActiveFilters = !!(joFilters.dateFrom || joFilters.dateTo || joFilters.exactDate || Object.keys(joFilters.cols).length > 0 || st !== "all");
 
+  const cellBorder = "border:1px solid #000;";
   const activeDefs = JO_COLS_DEF.filter(c => visCols.includes(c.key));
   let ths = activeDefs.map(c => {
     const isFiltered = (c.key === "date" && !!joFilters.exactDate) || Array.isArray(joFilters.cols[c.key]);
@@ -399,9 +402,10 @@ function renderJournal(keepDropOpen) {
     const bg = isFiltered ? "background:#dbeafe; color:#1d4ed8;" : "background:#f1f5f9;";
     const mark = isFiltered ? " ▾" : "";
     const onclick = clickable ? `onclick="openJoHeaderFilter('${c.key}')"` : "";
-    return `<th style="position:sticky; top:0; z-index:10; ${bg} ${align} ${cursor}" ${onclick}>${c.title}${mark}</th>`;
+    const colTitle = (isMob && c.mobTitle) ? c.mobTitle : c.title;
+    return `<th style="position:sticky; top:0; z-index:10; ${cellBorder} ${bg} ${align} ${cursor}" ${onclick}>${colTitle}${mark}</th>`;
   }).join("");
-  if (isAdmin) ths += `<th style="position:sticky; top:0; z-index:10; background:#f1f5f9; text-align:left;">Дії</th>`;
+  if (isAdmin) ths += `<th style="position:sticky; top:0; z-index:10; ${cellBorder} background:#f1f5f9; text-align:left;">Дії</th>`;
 
   const hatchStyle = "background-image: repeating-linear-gradient(-45deg, rgba(100,116,139,0.16), rgba(100,116,139,0.16) 4px, transparent 4px, transparent 8px);";
   const errCellStyle = "background:#fecaca; box-shadow: inset 0 0 0 1px #ef4444;";
@@ -414,7 +418,7 @@ function renderJournal(keepDropOpen) {
 
     let tds = activeDefs.map(c => {
       if (hatchedKeys.includes(c.key)) {
-        return `<td style="${hatchStyle}"></td>`;
+        return `<td style="${cellBorder} ${hatchStyle}"></td>`;
       }
       const isErr = errKeys.includes(c.key);
       let badgeBg = "";
@@ -427,9 +431,9 @@ function renderJournal(keepDropOpen) {
       if (c.key === "sum" || c.key === "goods") {
         const num = c.key === "sum" ? vals.sumNum : vals.goodsNum;
         const color = num < 0 ? "#dc2626" : "#0f172a";
-        return `<td style="text-align:right; font-weight:500; color:${color}; ${cellStyle}">${vals[c.key]}</td>`;
+        return `<td style="${cellBorder} text-align:right; font-weight:500; color:${color}; ${cellStyle}">${vals[c.key]}</td>`;
       }
-      return `<td style="${cellStyle}">${vals[c.key]}</td>`;
+      return `<td style="${cellBorder} ${cellStyle}">${vals[c.key]}</td>`;
     }).join("");
 
     if (isAdmin) {
@@ -444,7 +448,7 @@ function renderJournal(keepDropOpen) {
         btns += `<button class="btn btn-blue" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'draft')">Відновити</button> `;
         btns += `<button class="btn btn-red" style="padding:3px 7px" onclick="event.stopPropagation(); hardDeleteOp(${j.id})">Знищити</button>`;
       }
-      tds += `<td style="white-space:nowrap; text-align:left">${btns}</td>`;
+      tds += `<td style="${cellBorder} white-space:nowrap; text-align:left">${btns}</td>`;
     }
 
     trs += `<tr class="${j.status}" style="cursor:pointer" onclick="openEditOpModal(${j.id})">${tds}</tr>`;
@@ -496,8 +500,8 @@ function renderJournal(keepDropOpen) {
       </div>
       ${hasActiveFilters ? `<button type="button" class="btn btn-red" style="padding:6px 10px; font-size:13px;" onclick="resetAllJoFilters()">Скинути фільтри</button>` : ""}
     </div>
-    <div style="overflow:auto; max-height:calc(100vh - 220px); border:1px solid #e2e8f0; border-radius:8px;">
-      <table class="tbl-compact" style="margin:0;">${trs}</table>
+    <div style="overflow:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;">
+      <table class="tbl-compact" style="margin:0; border-collapse:collapse;">${trs}</table>
     </div>`;
 }
 
@@ -533,7 +537,7 @@ function renderCalc() {
   });
   document.getElementById("tabCalc").innerHTML = `
     <div class="grid">
-      <div class="card"><h3>Борги постачальникам</h3>${supHtml || "Немає постачальників"}</div>
-      <div class="card"><h3>Зарплата продавців</h3>${selHtml || "Немає продавців"}</div>
-    </div>`;
+Борги постачальникам${supHtml || "Немає постачальників"}
+Зарплата продавців${selHtml || "Немає продавців"}
+`;
 }
