@@ -34,18 +34,18 @@ function parseNum(val) {
 function applyCompactModalSize(body, isMob, customMaxWidth) {
   if (!body) return;
   if (isMob) {
-    body.style.width = 'calc(100vw - 24px)';
-    body.style.maxWidth = customMaxWidth || '380px';
+    body.style.width = 'calc(100vw - 20px)';
+    body.style.maxWidth = customMaxWidth || '420px';
     body.style.minWidth = '0';
-    body.style.padding = '14px';
-    body.style.maxHeight = '90vh';
+    body.style.padding = '16px';
+    body.style.maxHeight = '92vh';
     body.style.overflowY = 'auto';
     body.style.boxSizing = 'border-box';
   } else {
     body.style.width = 'fit-content';
-    body.style.minWidth = '280px';
-    body.style.maxWidth = customMaxWidth || '430px';
-    body.style.padding = '18px 20px';
+    body.style.minWidth = '320px';
+    body.style.maxWidth = customMaxWidth || '460px';
+    body.style.padding = '20px 22px';
     body.style.maxHeight = '90vh';
     body.style.overflowY = 'auto';
     body.style.boxSizing = 'border-box';
@@ -73,7 +73,7 @@ function openAppModal(opts) {
 
   const buttons = opts.buttons || [];
   const footerHtml = buttons.length > 0
-    ? `<div style="display:flex; gap:8px; margin-top:14px; flex-wrap:wrap;">${buttons.map((b, i) => {
+    ? `<div style="display:flex; gap:8px; margin-top:16px; flex-wrap:wrap;">${buttons.map((b, i) => {
         const cls = b.type === 'green' ? 'btn btn-green'
                   : b.type === 'blue' ? 'btn btn-blue'
                   : b.type === 'red' ? 'btn btn-red'
@@ -83,8 +83,9 @@ function openAppModal(opts) {
       }).join('')}</div>`
     : '';
 
+  const titleSize = isMob ? '20px' : '18px';
   body.innerHTML = `
-    <h3 style="margin-top:0; margin-bottom:10px; font-size:17px;">${opts.title || ''}</h3>
+    <h3 style="margin-top:0; margin-bottom:14px; font-size:${titleSize};">${opts.title || ''}</h3>
     <div class="mc-body">
       ${opts.bodyHtml || ''}
     </div>
@@ -101,7 +102,7 @@ function openAppModal(opts) {
   bg.classList.add('open');
   bg.style.display = 'flex';
 
-  applyModalFieldRules(body);
+  applyModalFieldRules(body, isMob);
 
   if (typeof opts.onOpen === 'function') {
     opts.onOpen(body, isMob);
@@ -116,12 +117,34 @@ function closeAppModal() {
   }
 }
 
-function applyModalFieldRules(container) {
+function applyModalFieldRules(container, isMob) {
   if (!container) return;
+  const mob = typeof isMob === 'boolean' ? isMob : isMobileDevice();
 
-  container.querySelectorAll('input, textarea').forEach(el => {
+  container.querySelectorAll('label').forEach(lbl => {
+    if (!lbl.querySelector('input[type="checkbox"]')) {
+      lbl.style.fontSize = mob ? '16px' : '15px';
+    }
+  });
+
+  container.querySelectorAll('input, select, textarea').forEach(el => {
+    if (el.type === 'hidden' || el.type === 'checkbox') return;
     if (el.hasAttribute('placeholder')) el.removeAttribute('placeholder');
     el.setAttribute('autocomplete', 'off');
+    el.style.fontSize = mob ? '17px' : '15px';
+    el.style.padding = mob ? '11px 12px' : '8px 10px';
+    el.style.minHeight = mob ? '46px' : '38px';
+    el.style.boxSizing = 'border-box';
+  });
+
+  container.querySelectorAll('button.btn').forEach(btn => {
+    if (btn.style.width === '100%') return;
+    btn.style.fontSize = mob ? '16px' : '14px';
+    btn.style.padding = mob ? '12px 16px' : '9px 14px';
+    if (mob) {
+      btn.style.flex = '1 1 auto';
+      btn.style.textAlign = 'center';
+    }
   });
 
   container.querySelectorAll('input[type="number"], input.num-only').forEach(inp => {
