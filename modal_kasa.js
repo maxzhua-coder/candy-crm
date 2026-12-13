@@ -48,6 +48,7 @@ function openKasaFormModal(ttName, rec) {
   editingJournalId = rec ? rec.id : null;
   const ttObj = allOutlets.find(o => o.name === ttName) || {};
   const hasCashless = rec ? (+rec.amount_cashless > 0 || !!ttObj.has_cashless) : !!ttObj.has_cashless;
+  const hasDailyFee = !rec && (+ttObj.daily_fee > 0);
 
   const today = new Date().toISOString().slice(0, 10);
   const defDate = rec ? rec.op_date : today;
@@ -60,7 +61,7 @@ function openKasaFormModal(ttName, rec) {
 
   const cashVal = rec ? fmtEditNum(rec.amount_cash) : "";
   const cashlessVal = rec ? fmtEditNum(rec.amount_cashless) : "";
-  const feeVal = !rec && (+ttObj.daily_fee > 0) ? String(ttObj.daily_fee).replace(".", ",") : "";
+  const feeVal = hasDailyFee ? String(ttObj.daily_fee).replace(".", ",") : "";
   const commVal = rec ? escAttr(rec.comment || "") : "";
 
   const inpStyle = "width:100%; box-sizing:border-box; margin:0;";
@@ -72,9 +73,9 @@ function openKasaFormModal(ttName, rec) {
     hasCashless
       ? makeFormRowInline("Безготівка (грн)", `<input id="mCashless" class="num-only" style="${inpStyle}" value="${cashlessVal}">`)
       : `<input id="mCashless" type="hidden" value="">`,
-    !rec
+    hasDailyFee
       ? makeFormRowInline("Місце (грн)", `<input id="mFee" class="num-only" style="${inpStyle}" value="${feeVal}">`)
-      : "",
+      : `<input id="mFee" type="hidden" value="">`,
     makeFormRowInline("Відповідальний", `<select id="mResp" style="${inpStyle}">${pOpts}</select>`, showResp),
     rec
       ? makeFormRowInline("Коментар", `<input id="mComm" style="${inpStyle}" value="${commVal}">`)
