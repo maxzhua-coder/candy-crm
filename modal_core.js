@@ -10,49 +10,37 @@ function parseNum(val) {
 }
 
 function openAppModal(opts) {
-  let overlay = document.getElementById('modalOverlay') || document.getElementById('modalBackdrop');
-  let box = document.getElementById('modalContent') || document.getElementById('modalBox');
+  const bg = document.getElementById('modalBg');
+  const body = document.getElementById('modalBody');
+  if (!bg || !body) return;
 
-  if (!overlay) {
-    overlay = document.createElement('div');
-    overlay.id = 'modalOverlay';
-    overlay.className = 'modal-overlay';
-    overlay.innerHTML = '<div id="modalContent" class="modal-box"></div>';
-    document.body.appendChild(overlay);
-    box = document.getElementById('modalContent');
-  }
-
-  overlay.onclick = function(e) {
-    if (e.target === overlay) {
+  bg.onclick = function(e) {
+    if (e.target === bg) {
       e.stopPropagation();
     }
   };
-  if (box) {
-    box.onclick = function(e) {
-      e.stopPropagation();
-    };
-  }
+  body.onclick = function(e) {
+    e.stopPropagation();
+  };
 
   const isMob = isMobileDevice();
-  overlay.classList.toggle('is-mobile', isMob);
-  if (box) box.classList.toggle('is-mobile', isMob);
+  bg.classList.toggle('is-mobile', isMob);
+  body.classList.toggle('is-mobile', isMob);
 
   const buttons = opts.buttons || [];
   const footerHtml = buttons.length > 0
-    ? `<div class="mc-footer">${buttons.map((b, i) => {
-        const cls = b.type === 'green' ? 'btn-green'
-                  : b.type === 'blue' ? 'btn-blue'
-                  : b.type === 'red' ? 'btn-red'
-                  : 'btn-gray';
+    ? `<div style="display:flex; gap:8px; margin-top:16px; flex-wrap:wrap;">${buttons.map((b, i) => {
+        const cls = b.type === 'green' ? 'btn btn-green'
+                  : b.type === 'blue' ? 'btn btn-blue'
+                  : b.type === 'red' ? 'btn btn-red'
+                  : 'btn btn-gray';
         const primaryAttr = b.primary ? 'data-primary="1"' : '';
         return `<button type="button" class="${cls}" id="mcBtn_${i}" ${primaryAttr}>${b.text}</button>`;
       }).join('')}</div>`
     : '';
 
-  box.innerHTML = `
-    <div class="mc-header">
-      <h3 class="mc-title">${opts.title || ''}</h3>
-    </div>
+  body.innerHTML = `
+    <h3 style="margin-top:0;">${opts.title || ''}</h3>
     <div class="mc-body">
       ${opts.bodyHtml || ''}
     </div>
@@ -66,25 +54,23 @@ function openAppModal(opts) {
     }
   });
 
-  overlay.style.display = 'flex';
-  overlay.classList.remove('hidden');
+  bg.classList.add('open');
+  bg.style.display = 'flex';
 
-  applyModalFieldRules(box);
+  applyModalFieldRules(body);
 
   if (typeof opts.onOpen === 'function') {
-    opts.onOpen(box, isMob);
+    opts.onOpen(body, isMob);
   }
 }
 
 function closeAppModal() {
-  const overlay = document.getElementById('modalOverlay') || document.getElementById('modalBackdrop');
-  if (overlay) {
-    overlay.style.display = 'none';
-    overlay.classList.add('hidden');
+  const bg = document.getElementById('modalBg');
+  if (bg) {
+    bg.classList.remove('open');
+    bg.style.display = '';
   }
 }
-
-window.closeModal = closeAppModal;
 
 function applyModalFieldRules(container) {
   if (!container) return;
@@ -135,7 +121,7 @@ function applyModalFieldRules(container) {
 
 function triggerModalOk(container) {
   const primaryBtn = container.querySelector('[data-primary="1"]')
-    || container.querySelector('.btn-green, .btn-primary, button[style*="16a34a"]');
+    || container.querySelector('.btn-green, .btn-blue, .btn-primary');
   if (primaryBtn && !primaryBtn.disabled) {
     primaryBtn.click();
   }
@@ -147,46 +133,49 @@ function triggerModalCancel(container) {
   );
   if (cancelBtn) {
     cancelBtn.click();
+  } else if (typeof closeModal === 'function') {
+    closeModal();
   } else {
     closeAppModal();
   }
 }
 
 document.addEventListener('keydown', (e) => {
-  const overlay = document.getElementById('modalOverlay') || document.getElementById('modalBackdrop');
-  if (!overlay) return;
-  const isVisible = overlay.style.display !== 'none' && !overlay.classList.contains('hidden');
+  const bg = document.getElementById('modalBg');
+  if (!bg) return;
+  const isVisible = bg.classList.contains('open') || bg.style.display === 'flex' || bg.style.display === 'block';
   if (!isVisible) return;
 
   if (e.key === 'Escape') {
     e.preventDefault();
-    triggerModalCancel(overlay);
+    triggerModalCancel(bg);
   } else if (e.key === 'Enter') {
     if (document.activeElement && document.activeElement.tagName === 'TEXTAREA') return;
     e.preventDefault();
-    triggerModalOk(overlay);
+    triggerModalOk(bg);
   }
 });
 
 document.addEventListener('DOMContentLoaded', () => {
-  const targets = [document.getElementById('modalOverlay'), document.getElementById('modalBackdrop')].filter(Boolean);
-  targets.forEach(overlay => {
-    ['click', 'mousedown', 'touchstart'].forEach(evtName => {
-      overlay.addEventListener(evtName, (e) => {
-        if (e.target === overlay) {
-          e.stopPropagation();
-          e.preventDefault();
-        }
-      }, true);
-    });
+  const bg = document.getElementById('modalBg');
+  if (!bg) return;
 
-    const observer = new MutationObserver(() => {
-      const isVisible = overlay.style.display !== 'none' && !overlay.classList.contains('hidden');
-      if (isVisible) {
-        overlay.classList.toggle('is-mobile', isMobileDevice());
-        applyModalFieldRules(overlay);
+  bg.removeAttribute('onclick');
+  ['click', 'mousedown', 'touchstart'].forEach(evtName => {
+    bg.addEventListener(evtName, (e) => {
+      if (e.target === bg) {
+        e.stopPropagation();
+        e.preventDefault();
       }
-    });
-    observer.observe(overlay, { attributes: true, attributeFilter: ['style', 'class'], childList: true, subtree: true });
+    }, true);
   });
+
+  const observer = new MutationObserver(() => {
+    const isVisible = bg.classList.contains('open') || bg.style.display === 'flex' || bg.style.display === 'block';
+    if (isVisible) {
+      bg.classList.toggle('is-mobile', isMobileDevice());
+      applyModalFieldRules(bg);
+    }
+  });
+  observer.observe(bg, { attributes: true, attributeFilter: ['style', 'class'], childList: true, subtree: true });
 });
