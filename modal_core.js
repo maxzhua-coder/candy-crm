@@ -1,3 +1,25 @@
+const APP_BADGE_COLORS = [
+  { val: "", label: "Без кольору", hex: "#ffffff" },
+  { val: "#fef08a", label: "Жовтий", hex: "#fef08a" },
+  { val: "#bbf7d0", label: "Зелений", hex: "#bbf7d0" },
+  { val: "#bfdbfe", label: "Блакитний", hex: "#bfdbfe" },
+  { val: "#fed7aa", label: "Помаранчевий", hex: "#fed7aa" },
+  { val: "#fbcfe8", label: "Рожевий", hex: "#fbcfe8" },
+  { val: "#e9d5ff", label: "Бузковий", hex: "#e9d5ff" },
+  { val: "#99f6e4", label: "Бірюзовий", hex: "#99f6e4" },
+  { val: "#e2e8f0", label: "Сірий", hex: "#e2e8f0" }
+];
+
+function buildColorSelectHtml(id, selectedVal, extraStyle) {
+  const cur = selectedVal || "";
+  const bg = cur || "#ffffff";
+  const opts = APP_BADGE_COLORS.map(c => {
+    const sel = c.val === cur ? "selected" : "";
+    return `<option value="${c.val}" style="background:${c.hex}; color:#0f172a;" ${sel}>${c.label}</option>`;
+  }).join("");
+  return `<select id="${id}" onchange="this.style.background=this.value||'#ffffff'" style="background:${bg}; color:#0f172a; ${extraStyle || ''}">${opts}</select>`;
+}
+
 function isMobileDevice() {
   return window.innerWidth <= 768 || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
 }
