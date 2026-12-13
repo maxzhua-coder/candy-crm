@@ -76,13 +76,13 @@ function applyModalFieldRules(container) {
   if (!container) return;
 
   container.querySelectorAll('input, textarea').forEach(el => {
-    el.removeAttribute('placeholder');
+    if (el.hasAttribute('placeholder')) el.removeAttribute('placeholder');
     el.setAttribute('autocomplete', 'off');
   });
 
   container.querySelectorAll('input[type="number"], input.num-only').forEach(inp => {
     const rawVal = inp.value;
-    inp.type = 'text';
+    if (inp.type !== 'text') inp.type = 'text';
     inp.setAttribute('inputmode', 'decimal');
     inp.classList.add('mc-num-input');
 
@@ -169,13 +169,4 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }, true);
   });
-
-  const observer = new MutationObserver(() => {
-    const isVisible = bg.classList.contains('open') || bg.style.display === 'flex' || bg.style.display === 'block';
-    if (isVisible) {
-      bg.classList.toggle('is-mobile', isMobileDevice());
-      applyModalFieldRules(bg);
-    }
-  });
-  observer.observe(bg, { attributes: true, attributeFilter: ['style', 'class'], childList: true, subtree: true });
 });
