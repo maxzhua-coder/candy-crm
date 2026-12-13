@@ -7,8 +7,7 @@ function isAnySettingsEditing() {
     || (typeof editSellersMode !== "undefined" && editSellersMode)
     || (typeof editRatesMode !== "undefined" && editRatesMode)
     || (typeof editSuppliersMode !== "undefined" && editSuppliersMode)
-    || (typeof editExpCatMode !== "undefined" && editExpCatMode)
-    || (typeof editFixedExpMode !== "undefined" && editFixedExpMode);
+    || (typeof editExpensesMode !== "undefined" && editExpensesMode);
 }
 
 function hasAnySettingsChanges() {
@@ -18,6 +17,7 @@ function hasAnySettingsChanges() {
   if (typeof editSellersMode !== "undefined" && editSellersMode && typeof hasSellersChanges === "function" && hasSellersChanges()) return true;
   if (typeof editRatesMode !== "undefined" && editRatesMode && typeof hasRatesChanges === "function" && hasRatesChanges()) return true;
   if (typeof editSuppliersMode !== "undefined" && editSuppliersMode && typeof hasSuppliersChanges === "function" && hasSuppliersChanges()) return true;
+  if (typeof editExpensesMode !== "undefined" && editExpensesMode && typeof hasExpensesChanges === "function" && hasExpensesChanges()) return true;
   return false;
 }
 
@@ -28,8 +28,7 @@ function resetAllSettingsEditModes() {
   if (typeof editSellersMode !== "undefined") { editSellersMode = false; if (typeof draftSellers !== "undefined") draftSellers = null; }
   if (typeof editRatesMode !== "undefined") { editRatesMode = false; if (typeof draftRates !== "undefined") draftRates = null; }
   if (typeof editSuppliersMode !== "undefined") { editSuppliersMode = false; if (typeof draftSuppliers !== "undefined") draftSuppliers = null; }
-  if (typeof editExpCatMode !== "undefined") editExpCatMode = false;
-  if (typeof editFixedExpMode !== "undefined") editFixedExpMode = false;
+  if (typeof editExpensesMode !== "undefined") { editExpensesMode = false; if (typeof draftExpenses !== "undefined") draftExpenses = null; }
 }
 
 async function saveActiveSettingsEdits() {
@@ -39,8 +38,7 @@ async function saveActiveSettingsEdits() {
   if (typeof editSellersMode !== "undefined" && editSellersMode && typeof saveAllSellers === "function") await saveAllSellers();
   if (typeof editRatesMode !== "undefined" && editRatesMode && typeof saveAllRates === "function") await saveAllRates();
   if (typeof editSuppliersMode !== "undefined" && editSuppliersMode && typeof saveAllSuppliers === "function") await saveAllSuppliers();
-  if (typeof editExpCatMode !== "undefined" && editExpCatMode && typeof saveAllExpCats === "function") await saveAllExpCats();
-  if (typeof editFixedExpMode !== "undefined" && editFixedExpMode && typeof saveAllFixedExp === "function") await saveAllFixedExp();
+  if (typeof editExpensesMode !== "undefined" && editExpensesMode && typeof saveAllExpenses === "function") await saveAllExpenses();
 }
 
 function showSetTab(id, btn) {
