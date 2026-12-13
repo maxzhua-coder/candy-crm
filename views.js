@@ -27,6 +27,17 @@ function toggleJoCol(key, checked) {
   renderJournal(true);
 }
 
+function selectAllJoCols() {
+  const all = JO_COLS_DEF.map(c => c.key);
+  localStorage.setItem("candy_jo_cols", JSON.stringify(all));
+  renderJournal(true);
+}
+
+function clearAllJoCols() {
+  localStorage.setItem("candy_jo_cols", JSON.stringify(["date"]));
+  renderJournal(true);
+}
+
 function toggleJoColsMenu(e) {
   if (e) e.stopPropagation();
   const menu = document.getElementById("joColsDrop");
@@ -100,25 +111,25 @@ function formatJoNum(v, dec) {
 
 function getJoRowValues(j) {
   const op = j.op_type || "";
-  let sumVal = "";
-  let goodsVal = "";
+  let sumNum = 0;
+  let goodsNum = 0;
 
   if (op === "Каса" || op === "Спецціна" || op === "Повернення боргу" || op === "Стартовий залишок грошей") {
-    sumVal = formatJoNum(+j.amount_cash + +j.amount_cashless, 2);
+    sumNum = +j.amount_cash + +j.amount_cashless;
   } else if (["Витрата", "Виплата ЗП", "Виведення прибутку", "Аванс під товар", "Оплата постачальнику"].includes(op)) {
-    sumVal = formatJoNum(-Math.abs(+j.amount_cash), 2);
+    sumNum = -Math.abs(+j.amount_cash);
   } else if (op === "Закупівля" && j.payment_status === "paid") {
-    sumVal = formatJoNum(-Math.abs(+j.amount_buy), 2);
+    sumNum = -Math.abs(+j.amount_buy);
   } else if (op === "Передача готівки") {
-    sumVal = formatJoNum(+j.amount_cash, 2);
+    sumNum = +j.amount_cash;
   }
 
   if (op === "Закупівля" || op === "Стартовий залишок товару") {
-    goodsVal = +j.weight_kg > 0 ? formatJoNum(+j.weight_kg, 3) : formatJoNum(+j.amount_buy, 2);
+    goodsNum = +j.weight_kg > 0 ? +j.weight_kg : +j.amount_buy;
   } else if (op === "Переміщення") {
-    goodsVal = +j.weight_kg > 0 ? formatJoNum(+j.weight_kg, 3) : formatJoNum(+j.amount_sell, 2);
+    goodsNum = +j.weight_kg > 0 ? +j.weight_kg : +j.amount_sell;
   } else if (["Спецціна", "Списання", "Взяв додому"].includes(op)) {
-    goodsVal = +j.weight_kg > 0 ? formatJoNum(-Math.abs(+j.weight_kg), 3) : formatJoNum(-Math.abs(+j.amount_sell), 2);
+    goodsNum = +j.weight_kg > 0 ? -Math.abs(+j.weight_kg) : -Math.abs(+j.amount_sell);
   }
 
   return {
@@ -127,10 +138,12 @@ function getJoRowValues(j) {
     tt1: j.outlet_from || "",
     tt2: j.outlet_to || "",
     resp: j.responsible || "",
-    sum: sumVal,
+    sum: formatJoNum(sumNum, 2),
+    sumNum,
     seller: j.seller || "",
     supplier: j.supplier || "",
-    goods: goodsVal,
+    goods: formatJoNum(goodsNum, +j.weight_kg > 0 ? 3 : 2),
+    goodsNum,
     comment: j.comment || ""
   };
 }
@@ -138,7 +151,11 @@ function getJoRowValues(j) {
 function renderJournal(keepDropOpen) {
   const stEl = document.getElementById("fStatus");
   const st = stEl ? stEl.value : "all";
-  const rows = journal.filter(j => st === "all" || j.status === st);
+  const rows = journal
+    .filter(j => st === "all" || j.status === st)
+    .slice()
+    .sort((a, b) => (a.op_date || "").localeCompare(b.op_date || "") || (a.id - b.id));
+
   const visCols = getJoVisibleCols();
   const isAdmin = curUser && curUser.role === "admin";
 
@@ -147,14 +164,18 @@ function renderJournal(keepDropOpen) {
     const align = (c.key === "sum" || c.key === "goods") ? "style='text-align:center'" : "";
     return `<th ${align}>${c.title}</th>`;
   }).join("");
-  if (isAdmin) ths += `<th style="text-align:center">Дії</th>`;
+  if (isAdmin) ths += `<th style="text-align:left">Дії</th>`;
 
   let trs = `<tr>${ths}</tr>`;
   rows.forEach(j => {
     const vals = getJoRowValues(j);
     let tds = activeDefs.map(c => {
-      const align = (c.key === "sum" || c.key === "goods") ? "style='text-align:right; font-weight:500'" : "";
-      return `<td ${align}>${vals[c.key]}</td>`;
+      if (c.key === "sum" || c.key === "goods") {
+        const num = c.key === "sum" ? vals.sumNum : vals.goodsNum;
+        const color = num < 0 ? "#dc2626" : "#0f172a";
+        return `<td style="text-align:right; font-weight:500; color:${color}">${vals[c.key]}</td>`;
+      }
+      return `<td>${vals[c.key]}</td>`;
     }).join("");
 
     if (isAdmin) {
@@ -169,17 +190,30 @@ function renderJournal(keepDropOpen) {
         btns += `<button class="btn btn-blue" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'draft')">Відновити</button> `;
         btns += `<button class="btn btn-red" style="padding:3px 7px" onclick="event.stopPropagation(); hardDeleteOp(${j.id})">Знищити</button>`;
       }
-      tds += `<td style="white-space:nowrap; text-align:center">${btns}</td>`;
+      tds += `<td style="white-space:nowrap; text-align:left">${btns}</td>`;
     }
 
     trs += `<tr class="${j.status}" style="cursor:pointer" onclick="openEditOpModal(${j.id})">${tds}</tr>`;
   });
 
-  const colsChecks = JO_COLS_DEF.map(c => `
-    <label style="display:flex; align-items:center; gap:6px; padding:4px 8px; cursor:pointer; font-size:13px; white-space:nowrap;">
-      <input type="checkbox" ${visCols.includes(c.key) ? "checked" : ""} onchange="toggleJoCol('${c.key}', this.checked)">
-      ${c.label}
-    </label>`).join("");
+  const allSelected = visCols.length === JO_COLS_DEF.length;
+  const noneSelected = visCols.length === 1 && visCols[0] === "date";
+
+  const colsChecks = `
+    <label style="display:flex; align-items:center; gap:6px; padding:5px 8px; cursor:pointer; font-size:13px; font-weight:700; white-space:nowrap;">
+      <input type="checkbox" ${allSelected ? "checked" : ""} onchange="selectAllJoCols()">
+      Вибрати усі
+    </label>
+    <label style="display:flex; align-items:center; gap:6px; padding:5px 8px; cursor:pointer; font-size:13px; font-weight:700; white-space:nowrap;">
+      <input type="checkbox" ${noneSelected ? "checked" : ""} onchange="clearAllJoCols()">
+      Очистити усі
+    </label>
+    <hr style="margin:4px 0; border:none; border-top:1px solid #cbd5e1;">
+    ${JO_COLS_DEF.map(c => `
+      <label style="display:flex; align-items:center; gap:6px; padding:4px 8px; cursor:pointer; font-size:13px; white-space:nowrap;">
+        <input type="checkbox" ${visCols.includes(c.key) ? "checked" : ""} onchange="toggleJoCol('${c.key}', this.checked)">
+        ${c.label}
+      </label>`).join("")}`;
 
   document.getElementById("tabJournal").innerHTML = `
     ${getOpButtonsHtml()}
@@ -192,7 +226,7 @@ function renderJournal(keepDropOpen) {
       </select>
       <div id="joColsWrap" style="position:relative; display:inline-block;">
         <button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:13px;" onclick="toggleJoColsMenu(event)">Стовпці ▾</button>
-        <div id="joColsDrop" class="${keepDropOpen ? '' : 'hidden'}" style="position:absolute; top:100%; left:0; margin-top:4px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:6px 4px; box-shadow:0 4px 12px rgba(0,0,0,0.12); z-index:50; min-width:170px;">
+        <div id="joColsDrop" class="${keepDropOpen ? '' : 'hidden'}" style="position:absolute; top:100%; left:0; margin-top:4px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:6px 4px; box-shadow:0 4px 12px rgba(0,0,0,0.12); z-index:50; min-width:185px;">
           ${colsChecks}
         </div>
       </div>
@@ -236,3 +270,4 @@ function renderCalc() {
       <div class="card"><h3>Зарплата продавців</h3>${selHtml || "Немає продавців"}</div>
     </div>`;
 }
+
