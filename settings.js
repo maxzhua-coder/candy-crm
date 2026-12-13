@@ -11,16 +11,23 @@ function isAnySettingsEditing() {
     || (typeof editFixedExpMode !== "undefined" && editFixedExpMode);
 }
 
+function hasAnySettingsChanges() {
+  if (typeof editUsersMode !== "undefined" && editUsersMode && typeof hasUsersChanges === "function" && hasUsersChanges()) return true;
+  if (typeof editOutletsMode !== "undefined" && editOutletsMode && typeof hasOutletsChanges === "function" && hasOutletsChanges()) return true;
+  if (typeof editPricesMode !== "undefined" && editPricesMode && typeof hasPricesChanges === "function" && hasPricesChanges()) return true;
+  if (typeof editSellersMode !== "undefined" && editSellersMode && typeof hasSellersChanges === "function" && hasSellersChanges()) return true;
+  if (typeof editRatesMode !== "undefined" && editRatesMode && typeof hasRatesChanges === "function" && hasRatesChanges()) return true;
+  if (typeof editSuppliersMode !== "undefined" && editSuppliersMode && typeof hasSuppliersChanges === "function" && hasSuppliersChanges()) return true;
+  return false;
+}
+
 function resetAllSettingsEditModes() {
-  if (typeof editUsersMode !== "undefined") editUsersMode = false;
-  if (typeof editOutletsMode !== "undefined") editOutletsMode = false;
-  if (typeof editPricesMode !== "undefined") editPricesMode = false;
-  if (typeof editSellersMode !== "undefined") editSellersMode = false;
-  if (typeof editRatesMode !== "undefined") editRatesMode = false;
-  if (typeof editSuppliersMode !== "undefined") {
-    editSuppliersMode = false;
-    if (typeof draftSuppliers !== "undefined") draftSuppliers = null;
-  }
+  if (typeof editUsersMode !== "undefined") { editUsersMode = false; if (typeof draftUsers !== "undefined") draftUsers = null; }
+  if (typeof editOutletsMode !== "undefined") { editOutletsMode = false; if (typeof draftOutlets !== "undefined") draftOutlets = null; }
+  if (typeof editPricesMode !== "undefined") { editPricesMode = false; if (typeof draftPrices !== "undefined") draftPrices = null; }
+  if (typeof editSellersMode !== "undefined") { editSellersMode = false; if (typeof draftSellers !== "undefined") draftSellers = null; }
+  if (typeof editRatesMode !== "undefined") { editRatesMode = false; if (typeof draftRates !== "undefined") draftRates = null; }
+  if (typeof editSuppliersMode !== "undefined") { editSuppliersMode = false; if (typeof draftSuppliers !== "undefined") draftSuppliers = null; }
   if (typeof editExpCatMode !== "undefined") editExpCatMode = false;
   if (typeof editFixedExpMode !== "undefined") editFixedExpMode = false;
 }
@@ -39,10 +46,10 @@ async function saveActiveSettingsEdits() {
 function showSetTab(id, btn) {
   if (id === activeSetTab) return;
 
-  if (isAnySettingsEditing()) {
+  if (isAnySettingsEditing() && hasAnySettingsChanges()) {
     openAppModal({
       title: "Зберегти зміни?",
-      bodyHtml: `<p style="margin:0; font-size:14px;">Ви перебуваєте в режимі редагування. Зберегти внесені зміни перед переходом?</p>`,
+      bodyHtml: `<p style="margin:0; font-size:14px;">Ви внесли зміни в таблицю. Зберегти їх перед переходом?</p>`,
       buttons: [
         {
           text: "Так",
