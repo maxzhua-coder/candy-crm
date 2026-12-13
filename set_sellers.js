@@ -240,7 +240,7 @@ function renderSellersTab() {
     <h3 style="margin-top:0; margin-bottom:8px">Мотивація продавців</h3>
     ${rateActions}
     <table class="tbl-compact">
-      <tr><th>Дата</th><th>Продавець</th><th style="text-align:center">Ставка<br>грн</th><th style="text-align:center">+%</th><th style="text-align:center">Мін. за день<br>грн</th>${(editRatesMode && isAdmin)?'<th>Дії</th>':''}</tr>
+      <tr><th>Дата</th><th>Продавець</th><th style="text-align:center">Ставка<br>грн</th><th style="text-align:center">+%</th><th style="text-align:center">Мін.<br>за день<br>грн</th>${(editRatesMode && isAdmin)?'<th>Дії</th>':''}</tr>
       ${rateRows}
     </table>`;
 }
