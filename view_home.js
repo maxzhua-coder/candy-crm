@@ -8,7 +8,7 @@ function renderDashboard() {
     const p = u.display_name;
     let c = 0;
     posted.forEach(j => {
-      if (j.responsible === p && ["Каса", "Спецціна", "Повернення боргу", "Стартовий залишок грошей"].includes(j.op_type)) c += (+j.amount_cash + +j.amount_cashless);
+      if (j.responsible === p && ["Каса", "Каса б/г", "Спецціна", "Повернення боргу", "Стартовий залишок грошей"].includes(j.op_type)) c += (+j.amount_cash + +j.amount_cashless);
       if (j.outlet_to === p && j.op_type === "Передача готівки") c += +j.amount_cash;
       if (j.responsible === p && ["Витрата", "Виплата ЗП", "Виведення прибутку", "Аванс під товар", "Оплата постачальнику"].includes(j.op_type)) c -= +j.amount_cash;
       if (j.responsible === p && j.op_type === "Закупівля") c -= +j.amount_buy;
@@ -25,7 +25,7 @@ function renderDashboard() {
     posted.forEach(j => {
       if (j.outlet_to === t.name && ["Закупівля", "Стартовий залишок товару"].includes(j.op_type)) { s += +j.amount_sell; b += +j.amount_buy; }
       if (j.outlet_to === t.name && j.op_type === "Переміщення") { s += (+j.amount_sell_to || +j.amount_sell); b += +j.amount_buy; }
-      if (j.outlet_from === t.name && j.op_type === "Каса") { s -= (+j.amount_cash + +j.amount_cashless); b -= +j.amount_buy; }
+      if (j.outlet_from === t.name && ["Каса", "Каса б/г"].includes(j.op_type)) { s -= (+j.amount_cash + +j.amount_cashless); b -= +j.amount_buy; }
       if (j.outlet_from === t.name && ["Переміщення", "Спецціна", "Списання", "Взяв додому"].includes(j.op_type)) { s -= +j.amount_sell; b -= +j.amount_buy; }
     });
     const m = b > 0 ? ((s / b - 1) * 100).toFixed(1) : "0.0";
@@ -64,4 +64,3 @@ function renderCalc() {
       <div class="card"><h3>Зарплата продавців</h3>${selHtml || "Немає продавців"}</div>
     </div>`;
 }
-
