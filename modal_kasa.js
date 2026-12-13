@@ -123,6 +123,7 @@ async function saveKasaOp(status) {
   const tt = document.getElementById("mTt").value;
   const ttObj = allOutlets.find(o => o.name === tt) || {};
   const feePct = +ttObj.cashless_fee_pct || 0;
+  const termResp = ttObj.terminal_responsible || null;
 
   const cash = parseNum(document.getElementById("mCash").value);
   const cashlessEl = document.getElementById("mCashless");
@@ -135,7 +136,7 @@ async function saveKasaOp(status) {
   const commEl = document.getElementById("mComm");
   const comm = commEl ? commEl.value.trim() : "";
 
-  if (users.length > 1 && respEl && !resp) {
+  if (users.length > 1 && respEl && !resp && (cash > 0 || fee > 0 || cashless === 0)) {
     if (!confirm("Ввести дані без відповідально?")) return;
   }
 
@@ -210,9 +211,11 @@ async function saveKasaOp(status) {
   }
 
   if (cashless > 0) {
+    const clOwner = termResp || resp || null;
     rowsToInsert.push({
       ...baseRow,
       op_type: "Каса б/г",
+      responsible: clOwner,
       amount_cashless: cashless,
       amount_buy: +(cashless / coef).toFixed(2),
       salary_accrued: cash > 0 ? 0 : zp,
@@ -228,6 +231,7 @@ async function saveKasaOp(status) {
         rowsToInsert.push({
           ...baseRow,
           op_type: "Витрата",
+          responsible: clOwner,
           seller: null,
           expense_category: bankCat ? bankCat.name : null,
           amount_cash: bankFee,
