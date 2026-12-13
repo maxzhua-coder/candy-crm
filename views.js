@@ -49,7 +49,6 @@ function getJoEntityInfo(name, type, isMob) {
   }
   return { text: name, color: "" };
 }
-
 function getJoRawFilterVal(j, key) {
   let v = "";
   if (key === "op") v = j.op_type || "";
@@ -113,6 +112,7 @@ function getOpButtonsHtml() {
       <button class="btn btn-gray" onclick="openModal('spec')">Спецдії</button>
     </div>`;
 }
+
 function renderDashboard() {
   const posted = journal.filter(j => j.status === "posted");
   const drafts = journal.filter(j => j.status === "draft").length;
@@ -209,7 +209,6 @@ function getJoRowValues(j, isMob) {
     comment: j.comment || ""
   };
 }
-
 function getJoRowErrors(j, vals) {
   const op = j.op_type || "";
   if (!JO_HATCH_MAP[op]) return [];
@@ -534,7 +533,11 @@ function renderCalc() {
       if (j.seller === s.name) acc += +j.salary_accrued;
       if (j.seller === s.name && j.op_type === "Виплата ЗП") paid += +j.amount_cash;
     });
-selHtml += <div style="padding:6px 0; border-bottom:1px solid #eee"><b>${s.name}:</b> До виплати <b>${(acc - paid).toFixed(2)} грн</b></div>;
-});
-document.getElementById("tabCalc").innerHTML =  <div class="grid"> <div class="card"><h3>Борги постачальникам</h3>${supHtml || "Немає постачальників"}</div> <div class="card"><h3>Зарплата продавців</h3>${selHtml || "Немає продавців"}</div> </div>;
+    selHtml += `<div style="padding:6px 0; border-bottom:1px solid #eee"><b>${s.name}:</b> До виплати <b>${(acc - paid).toFixed(2)} грн</b></div>`;
+  });
+  document.getElementById("tabCalc").innerHTML = `
+    <div class="grid">
+      <div class="card"><h3>Борги постачальникам</h3>${supHtml || "Немає постачальників"}</div>
+      <div class="card"><h3>Зарплата продавців</h3>${selHtml || "Немає продавців"}</div>
+    </div>`;
 }
