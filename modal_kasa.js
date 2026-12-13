@@ -47,7 +47,8 @@ function makeFormRowInline(label, controlHtml, extraClass) {
 function openKasaFormModal(ttName, rec) {
   editingJournalId = rec ? rec.id : null;
   const ttObj = allOutlets.find(o => o.name === ttName) || {};
-  const hasCashless = rec ? (+rec.amount_cashless > 0 || !!ttObj.has_cashless) : !!ttObj.has_cashless;
+  const isEditCashless = rec && rec.op_type === "Каса б/г";
+  const hasTerminal = (+ttObj.cashless_fee_pct > 0) || !!ttObj.has_cashless;
   const hasDailyFee = !rec && (+ttObj.daily_fee > 0);
 
   const today = new Date().toISOString().slice(0, 10);
@@ -59,39 +60,57 @@ function openKasaFormModal(ttName, rec) {
   const sOpts = buildSelectOpts(sellers, "name", "name", defSeller);
   const pOpts = buildSelectOpts(users, "display_name", "display_name", defResp, users.length > 1 ? "— Не вибрано —" : undefined);
 
-  const cashVal = rec ? fmtEditNum(rec.amount_cash) : "";
-  const cashlessVal = rec ? fmtEditNum(rec.amount_cashless) : "";
+  const cashVal = rec && !isEditCashless ? fmtEditNum(rec.amount_cash) : "";
+  const cashlessVal = rec ? fmtEditNum(isEditCashless ? (rec.amount_cashless || rec.amount_cash) : rec.amount_cashless) : "";
   const feeVal = hasDailyFee ? String(ttObj.daily_fee).replace(".", ",") : "";
   const commVal = rec ? escAttr(rec.comment || "") : "";
 
   const inpStyle = "width:100%; box-sizing:border-box; margin:0;";
 
-  const rowsHtml = [
+  let rowsHtml = [
     makeFormRowInline("Дата", `<input id="mDate" type="date" style="${inpStyle}" value="${defDate}">`),
-    makeFormRowInline("Продавець", `<select id="mSeller" style="${inpStyle}">${sOpts}</select>`),
-    makeFormRowInline("Готівка (грн)", `<input id="mCash" class="num-only" style="${inpStyle}" value="${cashVal}">`),
-    hasCashless
-      ? makeFormRowInline("Безготівка (грн)", `<input id="mCashless" class="num-only" style="${inpStyle}" value="${cashlessVal}">`)
-      : `<input id="mCashless" type="hidden" value="">`,
-    hasDailyFee
-      ? makeFormRowInline("Місце (грн)", `<input id="mFee" class="num-only" style="${inpStyle}" value="${feeVal}">`)
-      : `<input id="mFee" type="hidden" value="">`,
-    makeFormRowInline("Відповідальний", `<select id="mResp" style="${inpStyle}">${pOpts}</select>`, showResp),
-    rec
-      ? makeFormRowInline("Коментар", `<input id="mComm" style="${inpStyle}" value="${commVal}">`)
-      : ""
-  ].join("");
+    makeFormRowInline("Продавець", `<select id="mSeller" style="${inpStyle}">${sOpts}</select>`)
+  ];
+
+  if (!rec) {
+    rowsHtml.push(makeFormRowInline("Готівка (грн)", `<input id="mCash" class="num-only" style="${inpStyle}" value="">`));
+    if (hasTerminal) {
+      rowsHtml.push(makeFormRowInline("Безготівка (грн)", `<input id="mCashless" class="num-only" style="${inpStyle}" value="">`));
+    } else {
+      rowsHtml.push(`<input id="mCashless" type="hidden" value="">`);
+    }
+    if (hasDailyFee) {
+      rowsHtml.push(makeFormRowInline("Місце (грн)", `<input id="mFee" class="num-only" style="${inpStyle}" value="${feeVal}">`));
+    } else {
+      rowsHtml.push(`<input id="mFee" type="hidden" value="">`);
+    }
+  } else if (isEditCashless) {
+    rowsHtml.push(`<input id="mCash" type="hidden" value="">`);
+    rowsHtml.push(makeFormRowInline("Безготівка (грн)", `<input id="mCashless" class="num-only" style="${inpStyle}" value="${cashlessVal}">`));
+  } else {
+    rowsHtml.push(makeFormRowInline("Готівка (грн)", `<input id="mCash" class="num-only" style="${inpStyle}" value="${cashVal}">`));
+    rowsHtml.push(`<input id="mCashless" type="hidden" value="">`);
+  }
+
+  rowsHtml.push(makeFormRowInline("Відповідальний", `<select id="mResp" style="${inpStyle}">${pOpts}</select>`, showResp));
+  if (rec) {
+    rowsHtml.push(makeFormRowInline("Коментар", `<input id="mComm" style="${inpStyle}" value="${commVal}">`));
+  }
 
   const btns = getModalButtonsHtml("kasa", rec);
+  const modalTitle = rec
+    ? `${rec.op_type} ${ttName} (№${rec.id})`
+    : `Каса ${ttName}`;
 
   openAppModal({
-    title: rec ? `Каса ${ttName} (№${rec.id})` : `Каса ${ttName}`,
+    title: modalTitle,
     bodyHtml: `
       <input id="mTt" type="hidden" value="${escAttr(ttName)}">
-      ${rowsHtml}
+      <input id="mEditOpType" type="hidden" value="${rec ? escAttr(rec.op_type) : ''}">
+      ${rowsHtml.join("")}
       ${btns}`,
     onOpen: () => {
-      const inp = document.getElementById("mCash");
+      const inp = document.getElementById(isEditCashless ? "mCashless" : "mCash");
       if (inp) inp.focus();
     }
   });
@@ -102,6 +121,9 @@ async function saveKasaOp(status) {
   if (!op_date) { alert("Вкажіть дату операції!"); return; }
 
   const tt = document.getElementById("mTt").value;
+  const ttObj = allOutlets.find(o => o.name === tt) || {};
+  const feePct = +ttObj.cashless_fee_pct || 0;
+
   const cash = parseNum(document.getElementById("mCash").value);
   const cashlessEl = document.getElementById("mCashless");
   const cashless = cashlessEl ? parseNum(cashlessEl.value) : 0;
@@ -122,10 +144,13 @@ async function saveKasaOp(status) {
   const coef = getCoef(tt);
 
   if (editingJournalId) {
+    const editOpType = document.getElementById("mEditOpType").value || "Каса";
+    const isCl = editOpType === "Каса б/г";
+    const rev = isCl ? cashless : cash;
     const row = {
       op_date,
       status,
-      op_type: "Каса",
+      op_type: editOpType,
       outlet_from: tt,
       outlet_to: null,
       responsible: resp || null,
@@ -134,9 +159,9 @@ async function saveKasaOp(status) {
       expense_category: null,
       is_candy: null,
       weight_kg: 0,
-      amount_cash: cash,
-      amount_cashless: cashless,
-      amount_buy: +(totalRev / coef).toFixed(2),
+      amount_cash: isCl ? 0 : cash,
+      amount_cashless: isCl ? cashless : 0,
+      amount_buy: +(rev / coef).toFixed(2),
       amount_sell: 0,
       amount_sell_to: 0,
       payment_status: null,
@@ -187,12 +212,29 @@ async function saveKasaOp(status) {
   if (cashless > 0) {
     rowsToInsert.push({
       ...baseRow,
-      op_type: "Каса",
+      op_type: "Каса б/г",
       amount_cashless: cashless,
       amount_buy: +(cashless / coef).toFixed(2),
       salary_accrued: cash > 0 ? 0 : zp,
-      comment: "Безготівка"
+      comment: ""
     });
+
+    if (feePct > 0) {
+      const bankFee = +(cashless * feePct / 100).toFixed(2);
+      if (bankFee > 0) {
+        const bankCat = Array.isArray(expenseCategories)
+          ? expenseCategories.find(c => /банк|еквайр|термінал|коміс/i.test(c.name))
+          : null;
+        rowsToInsert.push({
+          ...baseRow,
+          op_type: "Витрата",
+          seller: null,
+          expense_category: bankCat ? bankCat.name : null,
+          amount_cash: bankFee,
+          comment: `Комісія банку (${feePct}%)`
+        });
+      }
+    }
   }
 
   if (fee > 0) {
