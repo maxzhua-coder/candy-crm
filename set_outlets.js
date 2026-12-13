@@ -18,13 +18,16 @@ function syncOutletsDraftInputs() {
     const n = document.getElementById(`eoName_${o.id}`);
     const sh = document.getElementById(`eoShort_${o.id}`);
     const col = document.getElementById(`eoColor_${o.id}`);
-    const c = document.getElementById(`eoCash_${o.id}`);
+    const pct = document.getElementById(`eoPct_${o.id}`);
     const s = document.getElementById(`eoSel_${o.id}`);
     const f = document.getElementById(`eoFee_${o.id}`);
     if (n) o.name = n.value;
     if (sh) o.short_name = sh.value;
     if (col) o.badge_color = col.value;
-    if (c) o.has_cashless = c.value === "true";
+    if (pct) {
+      o.cashless_fee_pct = parseNum(pct.value);
+      o.has_cashless = o.cashless_fee_pct > 0;
+    }
     if (s) o.default_seller = s.value || null;
     if (f) o.daily_fee = parseNum(f.value);
   });
@@ -41,7 +44,7 @@ function hasOutletsChanges() {
     if (orig.name !== o.name.trim()
       || (orig.short_name || "") !== (o.short_name || "").trim()
       || (orig.badge_color || "") !== (o.badge_color || "")
-      || !!orig.has_cashless !== !!o.has_cashless
+      || (+orig.cashless_fee_pct || 0) !== (+o.cashless_fee_pct || 0)
       || (orig.default_seller || null) !== (o.default_seller || null)
       || (+orig.daily_fee || 0) !== (+o.daily_fee || 0)
       || orig.is_active !== o.is_active) return true;
@@ -96,14 +99,12 @@ function openAddOutletModal() {
         <div class="form-group"><label>Скорочення (для тел.)</label><input id="moShort" maxlength="5" autocomplete="off"></div>
       </div>
       <div class="row2">
-        <div class="form-group"><label>Безготівка (Термінал)</label>
-          <select id="moCashless"><option value="true">Так</option><option value="false">Ні</option></select>
-        </div>
+        <div class="form-group"><label>Комісія терміналу (%)</label><input id="moPct" class="num-only" value=""></div>
         <div class="form-group"><label>Колір у ЖО</label>${buildColorSelectHtml("moColor", "")}</div>
       </div>
       <div class="row2">
         <div class="form-group"><label>Продавець</label><select id="moSeller">${sOpts}</select></div>
-        <div class="form-group"><label>Місце (грн/день)</label><input id="moFee" type="number" value="0"></div>
+        <div class="form-group"><label>Місце (грн/день)</label><input id="moFee" class="num-only" value=""></div>
       </div>
       <div id="moErr" style="color:red; font-size:13px; margin-top:6px"></div>`,
     buttons: [
@@ -121,7 +122,8 @@ function addOutletToDraft() {
   const name = document.getElementById("moName").value.trim();
   const short_name = document.getElementById("moShort").value.trim();
   const badge_color = document.getElementById("moColor").value;
-  const has_cashless = document.getElementById("moCashless").value === "true";
+  const cashless_fee_pct = parseNum(document.getElementById("moPct").value);
+  const has_cashless = cashless_fee_pct > 0;
   const default_seller = document.getElementById("moSeller").value || null;
   const daily_fee = parseNum(document.getElementById("moFee").value);
   if (!name) { document.getElementById("moErr").innerText = "Введіть назву ТТ!"; return; }
@@ -131,7 +133,7 @@ function addOutletToDraft() {
   if (default_seller) {
     draftOutlets.forEach(o => { if (o.default_seller === default_seller) o.default_seller = null; });
   }
-  draftOutlets.push({ id: "new_" + Date.now(), name, short_name, badge_color, has_cashless, default_seller, daily_fee, is_active: true, _isNew: true, _toHardDelete: false });
+  draftOutlets.push({ id: "new_" + Date.now(), name, short_name, badge_color, cashless_fee_pct, has_cashless, default_seller, daily_fee, is_active: true, _isNew: true, _toHardDelete: false });
   closeAppModal();
   renderSettings();
 }
@@ -182,23 +184,25 @@ function renderOutletsTab() {
       const p = o.is_active ? "" : "UD_";
       const st = o.is_active ? "" : "style='color:#94a3b8; background:#f8fafc;'";
       const colStyle = (o.is_active && o.badge_color) ? `style="background:${o.badge_color}; text-align:center;"` : `style="text-align:center;"`;
+      const pctVal = +o.cashless_fee_pct || 0;
       return `<tr ${st}>
         <td><b>${p}${o.name}</b></td>
         <td style="text-align:center">${o.short_name || "—"}</td>
         <td ${colStyle}>${o.badge_color ? "●" : "—"}</td>
-        <td style="text-align:center">${o.has_cashless ? 'Так' : 'Ні'}</td>
+        <td style="text-align:right">${pctVal}</td>
         <td>${o.default_seller || '—'}</td>
         <td style="text-align:right">${o.daily_fee || 0}</td>
       </tr>`;
     }).join("");
   } else {
     ttRows = visible.map(o => {
+      const pctVal = +o.cashless_fee_pct || 0;
       if (!o.is_active) {
         return `<tr style="color:#94a3b8; background:#f8fafc;">
           <td>UD_${o.name}</td>
           <td style="text-align:center">${o.short_name || "—"}</td>
           <td style="text-align:center">—</td>
-          <td style="text-align:center">${o.has_cashless ? 'Так' : 'Ні'}</td>
+          <td style="text-align:right">${pctVal}</td>
           <td>${o.default_seller || '—'}</td>
           <td style="text-align:right">${o.daily_fee || 0}</td>
           <td><button class="btn btn-blue" style="padding:4px 8px" onclick="restoreOutletDraft('${o.id}')">Відновити</button> <button class="btn btn-red" style="padding:4px 8px" onclick="hardDeleteOutletDraft('${o.id}')">Знищити</button></td>
@@ -209,7 +213,7 @@ function renderOutletsTab() {
         <td><input id="eoName_${o.id}" value="${o.name}"></td>
         <td><input id="eoShort_${o.id}" maxlength="5" style="width:55px; text-align:center" value="${o.short_name || ''}"></td>
         <td>${buildColorSelectHtml(`eoColor_${o.id}`, o.badge_color, "width:95px; padding:4px;")}</td>
-        <td style="text-align:center"><select id="eoCash_${o.id}"><option value="true" ${o.has_cashless?'selected':''}>Так</option><option value="false" ${!o.has_cashless?'selected':''}>Ні</option></select></td>
+        <td><input id="eoPct_${o.id}" type="number" step="0.1" style="width:65px" value="${pctVal}"></td>
         <td><select id="eoSel_${o.id}" onchange="onDraftOutletSellerChange('${o.id}', this.value)">${sOpts}</select></td>
         <td><input id="eoFee_${o.id}" type="number" style="width:70px" value="${o.daily_fee || 0}"></td>
         <td><button class="btn btn-red" style="padding:4px 8px" onclick="deleteOutletDraft('${o.id}')">Вид.</button></td>
@@ -250,7 +254,7 @@ function renderOutletsTab() {
     <div style="margin-bottom:10px"><label style="font-size:13px; cursor:pointer"><input type="checkbox" ${showDeletedOutlets?'checked':''} onchange="syncOutletsDraftInputs(); showDeletedOutlets=this.checked; renderSettings();"> Показати видалені записи</label></div>
     ${ttActions}
     <table class="tbl-compact">
-      <tr><th>ТТ</th><th style="text-align:center">Скороч.</th><th style="text-align:center">Колір</th><th style="text-align:center">Безготівка</th><th>Продавець</th><th style="text-align:center">Місце<br>грн</th>${(editOutletsMode && isAdmin)?'<th>Дії</th>':''}</tr>
+      <tr><th>ТТ</th><th style="text-align:center">Скороч.</th><th style="text-align:center">Колір</th><th style="text-align:center">Терм.<br>%</th><th>Продавець</th><th style="text-align:center">Місце<br>грн</th>${(editOutletsMode && isAdmin)?'<th>Дії</th>':''}</tr>
       ${ttRows}
     </table>
     <hr style="margin:18px 0">
@@ -261,6 +265,7 @@ function renderOutletsTab() {
       ${prRows}
     </table>`;
 }
+
 
 function onDraftOutletSellerChange(id, selName) {
   syncOutletsDraftInputs();
@@ -326,6 +331,8 @@ async function saveAllOutlets() {
   }
 
   for (const o of draftOutlets) {
+    const pct = +o.cashless_fee_pct || 0;
+    const hasCl = pct > 0;
     if (o._isNew) {
       if (!o._toHardDelete) {
         if (o.default_seller) await db.from("outlets").update({ default_seller: null }).eq("default_seller", o.default_seller);
@@ -333,7 +340,8 @@ async function saveAllOutlets() {
           name: o.name.trim(),
           short_name: (o.short_name || "").trim() || null,
           badge_color: o.badge_color || null,
-          has_cashless: o.has_cashless,
+          cashless_fee_pct: pct,
+          has_cashless: hasCl,
           default_seller: o.default_seller || null,
           daily_fee: +o.daily_fee || 0,
           is_active: true
@@ -351,13 +359,14 @@ async function saveAllOutlets() {
     const newShort = (o.short_name || "").trim() || null;
     const newColor = o.badge_color || null;
     const selName = o.is_active ? (o.default_seller || null) : null;
-    if (orig && (orig.name !== newName || (orig.short_name || null) !== newShort || (orig.badge_color || null) !== newColor || !!orig.has_cashless !== !!o.has_cashless || (orig.default_seller || null) !== selName || (+orig.daily_fee || 0) !== (+o.daily_fee || 0) || orig.is_active !== o.is_active)) {
+    if (orig && (orig.name !== newName || (orig.short_name || null) !== newShort || (orig.badge_color || null) !== newColor || (+orig.cashless_fee_pct || 0) !== pct || (orig.default_seller || null) !== selName || (+orig.daily_fee || 0) !== (+o.daily_fee || 0) || orig.is_active !== o.is_active)) {
       if (selName) await db.from("outlets").update({ default_seller: null }).eq("default_seller", selName).neq("id", o.id);
       const { error } = await db.from("outlets").update({
         name: newName,
         short_name: newShort,
         badge_color: newColor,
-        has_cashless: o.has_cashless,
+        cashless_fee_pct: pct,
+        has_cashless: hasCl,
         default_seller: selName,
         daily_fee: +o.daily_fee || 0,
         is_active: o.is_active
