@@ -16,9 +16,13 @@ function syncUsersDraftInputs() {
   if (!draftUsers) return;
   draftUsers.forEach(u => {
     const n = document.getElementById(`euName_${u.id}`);
+    const s = document.getElementById(`euShort_${u.id}`);
+    const c = document.getElementById(`euColor_${u.id}`);
     const l = document.getElementById(`euLogin_${u.id}`);
     const r = document.getElementById(`euRole_${u.id}`);
     if (n) u.display_name = n.value;
+    if (s) u.short_name = s.value;
+    if (c) u.badge_color = c.value;
     if (l) u.username = l.value;
     if (r) u.role = r.value;
   });
@@ -32,7 +36,12 @@ function hasUsersChanges() {
     if (u._isNew || u._toHardDelete) return true;
     const orig = allUsers.find(o => o.id === u.id);
     if (!orig) return true;
-    if (orig.display_name !== u.display_name.trim() || orig.username !== u.username.trim() || orig.role !== u.role || orig.is_active !== u.is_active) return true;
+    if (orig.display_name !== u.display_name.trim()
+      || (orig.short_name || "") !== (u.short_name || "").trim()
+      || (orig.badge_color || "") !== (u.badge_color || "")
+      || orig.username !== u.username.trim()
+      || orig.role !== u.role
+      || orig.is_active !== u.is_active) return true;
   }
   return false;
 }
@@ -42,11 +51,19 @@ function openAddUserModal() {
   openAppModal({
     title: "Новий користувач",
     bodyHtml: `
-      <div class="form-group"><label>Ім'я (для звітів та гаманця)</label><input id="muName" autocomplete="off"></div>
-      <div class="form-group"><label>Логін для входу</label><input id="muLogin" autocomplete="new-password"></div>
-      <div class="form-group"><label>Пароль</label><input id="muPass" type="text" autocomplete="new-password"></div>
-      <div class="form-group"><label>Права адміністратора</label>
-        <select id="muAdmin"><option value="partner">Ні</option><option value="admin">Так</option></select>
+      <div class="row2">
+        <div class="form-group"><label>Ім'я (повне)</label><input id="muName" autocomplete="off"></div>
+        <div class="form-group"><label>Скорочення (для тел.)</label><input id="muShort" maxlength="5" autocomplete="off"></div>
+      </div>
+      <div class="row2">
+        <div class="form-group"><label>Логін для входу</label><input id="muLogin" autocomplete="new-password"></div>
+        <div class="form-group"><label>Пароль</label><input id="muPass" type="text" autocomplete="new-password"></div>
+      </div>
+      <div class="row2">
+        <div class="form-group"><label>Права адміністратора</label>
+          <select id="muAdmin"><option value="partner">Ні</option><option value="admin">Так</option></select>
+        </div>
+        <div class="form-group"><label>Колір у ЖО</label>${buildColorSelectHtml("muColor", "")}</div>
       </div>
       <div id="muErr" style="color:red; font-size:13px; margin-top:6px"></div>`,
     buttons: [
@@ -62,17 +79,18 @@ function openAddUserModal() {
 
 function addUserToDraft() {
   const display_name = document.getElementById("muName").value.trim();
+  const short_name = document.getElementById("muShort").value.trim();
   const username = document.getElementById("muLogin").value.trim();
   const password = document.getElementById("muPass").value.trim();
   const role = document.getElementById("muAdmin").value;
-  if (!display_name || !username || !password) { document.getElementById("muErr").innerText = "Заповніть усі поля!"; return; }
+  const badge_color = document.getElementById("muColor").value;
+  if (!display_name || !username || !password) { document.getElementById("muErr").innerText = "Заповніть ім'я, логін та пароль!"; return; }
   const dup = draftUsers.some(u => !u._toHardDelete && u.username.trim().toLowerCase() === username.toLowerCase());
   if (dup) { document.getElementById("muErr").innerText = "Такий логін вже є у списку!"; return; }
-  draftUsers.push({ id: "new_" + Date.now(), display_name, username, password, role, is_active: true, _isNew: true, _toHardDelete: false });
+  draftUsers.push({ id: "new_" + Date.now(), display_name, short_name, badge_color, username, password, role, is_active: true, _isNew: true, _toHardDelete: false });
   closeAppModal();
   renderSettings();
 }
-
 function renderUsersTab() {
   const isAdmin = curUser && curUser.role === "admin";
   const source = (editUsersMode && isAdmin && draftUsers) ? draftUsers : allUsers;
@@ -85,17 +103,35 @@ function renderUsersTab() {
     rows = visible.map(u => {
       const p = u.is_active ? "" : "UD_";
       const st = u.is_active ? "" : "style='color:#94a3b8; background:#f8fafc;'";
-      return `<tr ${st}><td><b>${p}${u.display_name}</b></td><td>${p}${u.username}</td><td style="text-align:center">${u.role === 'admin' ? 'Так' : 'Ні'}</td></tr>`;
+      const colStyle = (u.is_active && u.badge_color) ? `style="background:${u.badge_color}; text-align:center;"` : `style="text-align:center;"`;
+      return `<tr ${st}>
+        <td><b>${p}${u.display_name}</b></td>
+        <td style="text-align:center">${u.short_name || "—"}</td>
+        <td ${colStyle}>${u.badge_color ? "●" : "—"}</td>
+        <td>${p}${u.username}</td>
+        <td style="text-align:center">${u.role === 'admin' ? 'Так' : 'Ні'}</td>
+      </tr>`;
     }).join("");
   } else {
     rows = visible.map(u => {
       if (!u.is_active) {
-        return `<tr style="color:#94a3b8; background:#f8fafc;"><td>UD_${u.display_name}</td><td>UD_${u.username}</td><td style="text-align:center">${u.role === 'admin' ? 'Так' : 'Ні'}</td>
-          <td><button class="btn btn-blue" style="padding:4px 8px" onclick="restoreUserDraft('${u.id}')">Відновити</button> <button class="btn btn-red" style="padding:4px 8px" onclick="hardDeleteUserDraft('${u.id}')">Знищити</button></td></tr>`;
+        return `<tr style="color:#94a3b8; background:#f8fafc;">
+          <td>UD_${u.display_name}</td>
+          <td style="text-align:center">${u.short_name || "—"}</td>
+          <td style="text-align:center">—</td>
+          <td>UD_${u.username}</td>
+          <td style="text-align:center">${u.role === 'admin' ? 'Так' : 'Ні'}</td>
+          <td><button class="btn btn-blue" style="padding:4px 8px" onclick="restoreUserDraft('${u.id}')">Відновити</button> <button class="btn btn-red" style="padding:4px 8px" onclick="hardDeleteUserDraft('${u.id}')">Знищити</button></td>
+        </tr>`;
       }
-      return `<tr><td><input id="euName_${u.id}" value="${u.display_name}"></td><td><input id="euLogin_${u.id}" value="${u.username}"></td>
+      return `<tr>
+        <td><input id="euName_${u.id}" value="${u.display_name}"></td>
+        <td><input id="euShort_${u.id}" maxlength="5" style="width:55px; text-align:center" value="${u.short_name || ''}"></td>
+        <td>${buildColorSelectHtml(`euColor_${u.id}`, u.badge_color, "width:95px; padding:4px;")}</td>
+        <td><input id="euLogin_${u.id}" value="${u.username}"></td>
         <td style="text-align:center"><select id="euRole_${u.id}"><option value="admin" ${u.role==='admin'?'selected':''}>Так</option><option value="partner" ${u.role!=='admin'?'selected':''}>Ні</option></select></td>
-        <td>${u.id !== curUser.id ? `<button class="btn btn-red" style="padding:4px 8px" onclick="deleteUserDraft('${u.id}')">Вид.</button>` : '<span style="color:#94a3b8; font-size:12px">Поточний</span>'}</td></tr>`;
+        <td>${u.id !== curUser.id ? `<button class="btn btn-red" style="padding:4px 8px" onclick="deleteUserDraft('${u.id}')">Вид.</button>` : '<span style="color:#94a3b8; font-size:12px">Поточний</span>'}</td>
+      </tr>`;
     }).join("");
   }
 
@@ -108,7 +144,7 @@ function renderUsersTab() {
     <div style="margin-bottom:10px"><label style="font-size:13px; cursor:pointer"><input type="checkbox" ${showDeletedUsers?'checked':''} onchange="syncUsersDraftInputs(); showDeletedUsers=this.checked; renderSettings();"> Показати видалені записи</label></div>
     ${actions}
     <table class="tbl-compact">
-      <tr><th>Ім'я</th><th>Логін</th><th style="width:110px; text-align:center">Адмін</th>${(editUsersMode && isAdmin)?'<th>Дії</th>':''}</tr>
+      <tr><th>Ім'я</th><th style="text-align:center">Скороч.</th><th style="text-align:center">Колір</th><th>Логін</th><th style="width:80px; text-align:center">Адмін</th>${(editUsersMode && isAdmin)?'<th>Дії</th>':''}</tr>
       ${rows}
     </table>`;
 }
@@ -170,6 +206,8 @@ async function saveAllUsers() {
       if (!u._toHardDelete) {
         const { error } = await db.from("users").insert({
           display_name: u.display_name.trim(),
+          short_name: (u.short_name || "").trim() || null,
+          badge_color: u.badge_color || null,
           username: u.username.trim(),
           password: u.password,
           role: u.role,
@@ -185,9 +223,13 @@ async function saveAllUsers() {
     }
     const orig = allUsers.find(o => o.id === u.id);
     const newName = u.display_name.trim(), newLogin = u.username.trim();
-    if (orig && (orig.display_name !== newName || orig.username !== newLogin || orig.role !== u.role || orig.is_active !== u.is_active)) {
+    const newShort = (u.short_name || "").trim() || null;
+    const newColor = u.badge_color || null;
+    if (orig && (orig.display_name !== newName || (orig.short_name || null) !== newShort || (orig.badge_color || null) !== newColor || orig.username !== newLogin || orig.role !== u.role || orig.is_active !== u.is_active)) {
       const { error } = await db.from("users").update({
         display_name: newName,
+        short_name: newShort,
+        badge_color: newColor,
         username: newLogin,
         role: u.role,
         is_active: u.is_active
