@@ -36,13 +36,21 @@ function calcSellerShiftZp(sellerName, opDate, totalRevenue) {
   return +zp.toFixed(2);
 }
 
+function makeFormRowInline(label, controlHtml, extraClass) {
+  return `
+    <div class="${extraClass || ''}" style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
+      <label style="margin:0; font-size:14px; font-weight:600; color:#334155; white-space:nowrap;">${label}</label>
+      <div style="width:155px; flex-shrink:0;">${controlHtml}</div>
+    </div>`;
+}
+
 function openKasaFormModal(ttName, rec) {
   editingJournalId = rec ? rec.id : null;
   const ttObj = allOutlets.find(o => o.name === ttName) || {};
   const hasCashless = rec ? (+rec.amount_cashless > 0 || !!ttObj.has_cashless) : !!ttObj.has_cashless;
 
-  const yest = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  const defDate = rec ? rec.op_date : yest;
+  const today = new Date().toISOString().slice(0, 10);
+  const defDate = rec ? rec.op_date : today;
   const defSeller = rec ? (rec.seller || "") : (ttObj.default_seller || "");
   const defResp = rec ? (rec.responsible || "") : (curUser ? curUser.display_name : "");
 
@@ -55,13 +63,23 @@ function openKasaFormModal(ttName, rec) {
   const feeVal = !rec && (+ttObj.daily_fee > 0) ? String(ttObj.daily_fee).replace(".", ",") : "";
   const commVal = rec ? escAttr(rec.comment || "") : "";
 
-  const cashlessHtml = hasCashless
-    ? `<div class="form-group"><label>Безготівка (грн)</label><input id="mCashless" class="num-only" value="${cashlessVal}"></div>`
-    : `<input id="mCashless" type="hidden" value="">`;
+  const inpStyle = "width:100%; box-sizing:border-box; margin:0;";
 
-  const feeHtml = !rec
-    ? `<div class="form-group"><label>Плата за місце (грн)</label><input id="mFee" class="num-only" value="${feeVal}"></div>`
-    : "";
+  const rowsHtml = [
+    makeFormRowInline("Дата", `<input id="mDate" type="date" style="${inpStyle}" value="${defDate}">`),
+    makeFormRowInline("Продавець", `<select id="mSeller" style="${inpStyle}">${sOpts}</select>`),
+    makeFormRowInline("Готівка (грн)", `<input id="mCash" class="num-only" style="${inpStyle}" value="${cashVal}">`),
+    hasCashless
+      ? makeFormRowInline("Безготівка (грн)", `<input id="mCashless" class="num-only" style="${inpStyle}" value="${cashlessVal}">`)
+      : `<input id="mCashless" type="hidden" value="">`,
+    !rec
+      ? makeFormRowInline("Місце (грн)", `<input id="mFee" class="num-only" style="${inpStyle}" value="${feeVal}">`)
+      : "",
+    makeFormRowInline("Відповідальний", `<select id="mResp" style="${inpStyle}">${pOpts}</select>`, showResp),
+    rec
+      ? makeFormRowInline("Коментар", `<input id="mComm" style="${inpStyle}" value="${commVal}">`)
+      : ""
+  ].join("");
 
   const btns = getModalButtonsHtml("kasa", rec);
 
@@ -69,19 +87,7 @@ function openKasaFormModal(ttName, rec) {
     title: rec ? `Каса ${ttName} (№${rec.id})` : `Каса ${ttName}`,
     bodyHtml: `
       <input id="mTt" type="hidden" value="${escAttr(ttName)}">
-      <div class="row2">
-        <div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${defDate}"></div>
-        <div class="form-group"><label>Продавець</label><select id="mSeller">${sOpts}</select></div>
-      </div>
-      <div class="row2">
-        <div class="form-group"><label>Готівка (грн)</label><input id="mCash" class="num-only" value="${cashVal}"></div>
-        ${cashlessHtml}
-      </div>
-      <div class="row2">
-        ${feeHtml}
-        <div class="form-group ${showResp}"><label>Відповідальний</label><select id="mResp">${pOpts}</select></div>
-      </div>
-      <div class="form-group"><label>Коментар</label><input id="mComm" value="${commVal}"></div>
+      ${rowsHtml}
       ${btns}`,
     onOpen: () => {
       const inp = document.getElementById("mCash");
@@ -103,7 +109,8 @@ async function saveKasaOp(status) {
   const seller = document.getElementById("mSeller").value;
   const respEl = document.getElementById("mResp");
   const resp = respEl ? respEl.value : (users[0] ? users[0].display_name : "");
-  const comm = document.getElementById("mComm").value.trim();
+  const commEl = document.getElementById("mComm");
+  const comm = commEl ? commEl.value.trim() : "";
 
   if (users.length > 1 && respEl && !resp) {
     if (!confirm("Ввести дані без відповідально?")) return;
@@ -172,7 +179,7 @@ async function saveKasaOp(status) {
       amount_cash: cash,
       amount_buy: +(cash / coef).toFixed(2),
       salary_accrued: zp,
-      comment: comm
+      comment: ""
     });
   }
 
@@ -183,7 +190,7 @@ async function saveKasaOp(status) {
       amount_cashless: cashless,
       amount_buy: +(cashless / coef).toFixed(2),
       salary_accrued: cash > 0 ? 0 : zp,
-      comment: comm ? `Безготівка (${comm})` : "Безготівка"
+      comment: "Безготівка"
     });
   }
 
