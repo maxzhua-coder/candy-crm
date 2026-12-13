@@ -13,6 +13,7 @@ const JO_COLS_DEF = [
 
 const JO_HATCH_MAP = {
   "Каса": ["tt2", "supplier", "goods"],
+  "Каса б/г": ["tt2", "supplier", "goods"],
   "Закупівля": ["tt2", "seller"],
   "Переміщення": ["sum", "seller", "supplier"],
   "Витрата": ["tt2", "seller", "supplier", "goods"],
@@ -47,7 +48,7 @@ function getJoRowValues(j, isMob) {
   const op = j.op_type || "";
   let sumNum = 0, goodsNum = 0;
 
-  if (["Каса", "Спецціна", "Повернення боргу", "Стартовий залишок грошей"].includes(op)) sumNum = +j.amount_cash + +j.amount_cashless;
+  if (["Каса", "Каса б/г", "Спецціна", "Повернення боргу", "Стартовий залишок грошей"].includes(op)) sumNum = +j.amount_cash + +j.amount_cashless;
   else if (["Витрата", "Виплата ЗП", "Виведення прибутку", "Аванс під товар", "Оплата постачальнику"].includes(op)) sumNum = -Math.abs(+j.amount_cash);
   else if (op === "Закупівля") sumNum = -Math.abs(+j.amount_buy);
   else if (op === "Передача готівки") sumNum = +j.amount_cash;
