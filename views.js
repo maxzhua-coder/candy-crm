@@ -26,6 +26,29 @@ let joFilters = {
   cols: {}
 };
 
+function getJoEntityInfo(name, type, isMob) {
+  if (!name) return { text: "", color: "" };
+  if (name === "Борг" || name === "Загальні витрати") return { text: name, color: "" };
+  if (type === "tt") {
+    const obj = allOutlets.find(o => o.name === name);
+    if (obj) {
+      return {
+        text: (isMob && obj.short_name) ? obj.short_name : obj.name,
+        color: obj.badge_color || ""
+      };
+    }
+  } else if (type === "user") {
+    const obj = allUsers.find(u => u.display_name === name);
+    if (obj) {
+      return {
+        text: (isMob && obj.short_name) ? obj.short_name : obj.display_name,
+        color: obj.badge_color || ""
+      };
+    }
+  }
+  return { text: name, color: "" };
+}
+
 function getJoRawFilterVal(j, key) {
   let v = "";
   if (key === "op") v = j.op_type || "";
@@ -136,7 +159,7 @@ function formatJoNum(v, dec) {
   return Number.isInteger(n) ? String(n) : n.toFixed(dec);
 }
 
-function getJoRowValues(j) {
+function getJoRowValues(j, isMob) {
   const op = j.op_type || "";
   let sumNum = 0;
   let goodsNum = 0;
@@ -159,16 +182,23 @@ function getJoRowValues(j) {
     goodsNum = +j.weight_kg > 0 ? -Math.abs(+j.weight_kg) : -Math.abs(+j.amount_sell);
   }
 
-  const respText = op === "Закупівля"
-    ? (j.responsible || "Борг")
-    : (j.responsible || "");
+  const rawTt1 = j.outlet_from || j.outlet_to || "";
+  const rawTt2 = j.outlet_to || "";
+  const rawResp = op === "Закупівля" ? (j.responsible || "Борг") : (j.responsible || "");
+
+  const tt1Info = getJoEntityInfo(rawTt1, op === "Передача готівки" ? "user" : "tt", isMob);
+  const tt2Info = getJoEntityInfo(rawTt2, op === "Передача готівки" ? "user" : "tt", isMob);
+  const respInfo = getJoEntityInfo(rawResp, "user", isMob);
 
   return {
     date: fmtDate(j.op_date),
     op: `<b>${op}</b>`,
-    tt1: j.outlet_from || j.outlet_to || "",
-    tt2: j.outlet_to || "",
-    resp: respText,
+    tt1: tt1Info.text,
+    tt1Color: tt1Info.color,
+    tt2: tt2Info.text,
+    tt2Color: tt2Info.color,
+    resp: respInfo.text,
+    respColor: respInfo.color,
     sum: formatJoNum(sumNum, 2),
     sumNum,
     seller: j.seller || "",
@@ -240,7 +270,7 @@ function openJoHeaderFilter(key) {
   const st = stEl ? stEl.value : "all";
   const baseRows = journal.filter(j => {
     if (st === "errors") {
-      if (getJoRowErrors(j, getJoRowValues(j)).length === 0) return false;
+      if (getJoRowErrors(j, getJoRowValues(j, false)).length === 0) return false;
     } else if (st !== "all" && j.status !== st) {
       return false;
     }
@@ -328,18 +358,19 @@ function syncJoFilterMasterCbs() {
 function resetAllJoFilters() {
   joFilters = { dateFrom: "", dateTo: "", exactDate: "", cols: {} };
   const stEl = document.getElementById("fStatus");
-  if (stEl) stEl.value = "all";
-  renderJournal();
+if (stEl) stEl.value = "all";
+renderJournal();
 }
 
 function renderJournal(keepDropOpen) {
   const stEl = document.getElementById("fStatus");
   const st = stEl ? stEl.value : "all";
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
 
   const rows = journal
     .filter(j => {
       if (st === "errors") {
-        if (getJoRowErrors(j, getJoRowValues(j)).length === 0) return false;
+        if (getJoRowErrors(j, getJoRowValues(j, false)).length === 0) return false;
       } else if (st !== "all" && j.status !== st) {
         return false;
       }
@@ -377,7 +408,7 @@ function renderJournal(keepDropOpen) {
 
   let trs = `<thead><tr>${ths}</tr></thead><tbody>`;
   rows.forEach(j => {
-    const vals = getJoRowValues(j);
+    const vals = getJoRowValues(j, isMob);
     const hatchedKeys = JO_HATCH_MAP[j.op_type] || [];
     const errKeys = getJoRowErrors(j, vals);
 
@@ -386,13 +417,19 @@ function renderJournal(keepDropOpen) {
         return `<td style="${hatchStyle}"></td>`;
       }
       const isErr = errKeys.includes(c.key);
-      const cellErr = isErr ? errCellStyle : "";
+      let badgeBg = "";
+      if (!isErr) {
+        if (c.key === "tt1" && vals.tt1Color) badgeBg = `background:${vals.tt1Color};`;
+        else if (c.key === "tt2" && vals.tt2Color) badgeBg = `background:${vals.tt2Color};`;
+        else if (c.key === "resp" && vals.respColor) badgeBg = `background:${vals.respColor};`;
+      }
+      const cellStyle = isErr ? errCellStyle : badgeBg;
       if (c.key === "sum" || c.key === "goods") {
         const num = c.key === "sum" ? vals.sumNum : vals.goodsNum;
         const color = num < 0 ? "#dc2626" : "#0f172a";
-        return `<td style="text-align:right; font-weight:500; color:${color}; ${cellErr}">${vals[c.key]}</td>`;
+        return `<td style="text-align:right; font-weight:500; color:${color}; ${cellStyle}">${vals[c.key]}</td>`;
       }
-      return `<td style="${cellErr}">${vals[c.key]}</td>`;
+      return `<td style="${cellStyle}">${vals[c.key]}</td>`;
     }).join("");
 
     if (isAdmin) {
