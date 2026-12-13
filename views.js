@@ -359,9 +359,8 @@ function syncJoFilterMasterCbs() {
 function resetAllJoFilters() {
   joFilters = { dateFrom: "", dateTo: "", exactDate: "", cols: {} };
   const stEl = document.getElementById("fStatus");
-
-if (stEl) stEl.value = "all";
-renderJournal();
+  if (stEl) stEl.value = "all";
+  renderJournal();
 }
 
 function renderJournal(keepDropOpen) {
@@ -403,9 +402,10 @@ function renderJournal(keepDropOpen) {
     const mark = isFiltered ? " ▾" : "";
     const onclick = clickable ? `onclick="openJoHeaderFilter('${c.key}')"` : "";
     const colTitle = (isMob && c.mobTitle) ? c.mobTitle : c.title;
-    return `<th style="position:sticky; top:0; z-index:10; ${cellBorder} ${bg} ${align} ${cursor}" ${onclick}>${colTitle}${mark}</th>`;
+    const widthStyle = c.key === "comment" ? "width:100%;" : "width:1%; white-space:nowrap;";
+    return `<th style="position:sticky; top:0; z-index:10; ${cellBorder} ${bg} ${align} ${cursor} ${widthStyle}" ${onclick}>${colTitle}${mark}</th>`;
   }).join("");
-  if (isAdmin) ths += `<th style="position:sticky; top:0; z-index:10; ${cellBorder} background:#f1f5f9; text-align:left;">Дії</th>`;
+  if (isAdmin) ths += `<th style="position:sticky; top:0; z-index:10; ${cellBorder} background:#f1f5f9; text-align:left; width:1%; white-space:nowrap;">Дії</th>`;
 
   const hatchStyle = "background-image: repeating-linear-gradient(-45deg, rgba(100,116,139,0.16), rgba(100,116,139,0.16) 4px, transparent 4px, transparent 8px);";
   const errCellStyle = "background:#fecaca; box-shadow: inset 0 0 0 1px #ef4444;";
@@ -417,8 +417,9 @@ function renderJournal(keepDropOpen) {
     const errKeys = getJoRowErrors(j, vals);
 
     let tds = activeDefs.map(c => {
+      const wStyle = c.key === "comment" ? "" : "white-space:nowrap;";
       if (hatchedKeys.includes(c.key)) {
-        return `<td style="${cellBorder} ${hatchStyle}"></td>`;
+        return `<td style="${cellBorder} ${wStyle} ${hatchStyle}"></td>`;
       }
       const isErr = errKeys.includes(c.key);
       let badgeBg = "";
@@ -431,9 +432,9 @@ function renderJournal(keepDropOpen) {
       if (c.key === "sum" || c.key === "goods") {
         const num = c.key === "sum" ? vals.sumNum : vals.goodsNum;
         const color = num < 0 ? "#dc2626" : "#0f172a";
-        return `<td style="${cellBorder} text-align:right; font-weight:500; color:${color}; ${cellStyle}">${vals[c.key]}</td>`;
+        return `<td style="${cellBorder} ${wStyle} text-align:right; font-weight:500; color:${color}; ${cellStyle}">${vals[c.key]}</td>`;
       }
-      return `<td style="${cellBorder} ${cellStyle}">${vals[c.key]}</td>`;
+      return `<td style="${cellBorder} ${wStyle} ${cellStyle}">${vals[c.key]}</td>`;
     }).join("");
 
     if (isAdmin) {
@@ -501,7 +502,7 @@ function renderJournal(keepDropOpen) {
       ${hasActiveFilters ? `<button type="button" class="btn btn-red" style="padding:6px 10px; font-size:13px;" onclick="resetAllJoFilters()">Скинути фільтри</button>` : ""}
     </div>
     <div style="overflow:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;">
-      <table class="tbl-compact" style="margin:0; border-collapse:collapse;">${trs}</table>
+      <table class="tbl-compact" style="width:100%; margin:0; border-collapse:collapse;">${trs}</table>
     </div>`;
 }
 
@@ -533,11 +534,7 @@ function renderCalc() {
       if (j.seller === s.name) acc += +j.salary_accrued;
       if (j.seller === s.name && j.op_type === "Виплата ЗП") paid += +j.amount_cash;
     });
-    selHtml += `<div style="padding:6px 0; border-bottom:1px solid #eee"><b>${s.name}:</b> До виплати <b>${(acc - paid).toFixed(2)} грн</b></div>`;
-  });
-  document.getElementById("tabCalc").innerHTML = `
-    <div class="grid">
-Борги постачальникам${supHtml || "Немає постачальників"}
-Зарплата продавців${selHtml || "Немає продавців"}
-`;
+selHtml += <div style="padding:6px 0; border-bottom:1px solid #eee"><b>${s.name}:</b> До виплати <b>${(acc - paid).toFixed(2)} грн</b></div>;
+});
+document.getElementById("tabCalc").innerHTML =  <div class="grid"> <div class="card"><h3>Борги постачальникам</h3>${supHtml || "Немає постачальників"}</div> <div class="card"><h3>Зарплата продавців</h3>${selHtml || "Немає продавців"}</div> </div>;
 }
