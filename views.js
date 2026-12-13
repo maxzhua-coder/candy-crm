@@ -1,15 +1,34 @@
 const JO_COLS_DEF = [
-  { key: "date", label: "Дата", title: "Дата" },
-  { key: "op", label: "Операція", title: "Операція" },
-  { key: "tt1", label: "ТТ1", title: "ТТ1" },
-  { key: "tt2", label: "ТТ2", title: "ТТ2" },
-  { key: "resp", label: "Відповід.", title: "Відповід." },
-  { key: "sum", label: "Сума (грн)", title: "Сума<br>грн" },
-  { key: "seller", label: "Продавець", title: "Продавець" },
-  { key: "supplier", label: "Постачальник", title: "Постачальник" },
-  { key: "goods", label: "Прихід (кг/грн)", title: "Прихід<br>кг/грн" },
-  { key: "comment", label: "Коментар", title: "Коментар" }
+  { key: "date", label: "Дата", title: "Дата", filterType: "date" },
+  { key: "op", label: "Операція", title: "Операція", filterType: "list" },
+  { key: "tt1", label: "ТТ1", title: "ТТ1", filterType: "list" },
+  { key: "tt2", label: "ТТ2", title: "ТТ2", filterType: "list" },
+  { key: "resp", label: "Відповід.", title: "Відповід.", filterType: "list" },
+  { key: "sum", label: "Сума (грн)", title: "Сума<br>грн", filterType: "none" },
+  { key: "seller", label: "Продавець", title: "Продавець", filterType: "list" },
+  { key: "supplier", label: "Постачальник", title: "Постачальник", filterType: "list" },
+  { key: "goods", label: "Прихід (кг/грн)", title: "Прихід<br>кг/грн", filterType: "none" },
+  { key: "comment", label: "Коментар", title: "Коментар", filterType: "list" }
 ];
+
+let joFilters = {
+  dateFrom: "",
+  dateTo: "",
+  exactDate: "",
+  cols: {}
+};
+
+function getJoRawFilterVal(j, key) {
+  let v = "";
+  if (key === "op") v = j.op_type || "";
+  else if (key === "tt1") v = j.outlet_from || "";
+  else if (key === "tt2") v = j.outlet_to || "";
+  else if (key === "resp") v = j.responsible || "";
+  else if (key === "seller") v = j.seller || "";
+  else if (key === "supplier") v = j.supplier || "";
+  else if (key === "comment") v = j.comment || "";
+  return v.trim() === "" ? "(Порожньо)" : v.trim();
+}
 
 function getJoVisibleCols() {
   try {
@@ -62,7 +81,6 @@ function getOpButtonsHtml() {
       <button class="btn btn-gray" onclick="openModal('spec')">Спецдії</button>
     </div>`;
 }
-
 function renderDashboard() {
   const posted = journal.filter(j => j.status === "posted");
   const drafts = journal.filter(j => j.status === "draft").length;
@@ -103,6 +121,7 @@ function renderDashboard() {
     <div class="grid">${cashHtml}</div>
     <div class="grid">${ttHtml}</div>`;
 }
+
 function formatJoNum(v, dec) {
   if (v === null || v === undefined || v === "" || +v === 0) return "";
   const n = +v;
@@ -148,25 +167,173 @@ function getJoRowValues(j) {
   };
 }
 
+function openJoHeaderFilter(key) {
+  const col = JO_COLS_DEF.find(c => c.key === key);
+  if (!col || col.filterType === "none") return;
+
+  if (col.filterType === "date") {
+    openAppModal({
+      title: "Фільтр: Дата",
+      bodyHtml: `
+        <div class="form-group">
+          <label>Оберіть конкретну дату</label>
+          <input id="jfExactDate" type="date" value="${joFilters.exactDate || ""}">
+        </div>`,
+      buttons: [
+        {
+          text: "Застосувати",
+          type: "green",
+          primary: true,
+          onClick: () => {
+            joFilters.exactDate = document.getElementById("jfExactDate").value || "";
+            closeAppModal();
+            renderJournal();
+          }
+        },
+        {
+          text: "Скинути",
+          type: "red",
+          onClick: () => {
+            joFilters.exactDate = "";
+            closeAppModal();
+            renderJournal();
+          }
+        },
+        { text: "Відміна", type: "gray", onClick: closeAppModal }
+      ]
+    });
+    return;
+  }
+
+  const stEl = document.getElementById("fStatus");
+  const st = stEl ? stEl.value : "all";
+  const baseRows = journal.filter(j => {
+    if (st !== "all" && j.status !== st) return false;
+    if (joFilters.dateFrom && (j.op_date || "") < joFilters.dateFrom) return false;
+    if (joFilters.dateTo && (j.op_date || "") > joFilters.dateTo) return false;
+    if (joFilters.exactDate && (j.op_date || "") !== joFilters.exactDate) return false;
+    return true;
+  });
+
+  const uniqSet = new Set();
+  baseRows.forEach(j => uniqSet.add(getJoRawFilterVal(j, key)));
+  if (Array.isArray(joFilters.cols[key])) {
+    joFilters.cols[key].forEach(v => uniqSet.add(v));
+  }
+  const uniqVals = Array.from(uniqSet).sort((a, b) => a.localeCompare(b, "uk"));
+  const activeArr = Array.isArray(joFilters.cols[key]) ? joFilters.cols[key] : uniqVals;
+
+  const listHtml = uniqVals.map((val, idx) => `
+    <label style="display:flex; align-items:center; gap:8px; padding:5px 4px; cursor:pointer; font-size:14px;">
+      <input type="checkbox" class="jf-item-cb" value="${val.replace(/"/g, "&quot;")}" ${activeArr.includes(val) ? "checked" : ""} onchange="syncJoFilterMasterCbs()">
+      <span>${val}</span>
+    </label>`).join("");
+
+  const allChecked = uniqVals.length > 0 && uniqVals.every(v => activeArr.includes(v));
+  const noneChecked = activeArr.length === 0;
+
+  openAppModal({
+    title: `Фільтр: ${col.label}`,
+    bodyHtml: `
+      <div style="border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; max-height:280px; overflow-y:auto;">
+        <label style="display:flex; align-items:center; gap:8px; padding:4px; cursor:pointer; font-size:14px; font-weight:700;">
+          <input type="checkbox" id="jfAllCb" ${allChecked ? "checked" : ""} onchange="toggleAllJoFilterItems(true)">
+          <span>Вибрати усі</span>
+        </label>
+        <label style="display:flex; align-items:center; gap:8px; padding:4px; cursor:pointer; font-size:14px; font-weight:700;">
+          <input type="checkbox" id="jfNoneCb" ${noneChecked ? "checked" : ""} onchange="toggleAllJoFilterItems(false)">
+          <span>Очистити усі</span>
+        </label>
+        <hr style="margin:6px 0; border:none; border-top:1px solid #cbd5e1;">
+        ${listHtml || '<div style="color:#64748b; padding:6px;">Немає значень</div>'}
+      </div>`,
+    buttons: [
+      {
+        text: "Застосувати",
+        type: "green",
+        primary: true,
+        onClick: () => {
+          const checked = Array.from(document.querySelectorAll(".jf-item-cb:checked")).map(cb => cb.value);
+          if (checked.length === uniqVals.length) {
+            delete joFilters.cols[key];
+          } else {
+            joFilters.cols[key] = checked;
+          }
+          closeAppModal();
+          renderJournal();
+        }
+      },
+      {
+        text: "Скинути",
+        type: "red",
+        onClick: () => {
+          delete joFilters.cols[key];
+          closeAppModal();
+          renderJournal();
+        }
+      },
+      { text: "Відміна", type: "gray", onClick: closeAppModal }
+    ]
+  });
+}
+
+function toggleAllJoFilterItems(state) {
+  document.querySelectorAll(".jf-item-cb").forEach(cb => { cb.checked = state; });
+  syncJoFilterMasterCbs();
+}
+
+function syncJoFilterMasterCbs() {
+  const items = Array.from(document.querySelectorAll(".jf-item-cb"));
+  const allCb = document.getElementById("jfAllCb");
+  const noneCb = document.getElementById("jfNoneCb");
+  if (allCb) allCb.checked = items.length > 0 && items.every(cb => cb.checked);
+  if (noneCb) noneCb.checked = items.every(cb => !cb.checked);
+}
+
+function resetAllJoFilters() {
+  joFilters = { dateFrom: "", dateTo: "", exactDate: "", cols: {} };
+  const stEl = document.getElementById("fStatus");
+  if (stEl) stEl.value = "all";
+  renderJournal();
+}
+
 function renderJournal(keepDropOpen) {
   const stEl = document.getElementById("fStatus");
   const st = stEl ? stEl.value : "all";
+
   const rows = journal
-    .filter(j => st === "all" || j.status === st)
+    .filter(j => {
+      if (st !== "all" && j.status !== st) return false;
+      if (joFilters.dateFrom && (j.op_date || "") < joFilters.dateFrom) return false;
+      if (joFilters.dateTo && (j.op_date || "") > joFilters.dateTo) return false;
+      if (joFilters.exactDate && (j.op_date || "") !== joFilters.exactDate) return false;
+      for (const key of Object.keys(joFilters.cols)) {
+        const allowed = joFilters.cols[key];
+        if (Array.isArray(allowed) && !allowed.includes(getJoRawFilterVal(j, key))) return false;
+      }
+      return true;
+    })
     .slice()
     .sort((a, b) => (a.op_date || "").localeCompare(b.op_date || "") || (a.id - b.id));
 
   const visCols = getJoVisibleCols();
   const isAdmin = curUser && curUser.role === "admin";
+  const hasActiveFilters = !!(joFilters.dateFrom || joFilters.dateTo || joFilters.exactDate || Object.keys(joFilters.cols).length > 0 || st !== "all");
 
   const activeDefs = JO_COLS_DEF.filter(c => visCols.includes(c.key));
   let ths = activeDefs.map(c => {
-    const align = (c.key === "sum" || c.key === "goods") ? "style='text-align:center'" : "";
-    return `<th ${align}>${c.title}</th>`;
+    const isFiltered = (c.key === "date" && !!joFilters.exactDate) || Array.isArray(joFilters.cols[c.key]);
+    const clickable = c.filterType !== "none";
+    const align = (c.key === "sum" || c.key === "goods") ? "text-align:center;" : "";
+    const cursor = clickable ? "cursor:pointer; user-select:none;" : "";
+    const bg = isFiltered ? "background:#dbeafe; color:#1d4ed8;" : "background:#f1f5f9;";
+    const mark = isFiltered ? " ▾" : "";
+    const onclick = clickable ? `onclick="openJoHeaderFilter('${c.key}')"` : "";
+    return `<th style="position:sticky; top:0; z-index:10; ${bg} ${align} ${cursor}" ${onclick}>${c.title}${mark}</th>`;
   }).join("");
-  if (isAdmin) ths += `<th style="text-align:left">Дії</th>`;
+  if (isAdmin) ths += `<th style="position:sticky; top:0; z-index:10; background:#f1f5f9; text-align:left;">Дії</th>`;
 
-  let trs = `<tr>${ths}</tr>`;
+  let trs = `<thead><tr>${ths}</tr></thead><tbody>`;
   rows.forEach(j => {
     const vals = getJoRowValues(j);
     let tds = activeDefs.map(c => {
@@ -195,6 +362,7 @@ function renderJournal(keepDropOpen) {
 
     trs += `<tr class="${j.status}" style="cursor:pointer" onclick="openEditOpModal(${j.id})">${tds}</tr>`;
   });
+  trs += `</tbody>`;
 
   const allSelected = visCols.length === JO_COLS_DEF.length;
   const noneSelected = visCols.length === 1 && visCols[0] === "date";
@@ -217,7 +385,15 @@ function renderJournal(keepDropOpen) {
 
   document.getElementById("tabJournal").innerHTML = `
     ${getOpButtonsHtml()}
-    <div style="margin-bottom:10px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+    <div style="margin-bottom:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <div style="display:flex; align-items:center; gap:4px;">
+        <span style="font-size:13px; color:#475569;">З</span>
+        <input type="date" id="fDateFrom" value="${joFilters.dateFrom}" onchange="joFilters.dateFrom=this.value; renderJournal();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;">
+      </div>
+      <div style="display:flex; align-items:center; gap:4px;">
+        <span style="font-size:13px; color:#475569;">По</span>
+        <input type="date" id="fDateTo" value="${joFilters.dateTo}" onchange="joFilters.dateTo=this.value; renderJournal();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;">
+      </div>
       <select id="fStatus" onchange="renderJournal()" style="padding:6px 10px; border-radius:6px; border:1px solid #cbd5e1;">
         <option value="all" ${st==='all'?'selected':''}>Усі статуси</option>
         <option value="posted" ${st==='posted'?'selected':''}>Проведені (Зелені)</option>
@@ -230,8 +406,11 @@ function renderJournal(keepDropOpen) {
           ${colsChecks}
         </div>
       </div>
+      ${hasActiveFilters ? `<button type="button" class="btn btn-red" style="padding:6px 10px; font-size:13px;" onclick="resetAllJoFilters()">Скинути фільтри</button>` : ""}
     </div>
-    <div style="overflow-x:auto"><table class="tbl-compact">${trs}</table></div>`;
+    <div style="overflow:auto; max-height:calc(100vh - 220px); border:1px solid #e2e8f0; border-radius:8px;">
+      <table class="tbl-compact" style="margin:0;">${trs}</table>
+    </div>`;
 }
 
 async function setStatus(id, status) {
@@ -270,4 +449,3 @@ function renderCalc() {
       <div class="card"><h3>Зарплата продавців</h3>${selHtml || "Немає продавців"}</div>
     </div>`;
 }
-
