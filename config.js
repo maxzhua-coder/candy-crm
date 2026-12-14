@@ -38,6 +38,7 @@ async function loadAll() {
       .sort((a, b) => (a.group_name || "Інші витрати").localeCompare(b.group_name || "Інші витрати", "uk") || a.name.localeCompare(b.name, "uk"));
   }
   renderDashboard(); renderJournal(); renderCalc(); renderSettings();
+  if (typeof updateExpensesAlertBadges === "function") updateExpensesAlertBadges();
 }
 
 function getOutletPrice(ttName, onDate) {
