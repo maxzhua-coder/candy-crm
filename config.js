@@ -1,6 +1,5 @@
-const SUPABASE_URL = "https://ankebhtycohxatxtcsgm.supabase.co";
+const SUPABASE_URL = "https://supabase.co";
 const SUPABASE_KEY = "sb_publishable_SfCCI_o55Uz4d6Qmfth6mA_JUgw2Ba6";
-
 
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let curUser = null, outlets = [], allOutlets = [], outletPrices = [], sellers = [], allSellers = [], suppliers = [], users = [], allUsers = [], rates = [], journal = [];
@@ -12,14 +11,15 @@ function fmtDate(d) {
 }
 
 async function loadAll() {
-  const [r1, r2, r3, r4, r5, r6, r7] = await Promise.all([
+  const [r1, r2, r3, r4, r5, r6, r7, r8] = await Promise.all([
     db.from("outlets").select("*").order("id"),
     db.from("outlet_prices").select("*").order("effective_date", { ascending: false }).order("id", { ascending: false }),
     db.from("sellers").select("*").order("id"),
     db.from("suppliers").select("*").eq("is_active", true).order("id"),
     db.from("users").select("*").order("id"),
     db.from("salary_rates").select("*").order("effective_date", { ascending: false }).order("id", { ascending: false }),
-    db.from("journal").select("*").order("op_date", { ascending: false }).order("id", { ascending: false })
+    db.from("journal").select("*").order("op_date", { ascending: false }).order("id", { ascending: false }),
+    db.from("expense_categories").select("*").order("id")
   ]);
   allOutlets = r1.data || [];
   outlets = allOutlets.filter(o => o.is_active);
@@ -31,6 +31,12 @@ async function loadAll() {
   users = allUsers.filter(u => u.is_active);
   rates = r6.data || [];
   journal = r7.data || [];
+  if (typeof fullExpensesCache !== "undefined") {
+    fullExpensesCache = r8.data || [];
+    expenseCategories = fullExpensesCache
+      .filter(c => c.is_active !== false)
+      .sort((a, b) => (a.group_name || "Інші витрати").localeCompare(b.group_name || "Інші витрати", "uk") || a.name.localeCompare(b.name, "uk"));
+  }
   renderDashboard(); renderJournal(); renderCalc(); renderSettings();
 }
 
