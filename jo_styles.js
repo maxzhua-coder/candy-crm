@@ -41,7 +41,11 @@ function getJoEntityInfo(name, type, isMob) {
 function formatJoNum(v, dec) {
   if (v === null || v === undefined || v === "" || +v === 0) return "";
   const n = +v;
-  return Number.isInteger(n) ? String(n) : n.toFixed(dec);
+  const sign = n < 0 ? "-" : "";
+  const fixed = Math.abs(n).toFixed(dec !== undefined ? dec : 2);
+  const parts = fixed.split(".");
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return sign + parts.join(",");
 }
 
 function getJoRowValues(j, isMob) {
@@ -74,7 +78,7 @@ function getJoRowValues(j, isMob) {
     sum: formatJoNum(sumNum, 2), sumNum,
     seller: j.seller || "",
     supplier: j.supplier || "",
-    goods: formatJoNum(goodsNum, +j.weight_kg > 0 ? 3 : 2), goodsNum,
+    goods: formatJoNum(goodsNum, 2), goodsNum,
     comment: j.comment || ""
   };
 }
