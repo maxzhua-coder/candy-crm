@@ -1,0 +1,145 @@
+function makeExpRowInline(label, controlHtml, extraClass) {
+  return `
+    <div class="${extraClass || ''}" style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
+      <label style="margin:0; font-size:14px; font-weight:600; color:#334155; white-space:nowrap;">${label}</label>
+      <div style="width:170px; flex-shrink:0;">${controlHtml}</div>
+    </div>`;
+}
+
+function buildExpCategorySelectHtml(selectedCat) {
+  const cats = (typeof expenseCategories !== "undefined" && Array.isArray(expenseCategories))
+    ? expenseCategories.slice().sort((a, b) => a.name.localeCompare(b.name, "uk"))
+    : [];
+  let html = `<option value="">— Не вибрано —</option>`;
+  if (selectedCat && !cats.some(c => c.name === selectedCat)) {
+    html += `<option value="${escAttr(selectedCat)}" selected>${selectedCat}</option>`;
+  }
+  html += cats.map(c => {
+    const sel = c.name === selectedCat ? "selected" : "";
+    return `<option value="${escAttr(c.name)}" ${sel}>${c.name}</option>`;
+  }).join("");
+  return html;
+}
+
+function openExpModal(rec) {
+  editingJournalId = rec ? rec.id : null;
+  const today = new Date().toISOString().slice(0, 10);
+  const defDate = rec ? rec.op_date : today;
+
+  let defTarget = outlets.length ? outlets[0].name : "Загальні";
+  if (rec && rec.outlet_from) {
+    defTarget = rec.outlet_from === "Загальні витрати" ? "Загальні" : rec.outlet_from;
+  }
+  const ttList = [...outlets.map(o => ({ name: o.name })), { name: "Загальні" }];
+  const ttOpts = buildSelectOpts(ttList, "name", "name", defTarget);
+
+  let defCat = rec ? (rec.expense_category || "") : "";
+  let defComm = rec ? (rec.comment || "") : "";
+
+  if (rec && defComm.includes(" // ")) {
+    const idx = defComm.indexOf(" // ");
+    const leftPart = defComm.slice(0, idx).trim();
+    const rightPart = defComm.slice(idx + 4).trim();
+    if (!defCat) defCat = leftPart;
+    defComm = rightPart;
+  } else if (rec && !defCat && defComm) {
+    const knownCat = (typeof expenseCategories !== "undefined") && expenseCategories.some(c => c.name === defComm);
+    if (knownCat) {
+      defCat = defComm;
+      defComm = "";
+    }
+  }
+
+  const catOpts = buildExpCategorySelectHtml(defCat);
+
+  const showResp = users.length > 1 ? "" : "hidden";
+  const defResp = rec ? (rec.responsible || "") : (curUser ? curUser.display_name : "");
+  const pOpts = buildSelectOpts(users, "display_name", "display_name", defResp, users.length > 1 ? "— Не вибрано —" : undefined);
+
+  const cashVal = rec ? fmtEditNum(rec.amount_cash) : "";
+  const inpStyle = "width:100%; box-sizing:border-box; margin:0;";
+
+  const rowsHtml = [
+    makeExpRowInline("Дата", `<input id="mDate" type="date" style="${inpStyle}" value="${defDate}">`),
+    makeExpRowInline("Торгова точка", `<select id="mTarget" style="${inpStyle}">${ttOpts}</select>`),
+    makeExpRowInline("Стаття витрат", `<select id="mExpCat" style="${inpStyle}">${catOpts}</select>`),
+    makeExpRowInline("Сума (грн)", `<input id="mCash" class="num-only" style="${inpStyle}" value="${cashVal}">`),
+    makeExpRowInline("Відповідальний", `<select id="mResp" style="${inpStyle}">${pOpts}</select>`, showResp),
+    makeExpRowInline("Коментар", `<input id="mComm" style="${inpStyle}" value="${escAttr(defComm)}">`)
+  ].join("");
+
+  const btns = getModalButtonsHtml("exp", rec);
+  const title = rec ? `Витрата (№${rec.id})` : "Витрата";
+
+  openAppModal({
+    title,
+    bodyHtml: `${rowsHtml}${btns}`,
+    onOpen: () => {
+      if (!rec) {
+        const inp = document.getElementById("mCash");
+        if (inp) inp.focus();
+      }
+    }
+  });
+}
+
+async function saveExpOp(status) {
+  const op_date = document.getElementById("mDate").value;
+  if (!op_date) { alert("Вкажіть дату операції!"); return; }
+
+  const trg = document.getElementById("mTarget").value;
+  const cat = document.getElementById("mExpCat").value.trim();
+  const cash = parseNum(document.getElementById("mCash").value);
+  const commRaw = document.getElementById("mComm").value.trim();
+
+  if (!cat && !commRaw) {
+    alert("Оберіть статтю витрат або заповніть коментар!");
+    return;
+  }
+
+  const respEl = document.getElementById("mResp");
+  const resp = respEl ? respEl.value : (users[0] ? users[0].display_name : "");
+
+  if (users.length > 1 && respEl && !resp) {
+    if (!confirm("Ввести дані без відповідального?")) return;
+  }
+
+  let finalComment = "";
+  if (cat && commRaw) finalComment = `${cat} // ${commRaw}`;
+  else if (cat) finalComment = cat;
+  else finalComment = commRaw;
+
+  const row = {
+    op_date,
+    status,
+    op_type: "Витрата",
+    outlet_from: trg,
+    outlet_to: null,
+    responsible: resp || null,
+    seller: null,
+    supplier: null,
+    expense_category: cat || null,
+    is_candy: null,
+    weight_kg: 0,
+    amount_cash: cash,
+    amount_cashless: 0,
+    amount_buy: 0,
+    amount_sell: 0,
+    amount_sell_to: 0,
+    payment_status: null,
+    salary_accrued: 0,
+    comment: finalComment
+  };
+
+  if (editingJournalId) {
+    const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
+    if (error) { alert("Помилка оновлення: " + error.message); return; }
+  } else {
+    const { error } = await db.from("journal").insert(row);
+    if (error) { alert("Помилка збереження: " + error.message); return; }
+  }
+
+  editingJournalId = null;
+  closeAppModal();
+  loadAll();
+}
