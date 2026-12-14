@@ -50,9 +50,12 @@ function openEditOpModal(id) {
     openExpFormModal(rec.outlet_from || "Загальні", rec);
     return;
   }
+  if (op === "Переміщення" || op === "Переміщення (грн)") {
+    openMoveModal(rec);
+    return;
+  }
   let type = "spec";
   if (op === "Закупівля") type = "buy";
-  else if (op === "Переміщення") type = "move";
   else if (op === "Виплата ЗП") type = "salary";
   openModal(type, rec);
 }
@@ -73,6 +76,10 @@ function openModal(type, rec) {
   if (type === "exp") {
     if (rec) openExpFormModal(rec.outlet_from || "Загальні", rec);
     else openExpSelectOutletModal();
+    return;
+  }
+  if (type === "move") {
+    openMoveModal(rec);
     return;
   }
 
@@ -123,30 +130,6 @@ function openModal(type, rec) {
         </div>
         <div class="form-group ${showResp}"><label>Хто оплатив</label><select id="mResp">${pOpts}</select></div>
       </div>
-      <div class="form-group"><label>Коментар</label><input id="mComm" value="${escAttr(rec ? rec.comment : "")}"></div>
-      ${btns}`;
-  } else if (type === "move") {
-    title = rec ? `Переміщення (№${rec.id})` : "Переміщення";
-    const fromOpts = buildSelectOpts(outlets, "name", "name", rec ? rec.outlet_from : (outlets[0] ? outlets[0].name : ""));
-    const toOpts = buildSelectOpts(outlets, "name", "name", rec ? rec.outlet_to : (outlets[1] ? outlets[1].name : (outlets[0] ? outlets[0].name : "")));
-    const isCandy = rec ? !!rec.is_candy : true;
-    const rawVal = rec ? (isCandy ? rec.weight_kg : rec.amount_sell) : 0;
-    bodyHtml = `
-      <div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${defDate}"></div>
-      <div class="row2">
-        <div class="form-group"><label>Звідки (ТТ1)</label><select id="mFrom">${fromOpts}</select></div>
-        <div class="form-group"><label>Куди (ТТ2)</label><select id="mTo">${toOpts}</select></div>
-      </div>
-      <div class="row2">
-        <div class="form-group"><label>Тип товару</label>
-          <select id="mCandy">
-            <option value="true" ${isCandy ? "selected" : ""}>Цукерки (кг)</option>
-            <option value="false" ${!isCandy ? "selected" : ""}>Супутка (грн)</option>
-          </select>
-        </div>
-        <div class="form-group"><label>Вага (кг) або Сума (грн)</label><input id="mVal" class="num-only" value="${fmtEditNum(rawVal)}"></div>
-      </div>
-      <div class="form-group ${showResp}"><label>Відповідальний</label><select id="mResp">${pOpts}</select></div>
       <div class="form-group"><label>Коментар</label><input id="mComm" value="${escAttr(rec ? rec.comment : "")}"></div>
       ${btns}`;
   } else if (type === "salary") {
@@ -243,6 +226,10 @@ async function saveOp(type, status) {
     await saveExpOp(status);
     return;
   }
+  if (type === "move") {
+    await saveMoveOp(status);
+    return;
+  }
 
   const op_date = document.getElementById("mDate").value;
   if (!op_date) { alert("Вкажіть дату операції!"); return; }
@@ -250,7 +237,7 @@ async function saveOp(type, status) {
   const respEl = document.getElementById("mResp");
   let resp = respEl ? respEl.value : (users[0] ? users[0].display_name : "");
 
-  if (users.length > 1 && respEl && !resp && ["buy", "move", "salary"].includes(type)) {
+  if (users.length > 1 && respEl && !resp && ["buy", "salary"].includes(type)) {
     if (!confirm("Ввести дані без відповідального?")) return;
   }
 
@@ -274,14 +261,6 @@ async function saveOp(type, status) {
     const buy = parseNum(document.getElementById("mBuy").value);
     const sell = is_candy ? +(kg * price).toFixed(2) : parseNum(document.getElementById("mSell").value);
     row = { ...row, op_type: "Закупівля", outlet_to: ttName, supplier: document.getElementById("mSup").value, is_candy, weight_kg: kg, amount_buy: buy, amount_sell: sell, payment_status: document.getElementById("mPay").value };
-  } else if (type === "move") {
-    const fName = document.getElementById("mFrom").value;
-    const tName = document.getElementById("mTo").value;
-    const is_candy = document.getElementById("mCandy").value === "true";
-    const val = parseNum(document.getElementById("mVal").value);
-    const sFrom = is_candy ? +(val * getOutletPrice(fName, op_date)).toFixed(2) : val;
-    const sTo = is_candy ? +(val * getOutletPrice(tName, op_date)).toFixed(2) : val;
-    row = { ...row, op_type: "Переміщення", outlet_from: fName, outlet_to: tName, is_candy, weight_kg: is_candy ? val : 0, amount_sell: sFrom, amount_sell_to: sTo, amount_buy: +(sFrom / getCoef(fName)).toFixed(2) };
   } else if (type === "salary") {
     row = { ...row, op_type: "Виплата ЗП", seller: document.getElementById("mSeller").value, amount_cash: parseNum(document.getElementById("mCash").value) };
   } else if (type === "spec") {
