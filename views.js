@@ -27,16 +27,15 @@ function renderJournal(keepDropOpen) {
   let ths = activeDefs.map(c => {
     const isFiltered = (c.key === "date" && !!joFilters.exactDate) || Array.isArray(joFilters.cols[c.key]);
     const clickable = c.filterType !== "none";
-    const align = (c.key === "sum" || c.key === "goods") ? "text-align:center;" : "";
     const cursor = clickable ? "cursor:pointer; user-select:none;" : "";
     const bg = isFiltered ? "background:#dbeafe; color:#1d4ed8;" : "background:#f1f5f9;";
     const mark = isFiltered ? " ▾" : "";
     const onclick = clickable ? `onclick="openJoHeaderFilter('${c.key}')"` : "";
     const colTitle = (isMob && c.mobTitle) ? c.mobTitle : c.title;
     const widthStyle = c.key === "comment" ? "width:100%;" : "width:1%; white-space:nowrap;";
-    return `<th style="position:sticky; top:0; z-index:10; ${JO_CELL_BORDER} ${bg} ${align} ${cursor} ${widthStyle}" ${onclick}>${colTitle}${mark}</th>`;
+    return `<th style="position:sticky; top:0; z-index:10; text-align:center; ${JO_CELL_BORDER} ${bg} ${cursor} ${widthStyle}" ${onclick}>${colTitle}${mark}</th>`;
   }).join("");
-  if (isAdmin) ths += `<th style="position:sticky; top:0; z-index:10; ${JO_CELL_BORDER} background:#f1f5f9; text-align:left; width:1%; white-space:nowrap;">Дії</th>`;
+  if (isAdmin) ths += `<th style="position:sticky; top:0; z-index:10; text-align:center; ${JO_CELL_BORDER} background:#f1f5f9; width:1%; white-space:nowrap;">Дії</th>`;
 
   let trs = `<thead><tr>${ths}</tr></thead><tbody>`;
   rows.forEach(j => {
@@ -123,4 +122,3 @@ async function hardDeleteOp(id) {
   await db.from("journal").delete().eq("id", id);
   loadAll();
 }
-
