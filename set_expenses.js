@@ -1,4 +1,4 @@
-let editExpensesMode = false, showDeletedExpenses = false, fullExpensesCache = null, draftExpenses = null, expenseCategories = [];
+let editExpensesMode = false, showDeletedExpenses = false, fullExpensesCache = null, draftExpenses = null, draftExtraGroups = [], expenseCategories = [];
 
 async function syncExpensesCache() {
   const { data } = await db.from("expense_categories").select("*").order("id");
@@ -11,12 +11,16 @@ async function syncExpensesCache() {
   renderSettings();
 }
 
-function getUniqueExpenseGroups(list) {
+function getAllDraftGroups() {
   const set = new Set();
-  (list || []).forEach(c => {
-    if (!c._toHardDelete && c.group_name && c.group_name.trim()) {
-      set.add(c.group_name.trim());
+  (draftExpenses || []).forEach(c => {
+    if (!c._toHardDelete && (c.is_active !== false || showDeletedExpenses)) {
+      const g = (c.group_name || "Інші витрати").trim();
+      if (g) set.add(g);
     }
+  });
+  (draftExtraGroups || []).forEach(g => {
+    if (g && g.trim()) set.add(g.trim());
   });
   return Array.from(set).sort((a, b) => a.localeCompare(b, "uk"));
 }
@@ -29,28 +33,19 @@ function startEditExpenses() {
     _isNew: false,
     _toHardDelete: false
   }));
+  draftExtraGroups = [];
   renderSettings();
 }
 
 function cancelEditExpenses() {
   editExpensesMode = false;
   draftExpenses = null;
+  draftExtraGroups = [];
   renderSettings();
-}
-
-function syncExpensesDraftInputs() {
-  if (!draftExpenses) return;
-  draftExpenses.forEach(c => {
-    const gInp = document.getElementById(`eecGroup_${c.id}`);
-    const nInp = document.getElementById(`eecName_${c.id}`);
-    if (gInp) c.group_name = gInp.value;
-    if (nInp) c.name = nInp.value;
-  });
 }
 
 function hasExpensesChanges() {
   if (!draftExpenses) return false;
-  syncExpensesDraftInputs();
   const base = fullExpensesCache || [];
   if (draftExpenses.length !== base.length) return true;
   for (const c of draftExpenses) {
@@ -64,74 +59,164 @@ function hasExpensesChanges() {
   return false;
 }
 
-function openAddExpenseModal() {
-  syncExpensesDraftInputs();
-  const groups = getUniqueExpenseGroups(draftExpenses);
-  const groupOpts = groups.map(g => `<option value="${g.replace(/"/g, '&quot;')}">${g}</option>`).join("");
-  const selectHtml = groups.length > 0
-    ? `<select id="mecGroupSel" onchange="onAddExpGroupSelectChange()" style="margin-bottom:6px;">
-         ${groupOpts}
-         <option value="__new__">+ Нова група...</option>
-       </select>
-       <input id="mecGroupNew" class="hidden" placeholder="Введіть назву нової групи" autocomplete="off">`
-    : `<input id="mecGroupNew" placeholder="Наприклад: Безготівковий рахунок" autocomplete="off">`;
-
+function openAddExpGroupModal() {
   openAppModal({
-    title: "Нова стаття витрат",
+    title: "Нова група витрат",
     bodyHtml: `
       <div class="form-group">
-        <label>Група витрат</label>
-        ${selectHtml}
+        <label>Назва групи витрат</label>
+        <input id="megName" autocomplete="off">
       </div>
-      <div class="form-group">
-        <label>Назва статті витрат</label>
-        <input id="mecName" autocomplete="off">
-      </div>
-      <div id="mecErr" style="color:red; font-size:13px; margin-top:6px"></div>`,
+      <div id="megErr" style="color:red; font-size:13px; margin-top:6px"></div>`,
     buttons: [
-      { text: "Зберегти", type: "green", primary: true, onClick: addExpenseToDraft },
+      { text: "Зберегти", type: "green", primary: true, onClick: confirmAddExpGroup },
       { text: "Відміна", type: "gray", onClick: closeAppModal }
     ],
     onOpen: () => {
-      const inp = document.getElementById(groups.length > 0 ? "mecName" : "mecGroupNew");
+      const inp = document.getElementById("megName");
       if (inp) inp.focus();
     }
   });
 }
 
-function onAddExpGroupSelectChange() {
-  const sel = document.getElementById("mecGroupSel");
-  const newInp = document.getElementById("mecGroupNew");
-  if (!sel || !newInp) return;
-  if (sel.value === "__new__") {
-    newInp.classList.remove("hidden");
-    newInp.focus();
-  } else {
-    newInp.classList.add("hidden");
+function confirmAddExpGroup() {
+  const gName = document.getElementById("megName").value.trim();
+  if (!gName) { document.getElementById("megErr").innerText = "Введіть назву групи!"; return; }
+  const existing = getAllDraftGroups();
+  if (existing.some(g => g.toLowerCase() === gName.toLowerCase())) {
+    document.getElementById("megErr").innerText = "Така група вже існує!";
+    return;
   }
-}
-
-function addExpenseToDraft() {
-  const sel = document.getElementById("mecGroupSel");
-  const newInp = document.getElementById("mecGroupNew");
-  let group_name = "";
-  if (sel && sel.value !== "__new__") {
-    group_name = sel.value.trim();
-  } else if (newInp) {
-    group_name = newInp.value.trim();
-  }
-  const name = document.getElementById("mecName").value.trim();
-
-  if (!group_name) { document.getElementById("mecErr").innerText = "Вкажіть групу витрат!"; return; }
-  if (!name) { document.getElementById("mecErr").innerText = "Введіть назву статті витрат!"; return; }
-
-  const exists = (draftExpenses || []).some(c => !c._toHardDelete && c.name.trim().toLowerCase() === name.toLowerCase());
-  if (exists) { document.getElementById("mecErr").innerText = "Така стаття витрат вже є у списку!"; return; }
-
-  draftExpenses.push({ id: "new_" + Date.now(), group_name, name, is_active: true, _isNew: true, _toHardDelete: false });
+  draftExtraGroups.push(gName);
   closeAppModal();
   renderSettings();
 }
+
+function openEditExpGroupModal(oldGroupName) {
+  openAppModal({
+    title: "Редагувати групу",
+    bodyHtml: `
+      <div class="form-group">
+        <label>Назва групи витрат</label>
+        <input id="megEditName" value="${escAttr(oldGroupName)}" autocomplete="off">
+      </div>
+      <div id="megEditErr" style="color:red; font-size:13px; margin-top:6px"></div>`,
+    buttons: [
+      { text: "Зберегти", type: "green", primary: true, onClick: () => confirmEditExpGroup(oldGroupName) },
+      { text: "Відміна", type: "gray", onClick: closeAppModal }
+    ],
+    onOpen: () => {
+      const inp = document.getElementById("megEditName");
+      if (inp) { inp.focus(); inp.select(); }
+    }
+  });
+}
+
+function confirmEditExpGroup(oldGroupName) {
+  const newName = document.getElementById("megEditName").value.trim();
+  if (!newName) { document.getElementById("megEditErr").innerText = "Назва не може бути порожньою!"; return; }
+  if (newName !== oldGroupName) {
+    const existing = getAllDraftGroups();
+    if (existing.some(g => g.toLowerCase() === newName.toLowerCase())) {
+      document.getElementById("megEditErr").innerText = "Група з такою назвою вже існує!";
+      return;
+    }
+    draftExpenses.forEach(c => {
+      if ((c.group_name || "Інші витрати").trim() === oldGroupName) {
+        c.group_name = newName;
+      }
+    });
+    draftExtraGroups = draftExtraGroups.map(g => g === oldGroupName ? newName : g);
+  }
+  closeAppModal();
+  renderSettings();
+}
+function openAddExpItemModal(groupName) {
+  openAppModal({
+    title: `Нова стаття (${groupName})`,
+    bodyHtml: `
+      <div class="form-group">
+        <label>Назва статті витрат</label>
+        <input id="meiName" autocomplete="off">
+      </div>
+      <div id="meiErr" style="color:red; font-size:13px; margin-top:6px"></div>`,
+    buttons: [
+      { text: "Зберегти", type: "green", primary: true, onClick: () => confirmAddExpItem(groupName) },
+      { text: "Відміна", type: "gray", onClick: closeAppModal }
+    ],
+    onOpen: () => {
+      const inp = document.getElementById("meiName");
+      if (inp) inp.focus();
+    }
+  });
+}
+
+function confirmAddExpItem(groupName) {
+  const name = document.getElementById("meiName").value.trim();
+  if (!name) { document.getElementById("meiErr").innerText = "Введіть назву статті!"; return; }
+  const exists = (draftExpenses || []).some(c => !c._toHardDelete && c.name.trim().toLowerCase() === name.toLowerCase());
+  if (exists) { document.getElementById("meiErr").innerText = "Така стаття витрат вже існує!"; return; }
+
+  draftExpenses.push({
+    id: "new_" + Date.now(),
+    group_name: groupName,
+    name,
+    is_active: true,
+    _isNew: true,
+    _toHardDelete: false
+  });
+  draftExtraGroups = draftExtraGroups.filter(g => g !== groupName);
+  closeAppModal();
+  renderSettings();
+}
+
+function openEditExpItemModal(id) {
+  const item = (draftExpenses || []).find(c => String(c.id) === String(id));
+  if (!item) return;
+  const groups = getAllDraftGroups();
+  const curGrp = (item.group_name || "Інші витрати").trim();
+  const groupOpts = groups.map(g => `<option value="${escAttr(g)}" ${g === curGrp ? "selected" : ""}>${g}</option>`).join("");
+
+  openAppModal({
+    title: "Редагувати статтю",
+    bodyHtml: `
+      <div class="form-group">
+        <label>Група витрат</label>
+        <select id="meiEditGroup">${groupOpts}</select>
+      </div>
+      <div class="form-group">
+        <label>Назва статті витрат</label>
+        <input id="meiEditName" value="${escAttr(item.name)}" autocomplete="off">
+      </div>
+      <div id="meiEditErr" style="color:red; font-size:13px; margin-top:6px"></div>`,
+    buttons: [
+      { text: "Зберегти", type: "green", primary: true, onClick: () => confirmEditExpItem(id) },
+      { text: "Відміна", type: "gray", onClick: closeAppModal }
+    ],
+    onOpen: () => {
+      const inp = document.getElementById("meiEditName");
+      if (inp) { inp.focus(); inp.select(); }
+    }
+  });
+}
+
+function confirmEditExpItem(id) {
+  const item = (draftExpenses || []).find(c => String(c.id) === String(id));
+  if (!item) return;
+  const newGroup = document.getElementById("meiEditGroup").value.trim();
+  const newName = document.getElementById("meiEditName").value.trim();
+  if (!newName) { document.getElementById("meiEditErr").innerText = "Введіть назву статті!"; return; }
+
+  const dup = (draftExpenses || []).some(c => String(c.id) !== String(id) && !c._toHardDelete && c.name.trim().toLowerCase() === newName.toLowerCase());
+  if (dup) { document.getElementById("meiEditErr").innerText = "Така стаття витрат вже існує!"; return; }
+
+  item.group_name = newGroup;
+  item.name = newName;
+  draftExtraGroups = draftExtraGroups.filter(g => g !== newGroup);
+  closeAppModal();
+  renderSettings();
+}
+
 function renderExpensesTab() {
   if (fullExpensesCache === null) {
     fullExpensesCache = [];
@@ -139,76 +224,130 @@ function renderExpensesTab() {
   }
 
   const isAdmin = curUser && curUser.role === "admin";
-  const source = (editExpensesMode && isAdmin && draftExpenses) ? draftExpenses : fullExpensesCache;
-  const visible = source
-    .filter(c => !c._toHardDelete && (c.is_active !== false || showDeletedExpenses))
-    .sort((a, b) => {
-      const aAct = a.is_active !== false, bAct = b.is_active !== false;
-      if (aAct !== bAct) return aAct ? -1 : 1;
-      const gA = (a.group_name || "Інші витрати").trim();
-      const gB = (b.group_name || "Інші витрати").trim();
-      if (gA !== gB) return gA.localeCompare(gB, "uk");
-      return a.name.localeCompare(b.name, "uk");
-    });
+  const isEdit = editExpensesMode && isAdmin && draftExpenses;
+  const source = isEdit ? draftExpenses : fullExpensesCache;
+
+  const visible = source.filter(c => !c._toHardDelete && (c.is_active !== false || showDeletedExpenses));
+  const groupNamesSet = new Set();
+  visible.forEach(c => groupNamesSet.add((c.group_name || "Інші витрати").trim()));
+  if (isEdit) {
+    draftExtraGroups.forEach(g => groupNamesSet.add(g.trim()));
+  }
+  const sortedGroups = Array.from(groupNamesSet).sort((a, b) => a.localeCompare(b, "uk"));
+
+  const btnPlusStyle = "padding:2px 9px; font-size:15px; font-weight:700; line-height:1.2; min-width:28px;";
+  const btnMinusStyle = "padding:2px 9px; font-size:15px; font-weight:700; line-height:1.2; min-width:28px;";
 
   let rows = "";
-  if (!editExpensesMode || !isAdmin) {
-    let lastGroup = null;
-    rows = visible.map(c => {
-      const active = c.is_active !== false;
-      const grp = active ? (c.group_name || "Інші витрати").trim() : "Архів (видалені)";
-      let groupHeader = "";
-      if (grp !== lastGroup) {
-        lastGroup = grp;
-        groupHeader = `<tr style="background:#e2e8f0;"><td style="font-weight:700; color:#1e293b; font-size:13px; padding:5px 8px;">📁 ${grp}</td></tr>`;
-      }
-      const p = active ? "" : "UD_";
-      const st = active ? "" : "style='color:#94a3b8; background:#f8fafc;'";
-      return `${groupHeader}<tr ${st}><td style="padding-left:20px;"><b>${p}${c.name}</b></td></tr>`;
-    }).join("");
-  } else {
-    const groups = getUniqueExpenseGroups(draftExpenses);
-    const datalistHtml = `<datalist id="expGroupsList">${groups.map(g => `<option value="${g.replace(/"/g, '&quot;')}">`).join("")}</datalist>`;
+  sortedGroups.forEach(grp => {
+    const grpItems = visible
+      .filter(c => (c.group_name || "Інші витрати").trim() === grp)
+      .sort((a, b) => {
+        const aAct = a.is_active !== false, bAct = b.is_active !== false;
+        if (aAct !== bAct) return aAct ? -1 : 1;
+        return a.name.localeCompare(b.name, "uk");
+      });
 
-    rows = datalistHtml + visible.map(c => {
+    const safeGrp = grp.replace(/'/g, "\\'");
+    if (!isEdit) {
+      rows += `<tr style="background:#e2e8f0;"><td style="font-weight:700; color:#1e293b; font-size:13px; padding:5px 8px;">📁 ${grp}</td></tr>`;
+    } else {
+      rows += `<tr style="background:#e2e8f0;">
+        <td style="font-weight:700; color:#1e293b; font-size:13px; padding:5px 8px; cursor:pointer;" onclick="openEditExpGroupModal('${safeGrp}')" title="Натисніть, щоб змінити назву групи">📁 ${grp}</td>
+        <td style="white-space:nowrap; text-align:right; padding:4px 6px;">
+          <button type="button" class="btn btn-blue" style="${btnPlusStyle}" onclick="openAddExpItemModal('${safeGrp}')" title="Додати статтю в групу">+</button>
+          <button type="button" class="btn btn-red" style="${btnMinusStyle}" onclick="deleteExpGroupDraft('${safeGrp}')" title="Видалити групу">−</button>
+        </td>
+      </tr>`;
+    }
+
+    grpItems.forEach(c => {
       const active = c.is_active !== false;
-      const grpVal = (c.group_name || "Інші витрати").replace(/"/g, '&quot;');
-      const nameVal = c.name.replace(/"/g, '&quot;');
-      if (!active) {
-        return `<tr style="color:#94a3b8; background:#f8fafc;">
-          <td>${grpVal}</td>
-          <td>UD_${c.name}</td>
-          <td><button class="btn btn-blue" style="padding:4px 8px" onclick="restoreExpenseDraft('${c.id}')">Відновити</button> <button class="btn btn-red" style="padding:4px 8px" onclick="hardDeleteExpenseDraft('${c.id}')">Знищити</button></td>
+      if (!isEdit) {
+        const p = active ? "" : "UD_";
+        const st = active ? "" : "style='color:#94a3b8; background:#f8fafc;'";
+        rows += `<tr ${st}><td style="padding-left:20px;"><b>${p}${c.name}</b></td></tr>`;
+      } else if (!active) {
+        rows += `<tr style="color:#94a3b8; background:#f8fafc;">
+          <td style="padding-left:20px;">UD_${c.name}</td>
+          <td style="white-space:nowrap; text-align:right; padding:4px 6px;">
+            <button type="button" class="btn btn-blue" style="padding:2px 7px; font-size:12px;" onclick="restoreExpenseDraft('${c.id}')">Відновити</button>
+            <button type="button" class="btn btn-red" style="padding:2px 7px; font-size:12px;" onclick="hardDeleteExpenseDraft('${c.id}')">Знищити</button>
+          </td>
+        </tr>`;
+      } else {
+        rows += `<tr>
+          <td style="padding-left:20px; cursor:pointer;" onclick="openEditExpItemModal('${c.id}')" title="Натисніть, щоб редагувати"><b>${c.name}</b></td>
+          <td style="white-space:nowrap; text-align:right; padding:4px 6px;">
+            <button type="button" class="btn btn-red" style="${btnMinusStyle}" onclick="deleteExpenseDraft('${c.id}')" title="Видалити статтю">−</button>
+          </td>
         </tr>`;
       }
-      return `<tr>
-        <td><input id="eecGroup_${c.id}" list="expGroupsList" value="${grpVal}" style="min-width:140px;"></td>
-        <td><input id="eecName_${c.id}" value="${nameVal}" style="min-width:160px;"></td>
-        <td><button class="btn btn-red" style="padding:4px 8px" onclick="deleteExpenseDraft('${c.id}')">Вид.</button></td>
-      </tr>`;
-    }).join("");
-  }
+    });
+  });
 
   const actions = !isAdmin ? "" : (!editExpensesMode
     ? `<div class="sub-actions"><button class="btn btn-blue" onclick="startEditExpenses()">Редагувати таблицю</button></div>`
-    : `<div class="sub-actions"><button class="btn btn-blue" onclick="openAddExpenseModal()">+ Додати</button><button class="btn btn-green" onclick="saveAllExpenses()">Готово</button><button class="btn btn-gray" onclick="cancelEditExpenses()">Відміна</button></div>`);
+    : `<div class="sub-actions"><button class="btn btn-green" onclick="saveAllExpenses()">Готово</button><button class="btn btn-gray" onclick="cancelEditExpenses()">Відміна</button></div>`);
 
-  const tableHead = (!editExpensesMode || !isAdmin)
+  const tableHead = !isEdit
     ? `<tr><th>Група / Стаття витрат</th></tr>`
-    : `<tr><th>Група витрат</th><th>Стаття витрат</th><th>Дії</th></tr>`;
+    : `<tr>
+         <th>Група / Стаття витрат</th>
+         <th style="width:1%; white-space:nowrap; text-align:right; padding:4px 6px;">
+           <button type="button" class="btn btn-blue" style="${btnPlusStyle}" onclick="openAddExpGroupModal()" title="Додати нову групу">+</button>
+         </th>
+       </tr>`;
 
   return `
     <h3 style="margin-top:0; margin-bottom:8px">Види витрат</h3>
-    <div style="margin-bottom:10px"><label style="font-size:13px; cursor:pointer"><input type="checkbox" ${showDeletedExpenses?'checked':''} onchange="syncExpensesDraftInputs(); showDeletedExpenses=this.checked; renderSettings();"> Показати видалені записи</label></div>
+    <div style="margin-bottom:10px"><label style="font-size:13px; cursor:pointer"><input type="checkbox" ${showDeletedExpenses?'checked':''} onchange="showDeletedExpenses=this.checked; renderSettings();"> Показати видалені записи</label></div>
     ${actions}
     <table class="tbl-compact">
       ${tableHead}
       ${rows}
     </table>`;
 }
+function deleteExpGroupDraft(groupName) {
+  const grpItems = (draftExpenses || []).filter(c => !c._toHardDelete && (c.group_name || "Інші витрати").trim() === groupName);
+  if (grpItems.length === 0) {
+    draftExtraGroups = draftExtraGroups.filter(g => g !== groupName);
+    renderSettings();
+    return;
+  }
+
+  let hasOps = false;
+  grpItems.forEach(item => {
+    if (!item._isNew) {
+      const orig = (fullExpensesCache || []).find(o => o.id === item.id) || item;
+      if (journal.some(j => j.expense_category === orig.name)) hasOps = true;
+    }
+  });
+
+  if (hasOps) {
+    if (!confirm(`По статтях групи "${groupName}" є операції в журналі. Перенести всю групу в архів (UD_)?`)) return;
+  } else {
+    if (!confirm(`Видалити групу "${groupName}" разом з усіма статтями (${grpItems.length} шт.)?`)) return;
+  }
+
+  grpItems.forEach(item => {
+    if (item._isNew) {
+      item._toHardDelete = true;
+    } else {
+      const orig = (fullExpensesCache || []).find(o => o.id === item.id) || item;
+      if (journal.some(j => j.expense_category === orig.name)) {
+        item.is_active = false;
+      } else {
+        item._toHardDelete = true;
+      }
+    }
+  });
+  draftExpenses = draftExpenses.filter(c => !(c._isNew && c._toHardDelete));
+  draftExtraGroups = draftExtraGroups.filter(g => g !== groupName);
+  renderSettings();
+}
 
 function deleteExpenseDraft(id) {
-  syncExpensesDraftInputs();
   const item = draftExpenses.find(c => String(c.id) === String(id));
   if (!item) return;
   if (item._isNew) {
@@ -230,7 +369,6 @@ function deleteExpenseDraft(id) {
 }
 
 function restoreExpenseDraft(id) {
-  syncExpensesDraftInputs();
   const item = draftExpenses.find(c => String(c.id) === String(id));
   if (item) {
     item.is_active = true;
@@ -239,7 +377,6 @@ function restoreExpenseDraft(id) {
 }
 
 function hardDeleteExpenseDraft(id) {
-  syncExpensesDraftInputs();
   const item = draftExpenses.find(c => String(c.id) === String(id));
   if (!item) return;
   const orig = (fullExpensesCache || []).find(o => o.id === item.id) || item;
@@ -254,7 +391,6 @@ function hardDeleteExpenseDraft(id) {
 }
 
 async function saveAllExpenses() {
-  syncExpensesDraftInputs();
   for (const c of draftExpenses) {
     if (!c._toHardDelete) {
       if (!(c.group_name || "").trim()) {
@@ -298,6 +434,7 @@ async function saveAllExpenses() {
 
   editExpensesMode = false;
   draftExpenses = null;
+  draftExtraGroups = [];
   fullExpensesCache = null;
   loadAll();
 }
