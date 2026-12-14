@@ -24,9 +24,9 @@ function renderDashboard() {
     let s = 0, b = 0;
     posted.forEach(j => {
       if (j.outlet_to === t.name && ["Закупівля", "Стартовий залишок товару"].includes(j.op_type)) { s += +j.amount_sell; b += +j.amount_buy; }
-      if (j.outlet_to === t.name && j.op_type === "Переміщення") { s += (+j.amount_sell_to || +j.amount_sell); b += +j.amount_buy; }
+      if (j.outlet_to === t.name && ["Переміщення", "Переміщення (грн)"].includes(j.op_type)) { s += (+j.amount_sell_to || +j.amount_sell); b += +j.amount_buy; }
       if (j.outlet_from === t.name && ["Каса", "Каса б/г"].includes(j.op_type)) { s -= (+j.amount_cash + +j.amount_cashless); b -= +j.amount_buy; }
-      if (j.outlet_from === t.name && ["Переміщення", "Спецціна", "Списання", "Взяв додому"].includes(j.op_type)) { s -= +j.amount_sell; b -= +j.amount_buy; }
+      if (j.outlet_from === t.name && ["Переміщення", "Переміщення (грн)", "Спецціна", "Списання", "Взяв додому"].includes(j.op_type)) { s -= +j.amount_sell; b -= +j.amount_buy; }
     });
     const m = b > 0 ? ((s / b - 1) * 100).toFixed(1) : "0.0";
     const curPrice = getOutletPrice(t.name);
