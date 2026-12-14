@@ -16,6 +16,7 @@ const JO_HATCH_MAP = {
   "Каса б/г": ["tt2", "supplier", "goods"],
   "Закупівля": ["tt2", "seller"],
   "Переміщення": ["sum", "seller", "supplier"],
+  "Переміщення (грн)": ["sum", "seller", "supplier"],
   "Витрата": ["tt2", "seller", "supplier", "goods"],
   "Виплата ЗП": ["tt1", "tt2", "supplier", "goods"]
 };
@@ -58,7 +59,7 @@ function getJoRowValues(j, isMob) {
   else if (op === "Передача готівки") sumNum = +j.amount_cash;
 
   if (["Закупівля", "Стартовий залишок товару"].includes(op)) goodsNum = +j.weight_kg > 0 ? +j.weight_kg : +j.amount_buy;
-  else if (op === "Переміщення") goodsNum = +j.weight_kg > 0 ? +j.weight_kg : +j.amount_sell;
+  else if (op === "Переміщення" || op === "Переміщення (грн)") goodsNum = +j.weight_kg > 0 ? +j.weight_kg : +j.amount_sell;
   else if (["Спецціна", "Списання", "Взяв додому"].includes(op)) goodsNum = +j.weight_kg > 0 ? -Math.abs(+j.weight_kg) : -Math.abs(+j.amount_sell);
 
   const rawTt1 = j.outlet_from || j.outlet_to || "";
