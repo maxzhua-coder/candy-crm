@@ -47,7 +47,7 @@ function openEditOpModal(id) {
     return;
   }
   if (op === "Витрата") {
-    openExpModal(rec);
+    openExpFormModal(rec.outlet_from || "Загальні", rec);
     return;
   }
   let type = "spec";
@@ -71,7 +71,8 @@ function openModal(type, rec) {
     return;
   }
   if (type === "exp") {
-    openExpModal(rec);
+    if (rec) openExpFormModal(rec.outlet_from || "Загальні", rec);
+    else openExpSelectOutletModal();
     return;
   }
 
