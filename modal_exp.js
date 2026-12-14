@@ -33,20 +33,24 @@ function openExpModal(rec) {
   const ttList = [...outlets.map(o => ({ name: o.name })), { name: "Загальні" }];
   const ttOpts = buildSelectOpts(ttList, "name", "name", defTarget);
 
-  let defCat = rec ? (rec.expense_category || "") : "";
-  let defComm = rec ? (rec.comment || "") : "";
+  let defCat = rec ? (rec.expense_category || "").trim() : "";
+  let defComm = rec ? (rec.comment || "").trim() : "";
 
-  if (rec && defComm.includes(" // ")) {
-    const idx = defComm.indexOf(" // ");
-    const leftPart = defComm.slice(0, idx).trim();
-    const rightPart = defComm.slice(idx + 4).trim();
-    if (!defCat) defCat = leftPart;
-    defComm = rightPart;
-  } else if (rec && !defCat && defComm) {
-    const knownCat = (typeof expenseCategories !== "undefined") && expenseCategories.some(c => c.name === defComm);
-    if (knownCat) {
-      defCat = defComm;
+  if (rec) {
+    if (defComm.includes(" // ")) {
+      const idx = defComm.indexOf(" // ");
+      const leftPart = defComm.slice(0, idx).trim();
+      const rightPart = defComm.slice(idx + 4).trim();
+      if (!defCat) defCat = leftPart;
+      defComm = rightPart;
+    } else if (defCat && defComm === defCat) {
       defComm = "";
+    } else if (!defCat && defComm) {
+      const knownCat = (typeof expenseCategories !== "undefined") && expenseCategories.some(c => c.name === defComm);
+      if (knownCat) {
+        defCat = defComm;
+        defComm = "";
+      }
     }
   }
 
@@ -105,7 +109,7 @@ async function saveExpOp(status) {
   }
 
   let finalComment = "";
-  if (cat && commRaw) finalComment = `${cat} // ${commRaw}`;
+  if (cat && commRaw && commRaw !== cat) finalComment = `${cat} // ${commRaw}`;
   else if (cat) finalComment = cat;
   else finalComment = commRaw;
 
