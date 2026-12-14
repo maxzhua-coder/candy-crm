@@ -110,8 +110,10 @@ function openKasaFormModal(ttName, rec) {
       ${rowsHtml.join("")}
       ${btns}`,
     onOpen: () => {
-      const inp = document.getElementById(isEditCashless ? "mCashless" : "mCash");
-      if (inp) inp.focus();
+      if (!rec) {
+        const inp = document.getElementById("mCash");
+        if (inp) inp.focus();
+      }
     }
   });
 }
