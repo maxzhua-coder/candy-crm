@@ -27,7 +27,7 @@ const JO_ERR_STYLE = "background:#fecaca; box-shadow: inset 0 0 0 1px #ef4444;";
 function getJoEntityInfo(name, type, isMob) {
   if (!name) return { text: "", color: "" };
   if (name === "Борг") return { text: '<b style="color:#dc2626">Борг</b>', color: "" };
-  if (name === "Загальні витрати") return { text: name, color: "" };
+  if (name === "Загальні" || name === "Загальні витрати") return { text: name, color: "" };
   if (type === "tt") {
     const obj = allOutlets.find(o => o.name === name);
     if (obj) return { text: (isMob && obj.short_name) ? obj.short_name : obj.name, color: obj.badge_color || "" };
