@@ -226,6 +226,7 @@ function renderExpensesTab() {
   const isAdmin = curUser && curUser.role === "admin";
   const isEdit = editExpensesMode && isAdmin && draftExpenses;
   const source = isEdit ? draftExpenses : fullExpensesCache;
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
 
   const visible = source.filter(c => !c._toHardDelete && (c.is_active !== false || showDeletedExpenses));
   const groupNamesSet = new Set();
@@ -235,8 +236,15 @@ function renderExpensesTab() {
   }
   const sortedGroups = Array.from(groupNamesSet).sort((a, b) => a.localeCompare(b, "uk"));
 
-  const btnPlusStyle = "padding:2px 9px; font-size:15px; font-weight:700; line-height:1.2; min-width:28px;";
-  const btnMinusStyle = "padding:2px 9px; font-size:15px; font-weight:700; line-height:1.2; min-width:28px;";
+  const iconBtnStyle = isMob
+    ? "width:38px; height:38px; padding:0; font-size:20px; font-weight:700; display:inline-flex; align-items:center; justify-content:center;"
+    : "width:28px; height:26px; padding:0; font-size:15px; font-weight:700; display:inline-flex; align-items:center; justify-content:center;";
+  const actCellStyle = isMob
+    ? "white-space:nowrap; text-align:right; padding:6px 8px; width:1%;"
+    : "white-space:nowrap; text-align:right; padding:4px 8px; width:1%;";
+  const btnGap = isMob ? "8px" : "4px";
+  const textPad = isMob ? "padding:10px 10px; font-size:16px;" : "padding:6px 10px;";
+  const subTextPad = isMob ? "padding:10px 10px 10px 22px; font-size:16px;" : "padding:6px 10px 6px 22px;";
 
   let rows = "";
   sortedGroups.forEach(grp => {
@@ -250,13 +258,15 @@ function renderExpensesTab() {
 
     const safeGrp = grp.replace(/'/g, "\\'");
     if (!isEdit) {
-      rows += `<tr style="background:#e2e8f0;"><td style="font-weight:700; color:#1e293b; font-size:13px; padding:5px 8px;">📁 ${grp}</td></tr>`;
+      rows += `<tr style="background:#e2e8f0;"><td style="font-weight:700; color:#1e293b; ${textPad}">📁 ${grp}</td></tr>`;
     } else {
       rows += `<tr style="background:#e2e8f0;">
-        <td style="font-weight:700; color:#1e293b; font-size:13px; padding:5px 8px; cursor:pointer;" onclick="openEditExpGroupModal('${safeGrp}')" title="Натисніть, щоб змінити назву групи">📁 ${grp}</td>
-        <td style="white-space:nowrap; text-align:right; padding:4px 6px;">
-          <button type="button" class="btn btn-blue" style="${btnPlusStyle}" onclick="openAddExpItemModal('${safeGrp}')" title="Додати статтю в групу">+</button>
-          <button type="button" class="btn btn-red" style="${btnMinusStyle}" onclick="deleteExpGroupDraft('${safeGrp}')" title="Видалити групу">−</button>
+        <td style="font-weight:700; color:#1e293b; cursor:pointer; ${textPad}" onclick="openEditExpGroupModal('${safeGrp}')" title="Натисніть, щоб змінити назву групи">📁 ${grp}</td>
+        <td style="${actCellStyle}">
+          <div style="display:inline-flex; gap:${btnGap};">
+            <button type="button" class="btn btn-blue" style="${iconBtnStyle}" onclick="openAddExpItemModal('${safeGrp}')" title="Додати статтю в групу">+</button>
+            <button type="button" class="btn btn-red" style="${iconBtnStyle}" onclick="deleteExpGroupDraft('${safeGrp}')" title="Видалити групу">−</button>
+          </div>
         </td>
       </tr>`;
     }
@@ -266,20 +276,20 @@ function renderExpensesTab() {
       if (!isEdit) {
         const p = active ? "" : "UD_";
         const st = active ? "" : "style='color:#94a3b8; background:#f8fafc;'";
-        rows += `<tr ${st}><td style="padding-left:20px;"><b>${p}${c.name}</b></td></tr>`;
+        rows += `<tr ${st}><td style="${subTextPad}"><b>${p}${c.name}</b></td></tr>`;
       } else if (!active) {
         rows += `<tr style="color:#94a3b8; background:#f8fafc;">
-          <td style="padding-left:20px;">UD_${c.name}</td>
-          <td style="white-space:nowrap; text-align:right; padding:4px 6px;">
-            <button type="button" class="btn btn-blue" style="padding:2px 7px; font-size:12px;" onclick="restoreExpenseDraft('${c.id}')">Відновити</button>
-            <button type="button" class="btn btn-red" style="padding:2px 7px; font-size:12px;" onclick="hardDeleteExpenseDraft('${c.id}')">Знищити</button>
+          <td style="${subTextPad}">UD_${c.name}</td>
+          <td style="${actCellStyle}">
+            <button type="button" class="btn btn-blue" style="padding:4px 8px; font-size:13px;" onclick="restoreExpenseDraft('${c.id}')">Відновити</button>
+            <button type="button" class="btn btn-red" style="padding:4px 8px; font-size:13px;" onclick="hardDeleteExpenseDraft('${c.id}')">Знищити</button>
           </td>
         </tr>`;
       } else {
         rows += `<tr>
-          <td style="padding-left:20px; cursor:pointer;" onclick="openEditExpItemModal('${c.id}')" title="Натисніть, щоб редагувати"><b>${c.name}</b></td>
-          <td style="white-space:nowrap; text-align:right; padding:4px 6px;">
-            <button type="button" class="btn btn-red" style="${btnMinusStyle}" onclick="deleteExpenseDraft('${c.id}')" title="Видалити статтю">−</button>
+          <td style="${subTextPad} cursor:pointer;" onclick="openEditExpItemModal('${c.id}')" title="Натисніть, щоб редагувати"><b>${c.name}</b></td>
+          <td style="${actCellStyle}">
+            <button type="button" class="btn btn-red" style="${iconBtnStyle}" onclick="deleteExpenseDraft('${c.id}')" title="Видалити статтю">−</button>
           </td>
         </tr>`;
       }
@@ -291,23 +301,28 @@ function renderExpensesTab() {
     : `<div class="sub-actions"><button class="btn btn-green" onclick="saveAllExpenses()">Готово</button><button class="btn btn-gray" onclick="cancelEditExpenses()">Відміна</button></div>`);
 
   const tableHead = !isEdit
-    ? `<tr><th>Група / Стаття витрат</th></tr>`
+    ? `<tr><th style="${textPad}">Група / Стаття витрат</th></tr>`
     : `<tr>
-         <th>Група / Стаття витрат</th>
-         <th style="width:1%; white-space:nowrap; text-align:right; padding:4px 6px;">
-           <button type="button" class="btn btn-blue" style="${btnPlusStyle}" onclick="openAddExpGroupModal()" title="Додати нову групу">+</button>
+         <th style="${textPad}">Група / Стаття витрат</th>
+         <th style="${actCellStyle}">
+           <button type="button" class="btn btn-blue" style="${iconBtnStyle}" onclick="openAddExpGroupModal()" title="Додати нову групу">+</button>
          </th>
        </tr>`;
+
+  const tblStyle = isMob
+    ? "width:100%;"
+    : "width:auto; min-width:300px;";
 
   return `
     <h3 style="margin-top:0; margin-bottom:8px">Види витрат</h3>
     <div style="margin-bottom:10px"><label style="font-size:13px; cursor:pointer"><input type="checkbox" ${showDeletedExpenses?'checked':''} onchange="showDeletedExpenses=this.checked; renderSettings();"> Показати видалені записи</label></div>
     ${actions}
-    <table class="tbl-compact">
+    <table class="tbl-compact" style="${tblStyle}">
       ${tableHead}
       ${rows}
     </table>`;
 }
+
 function deleteExpGroupDraft(groupName) {
   const grpItems = (draftExpenses || []).filter(c => !c._toHardDelete && (c.group_name || "Інші витрати").trim() === groupName);
   if (grpItems.length === 0) {
