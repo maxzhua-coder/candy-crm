@@ -7,17 +7,36 @@ function makeExpRowInline(label, controlHtml, extraClass) {
 }
 
 function buildExpCategorySelectHtml(selectedCat) {
-  const cats = (typeof expenseCategories !== "undefined" && Array.isArray(expenseCategories))
-    ? expenseCategories.slice().sort((a, b) => a.name.localeCompare(b.name, "uk"))
+  const allCats = (typeof expenseCategories !== "undefined" && Array.isArray(expenseCategories))
+    ? expenseCategories.slice()
     : [];
+
+  const freqCats = allCats
+    .filter(c => !!c.is_frequent)
+    .sort((a, b) => a.name.localeCompare(b.name, "uk"));
+  const otherCats = allCats
+    .filter(c => !c.is_frequent)
+    .sort((a, b) => a.name.localeCompare(b.name, "uk"));
+
   let html = `<option value="">— Не вибрано —</option>`;
-  if (selectedCat && !cats.some(c => c.name === selectedCat)) {
+  if (selectedCat && !allCats.some(c => c.name === selectedCat)) {
     html += `<option value="${escAttr(selectedCat)}" selected>${selectedCat}</option>`;
   }
-  html += cats.map(c => {
+
+  freqCats.forEach(c => {
     const sel = c.name === selectedCat ? "selected" : "";
-    return `<option value="${escAttr(c.name)}" ${sel}>${c.name}</option>`;
-  }).join("");
+    html += `<option value="${escAttr(c.name)}" ${sel}>★ ${c.name}</option>`;
+  });
+
+  if (freqCats.length > 0 && otherCats.length > 0) {
+    html += `<option disabled>──────────────</option>`;
+  }
+
+  otherCats.forEach(c => {
+    const sel = c.name === selectedCat ? "selected" : "";
+    html += `<option value="${escAttr(c.name)}" ${sel}>${c.name}</option>`;
+  });
+
   return html;
 }
 
