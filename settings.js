@@ -90,6 +90,10 @@ function showSetTab(id, btn) {
 }
 
 function renderSettings() {
+  const isAdmin = curUser && curUser.role === "admin";
+  const unmappedCount = (isAdmin && typeof getUnmappedExpenseItems === "function") ? getUnmappedExpenseItems().length : 0;
+  const redDot = unmappedCount > 0 ? ` <span style="color:#ef4444; font-size:14px; font-weight:900;">●</span>` : "";
+
   document.getElementById("tabSet").innerHTML = `
     <div class="set-layout">
       <div class="set-menu">
@@ -97,7 +101,7 @@ function renderSettings() {
         <button class="${activeSetTab==='stOutlets'?'active':''}" onclick="showSetTab('stOutlets', this)">Торгові точки</button>
         <button class="${activeSetTab==='stSellers'?'active':''}" onclick="showSetTab('stSellers', this)">Продавці</button>
         <button class="${activeSetTab==='stSuppliers'?'active':''}" onclick="showSetTab('stSuppliers', this)">Постачальники</button>
-        <button class="${activeSetTab==='stExpenses'?'active':''}" onclick="showSetTab('stExpenses', this)">Види витрат</button>
+        <button class="${activeSetTab==='stExpenses'?'active':''}" onclick="showSetTab('stExpenses', this)">Види витрат${redDot}</button>
       </div>
       <div>
         <div id="stUsers" class="card ${activeSetTab==='stUsers'?'':'hidden'}">${renderUsersTab()}</div>
@@ -107,4 +111,8 @@ function renderSettings() {
         <div id="stExpenses" class="card ${activeSetTab==='stExpenses'?'':'hidden'}">${renderExpensesTab()}</div>
       </div>
     </div>`;
+
+  if (typeof updateExpensesAlertBadges === "function") {
+    updateExpensesAlertBadges();
+  }
 }
