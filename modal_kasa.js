@@ -227,17 +227,22 @@ async function saveKasaOp(status) {
     if (feePct > 0) {
       const bankFee = +(cashless * feePct / 100).toFixed(2);
       if (bankFee > 0) {
-        const bankCat = Array.isArray(expenseCategories)
-          ? expenseCategories.find(c => /банк|еквайр|термінал|коміс/i.test(c.name))
-          : null;
+        const cats = Array.isArray(expenseCategories) ? expenseCategories : [];
+        const bankCat = cats.find(c => !!c.is_cashless_fee)
+          || cats.find(c => /банк|еквайр|термінал|коміс/i.test(c.name))
+          || null;
+        const catName = bankCat ? bankCat.name : null;
+        const note = `Комісія банку (${feePct}%)`;
+        const feeComment = catName ? `${catName} // ${note}` : note;
+
         rowsToInsert.push({
           ...baseRow,
           op_type: "Витрата",
           responsible: clOwner,
           seller: null,
-          expense_category: bankCat ? bankCat.name : null,
+          expense_category: catName,
           amount_cash: bankFee,
-          comment: `Комісія банку (${feePct}%)`
+          comment: feeComment
         });
       }
     }
