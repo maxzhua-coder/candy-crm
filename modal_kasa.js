@@ -232,8 +232,6 @@ async function saveKasaOp(status) {
           || cats.find(c => /банк|еквайр|термінал|коміс/i.test(c.name))
           || null;
         const catName = bankCat ? bankCat.name : null;
-        const note = `Комісія банку (${feePct}%)`;
-        const feeComment = catName ? `${catName} // ${note}` : note;
 
         rowsToInsert.push({
           ...baseRow,
@@ -242,7 +240,7 @@ async function saveKasaOp(status) {
           seller: null,
           expense_category: catName,
           amount_cash: bankFee,
-          comment: feeComment
+          comment: catName || "Комісія банку"
         });
       }
     }
