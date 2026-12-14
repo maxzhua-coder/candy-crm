@@ -1,3 +1,27 @@
+function openExpSelectOutletModal() {
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const btnStyle = isMob
+    ? "width:100%; padding:14px 16px; font-size:16px; font-weight:600; text-align:center;"
+    : "width:100%; padding:9px 12px; font-size:14px; font-weight:600; text-align:center;";
+
+  const ttBtns = outlets.map(o => {
+    const safeName = o.name.replace(/'/g, "\\'");
+    return `<button type="button" class="btn btn-blue" style="${btnStyle}" onclick="openExpFormModal('${safeName}')">${o.name}</button>`;
+  }).join("");
+
+  const genBtnStyle = `${btnStyle} background:#7c3aed; color:#fff; border:none;`;
+
+  openAppModal({
+    title: "Оберіть торгову точку",
+    bodyHtml: `
+      <div style="display:flex; flex-direction:column; gap:${isMob ? '10px' : '8px'};">
+        ${ttBtns}
+        <button type="button" class="btn" style="${genBtnStyle}" onclick="openExpFormModal('Загальні')">Загальні</button>
+        <button type="button" class="btn btn-gray" style="${btnStyle} margin-top:4px;" onclick="closeAppModal()">Відміна</button>
+      </div>`
+  });
+}
+
 function makeExpRowInline(label, controlHtml, extraClass) {
   return `
     <div class="${extraClass || ''}" style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
@@ -40,17 +64,15 @@ function buildExpCategorySelectHtml(selectedCat) {
   return html;
 }
 
-function openExpModal(rec) {
+function openExpFormModal(targetName, rec) {
   editingJournalId = rec ? rec.id : null;
   const today = new Date().toISOString().slice(0, 10);
   const defDate = rec ? rec.op_date : today;
 
-  let defTarget = outlets.length ? outlets[0].name : "Загальні";
+  let resolvedTarget = targetName || "Загальні";
   if (rec && rec.outlet_from) {
-    defTarget = rec.outlet_from === "Загальні витрати" ? "Загальні" : rec.outlet_from;
+    resolvedTarget = rec.outlet_from === "Загальні витрати" ? "Загальні" : rec.outlet_from;
   }
-  const ttList = [...outlets.map(o => ({ name: o.name })), { name: "Загальні" }];
-  const ttOpts = buildSelectOpts(ttList, "name", "name", defTarget);
 
   let defCat = rec ? (rec.expense_category || "").trim() : "";
   let defComm = rec ? (rec.comment || "").trim() : "";
@@ -84,7 +106,6 @@ function openExpModal(rec) {
 
   const rowsHtml = [
     makeExpRowInline("Дата", `<input id="mDate" type="date" style="${inpStyle}" value="${defDate}">`),
-    makeExpRowInline("Торгова точка", `<select id="mTarget" style="${inpStyle}">${ttOpts}</select>`),
     makeExpRowInline("Стаття витрат", `<select id="mExpCat" style="${inpStyle}">${catOpts}</select>`),
     makeExpRowInline("Сума (грн)", `<input id="mCash" class="num-only" style="${inpStyle}" value="${cashVal}">`),
     makeExpRowInline("Відповідальний", `<select id="mResp" style="${inpStyle}">${pOpts}</select>`, showResp),
@@ -92,11 +113,14 @@ function openExpModal(rec) {
   ].join("");
 
   const btns = getModalButtonsHtml("exp", rec);
-  const title = rec ? `Витрата (№${rec.id})` : "Витрата";
+  const title = rec ? `Витрата: ${resolvedTarget} (№${rec.id})` : `Витрата: ${resolvedTarget}`;
 
   openAppModal({
     title,
-    bodyHtml: `${rowsHtml}${btns}`,
+    bodyHtml: `
+      <input id="mTarget" type="hidden" value="${escAttr(resolvedTarget)}">
+      ${rowsHtml}
+      ${btns}`,
     onOpen: () => {
       if (!rec) {
         const inp = document.getElementById("mCash");
