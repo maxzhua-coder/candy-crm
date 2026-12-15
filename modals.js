@@ -54,9 +54,12 @@ function openEditOpModal(id) {
     openMoveModal(rec);
     return;
   }
+  if (["Закупівля", "Закупівля (кг)", "Закупівля (грн)"].includes(op)) {
+    openBuyFormModal(rec.outlet_to || rec.outlet_from || "", rec);
+    return;
+  }
   let type = "spec";
-  if (op === "Закупівля") type = "buy";
-  else if (op === "Виплата ЗП") type = "salary";
+  if (op === "Виплата ЗП") type = "salary";
   openModal(type, rec);
 }
 
@@ -82,6 +85,11 @@ function openModal(type, rec) {
     openMoveModal(rec);
     return;
   }
+  if (type === "buy") {
+    if (rec) openBuyFormModal(rec.outlet_to || rec.outlet_from || "", rec);
+    else openBuySelectOutletModal();
+    return;
+  }
 
   editingJournalId = rec ? rec.id : null;
   const today = new Date().toISOString().slice(0, 10);
@@ -95,44 +103,7 @@ function openModal(type, rec) {
   let title = "";
   let bodyHtml = "";
 
-  if (type === "buy") {
-    title = rec ? `Закупівля (№${rec.id})` : "Закупівля";
-    const ttOpts = buildSelectOpts(outlets, "name", "name", rec ? rec.outlet_to : "");
-    const supOpts = buildSelectOpts(suppliers, "name", "name", rec ? rec.supplier : "");
-    const isCandy = rec ? !!rec.is_candy : true;
-    const payVal = rec ? (rec.payment_status || "paid") : "paid";
-    bodyHtml = `
-      <div class="row2">
-        <div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${defDate}"></div>
-        <div class="form-group"><label>Точка</label><select id="mTt">${ttOpts}</select></div>
-      </div>
-      <div class="row2">
-        <div class="form-group"><label>Постачальник</label><select id="mSup">${supOpts}</select></div>
-        <div class="form-group"><label>Тип товару</label>
-          <select id="mCandy" onchange="onBuyCandyChange()">
-            <option value="true" ${isCandy ? "selected" : ""}>Цукерки (кг)</option>
-            <option value="false" ${!isCandy ? "selected" : ""}>Супутка (грн)</option>
-          </select>
-        </div>
-      </div>
-      <div class="row2">
-        <div class="form-group" id="boxBuyKg"><label>Вага (кг)</label><input id="mKg" class="num-only" value="${fmtEditNum(rec ? rec.weight_kg : 0)}"></div>
-        <div class="form-group"><label>Сума закупівлі (грн)</label><input id="mBuy" class="num-only" value="${fmtEditNum(rec ? rec.amount_buy : 0)}"></div>
-      </div>
-      <div class="form-group" id="boxBuySell"><label>Сума продажу супутки (грн)</label><input id="mSell" class="num-only" value="${fmtEditNum(rec ? rec.amount_sell : 0)}"></div>
-      <div class="row2">
-        <div class="form-group"><label>Оплата</label>
-          <select id="mPay">
-            <option value="paid" ${payVal === "paid" ? "selected" : ""}>Оплачено одразу</option>
-            <option value="debt" ${payVal === "debt" ? "selected" : ""}>В борг</option>
-            <option value="advance" ${payVal === "advance" ? "selected" : ""}>В рахунок авансу</option>
-          </select>
-        </div>
-        <div class="form-group ${showResp}"><label>Хто оплатив</label><select id="mResp">${pOpts}</select></div>
-      </div>
-      <div class="form-group"><label>Коментар</label><input id="mComm" value="${escAttr(rec ? rec.comment : "")}"></div>
-      ${btns}`;
-  } else if (type === "salary") {
+  if (type === "salary") {
     title = rec ? `Виплата ЗП (№${rec.id})` : "Виплата ЗП";
     const sOpts = buildSelectOpts(sellers, "name", "name", rec ? rec.seller : "");
     bodyHtml = `
@@ -146,8 +117,7 @@ function openModal(type, rec) {
       </div>
       <div class="form-group"><label>Коментар</label><input id="mComm" value="${escAttr(rec ? rec.comment : "")}"></div>
       ${btns}`;
-  }
-  else if (type === "spec") {
+  } else if (type === "spec") {
     title = rec ? `Спецдії (№${rec.id})` : "Спецдії та Залишки";
     const specTypes = [
       { v: "Спецціна", l: "Продаж за спецціною (кг)" },
@@ -194,23 +164,7 @@ function openModal(type, rec) {
       ${btns}`;
   }
 
-  openAppModal({
-    title,
-    bodyHtml,
-    onOpen: () => {
-      if (type === "buy") onBuyCandyChange();
-    }
-  });
-}
-
-function onBuyCandyChange() {
-  const el = document.getElementById("mCandy");
-  if (!el) return;
-  const isCandy = el.value === "true";
-  const boxKg = document.getElementById("boxBuyKg");
-  const boxSell = document.getElementById("boxBuySell");
-  if (boxKg) boxKg.style.display = isCandy ? "block" : "none";
-  if (boxSell) boxSell.style.display = isCandy ? "none" : "block";
+  openAppModal({ title, bodyHtml });
 }
 
 function closeModal() {
@@ -218,26 +172,18 @@ function closeModal() {
 }
 
 async function saveOp(type, status) {
-  if (type === "kasa") {
-    await saveKasaOp(status);
-    return;
-  }
-  if (type === "exp") {
-    await saveExpOp(status);
-    return;
-  }
-  if (type === "move") {
-    await saveMoveOp(status);
-    return;
-  }
+  if (type === "kasa") { await saveKasaOp(status); return; }
+  if (type === "exp") { await saveExpOp(status); return; }
+  if (type === "move") { await saveMoveOp(status); return; }
+  if (type === "buy") { await saveBuyOp(status); return; }
 
   const op_date = document.getElementById("mDate").value;
   if (!op_date) { alert("Вкажіть дату операції!"); return; }
 
   const respEl = document.getElementById("mResp");
-  let resp = respEl ? respEl.value : (users[0] ? users[0].display_name : "");
+  const resp = respEl ? respEl.value : (users[0] ? users[0].display_name : "");
 
-  if (users.length > 1 && respEl && !resp && ["buy", "salary"].includes(type)) {
+  if (users.length > 1 && respEl && !resp && type === "salary") {
     if (!confirm("Ввести дані без відповідального?")) return;
   }
 
@@ -253,15 +199,7 @@ async function saveOp(type, status) {
     comment: document.getElementById("mComm") ? document.getElementById("mComm").value.trim() : ""
   };
 
-  if (type === "buy") {
-    const ttName = document.getElementById("mTt").value;
-    const price = getOutletPrice(ttName, op_date);
-    const is_candy = document.getElementById("mCandy").value === "true";
-    const kg = is_candy ? parseNum(document.getElementById("mKg").value) : 0;
-    const buy = parseNum(document.getElementById("mBuy").value);
-    const sell = is_candy ? +(kg * price).toFixed(2) : parseNum(document.getElementById("mSell").value);
-    row = { ...row, op_type: "Закупівля", outlet_to: ttName, supplier: document.getElementById("mSup").value, is_candy, weight_kg: kg, amount_buy: buy, amount_sell: sell, payment_status: document.getElementById("mPay").value };
-  } else if (type === "salary") {
+  if (type === "salary") {
     row = { ...row, op_type: "Виплата ЗП", seller: document.getElementById("mSeller").value, amount_cash: parseNum(document.getElementById("mCash").value) };
   } else if (type === "spec") {
     const st = document.getElementById("mSpecType").value;
