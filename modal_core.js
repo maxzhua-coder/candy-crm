@@ -58,9 +58,7 @@ function openAppModal(opts) {
   if (!bg || !body) return;
 
   bg.onclick = function(e) {
-    if (e.target === bg) {
-      e.stopPropagation();
-    }
+    if (e.target === bg) e.stopPropagation();
   };
   body.onclick = function(e) {
     e.stopPropagation();
@@ -110,6 +108,93 @@ function openAppModal(opts) {
   }
 }
 
+function openSubCalcModal(targetInputId, titleText) {
+  let subBg = document.getElementById('subCalcBg');
+  if (!subBg) {
+    subBg = document.createElement('div');
+    subBg.id = 'subCalcBg';
+    subBg.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:350; align-items:center; justify-content:center; padding:12px;';
+    document.body.appendChild(subBg);
+  }
+
+  const isMob = isMobileDevice();
+  const targetInp = document.getElementById(targetInputId);
+  const startVal = targetInp ? targetInp.value : '';
+
+  const boxWidth = isMob ? 'calc(100vw - 24px)' : '340px';
+  const inpFont = isMob ? '22px' : '18px';
+  const inpH = isMob ? '52px' : '42px';
+  const opBtnStyle = isMob
+    ? 'flex:1; height:52px; font-size:24px; font-weight:700; border:1px solid #cbd5e1; background:#e2e8f0; color:#0f172a; border-radius:8px; cursor:pointer;'
+    : 'flex:1; height:40px; font-size:18px; font-weight:700; border:1px solid #cbd5e1; background:#e2e8f0; color:#0f172a; border-radius:6px; cursor:pointer;';
+  const eqBtnStyle = opBtnStyle.replace('background:#e2e8f0; color:#0f172a;', 'background:#dbeafe; color:#1d4ed8; border-color:#93c5fd;');
+  const actBtnStyle = isMob ? 'flex:1; padding:14px; font-size:16px;' : 'flex:1; padding:9px 14px; font-size:14px;';
+
+  subBg.innerHTML = `
+    <div id="subCalcBox" style="background:#fff; border-radius:12px; width:${boxWidth}; max-width:380px; padding:${isMob ? '18px' : '20px'}; box-shadow:0 12px 30px rgba(0,0,0,0.25); box-sizing:border-box;">
+      <h3 style="margin-top:0; margin-bottom:12px; font-size:${isMob ? '19px' : '17px'};">${titleText || 'Калькулятор'}</h3>
+      <input id="subCalcInp" type="text" inputmode="decimal" autocomplete="off" value="${String(startVal).replace(/"/g, '&quot;')}"
+        style="width:100%; height:${inpH}; font-size:${inpFont}; font-weight:600; padding:8px 12px; border:1px solid #94a3b8; border-radius:8px; box-sizing:border-box; margin-bottom:12px;">
+      <div style="display:flex; gap:8px; margin-bottom:16px;">
+        <button type="button" style="${opBtnStyle}" onmousedown="event.preventDefault()" onclick="subCalcPress('+')">+</button>
+        <button type="button" style="${opBtnStyle}" onmousedown="event.preventDefault()" onclick="subCalcPress('-')">−</button>
+        <button type="button" style="${opBtnStyle}" onmousedown="event.preventDefault()" onclick="subCalcPress('*')">×</button>
+        <button type="button" style="${opBtnStyle}" onmousedown="event.preventDefault()" onclick="subCalcPress('/')">÷</button>
+        <button type="button" style="${eqBtnStyle}" onmousedown="event.preventDefault()" onclick="subCalcPress('=')">=</button>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" id="subCalcOkBtn" class="btn btn-green" style="${actBtnStyle}">ОК</button>
+        <button type="button" id="subCalcCancelBtn" class="btn btn-gray" style="${actBtnStyle}">Відміна</button>
+      </div>
+    </div>
+  `;
+
+  subBg.style.display = 'flex';
+  const cInp = document.getElementById('subCalcInp');
+  if (cInp) {
+    cInp.addEventListener('input', function() {
+      const cleaned = this.value.replace(/\./g, ',').replace(/[^0-9,+\-*/\s]/g, '');
+      if (this.value !== cleaned) this.value = cleaned;
+    });
+    setTimeout(() => cInp.focus(), 20);
+  }
+
+  document.getElementById('subCalcOkBtn').onclick = () => {
+    const res = evalMoveExpr(cInp ? cInp.value : '');
+    if (targetInp) {
+      targetInp.value = res > 0 ? String(res).replace('.', ',') : '';
+    }
+    closeSubCalcModal();
+  };
+  document.getElementById('subCalcCancelBtn').onclick = closeSubCalcModal;
+}
+
+function subCalcPress(ch) {
+  const inp = document.getElementById('subCalcInp');
+  if (!inp) return;
+  if (ch === '=') {
+    const res = evalMoveExpr(inp.value);
+    inp.value = res > 0 ? String(res).replace('.', ',') : '';
+    inp.focus();
+    return;
+  }
+  const v = inp.value;
+  if (!v && ch !== '-') {
+    inp.focus();
+    return;
+  }
+  if (/[+\-*/]$/.test(v)) {
+    inp.value = v.slice(0, -1) + ch;
+  } else {
+    inp.value = v + ch;
+  }
+  inp.focus();
+}
+
+function closeSubCalcModal() {
+  const subBg = document.getElementById('subCalcBg');
+  if (subBg) subBg.style.display = 'none';
+}
 function openConfirmModal(opts) {
   const isDanger = opts.danger !== false;
   openAppModal({
@@ -143,6 +228,7 @@ function openConfirmModal(opts) {
 }
 
 function closeAppModal() {
+  closeSubCalcModal();
   const bg = document.getElementById('modalBg');
   if (bg) {
     bg.classList.remove('open');
@@ -241,6 +327,19 @@ function triggerModalCancel(container) {
 }
 
 document.addEventListener('keydown', (e) => {
+  const subBg = document.getElementById('subCalcBg');
+  if (subBg && subBg.style.display === 'flex') {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeSubCalcModal();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const okBtn = document.getElementById('subCalcOkBtn');
+      if (okBtn) okBtn.click();
+    }
+    return;
+  }
+
   const bg = document.getElementById('modalBg');
   if (!bg) return;
   const isVisible = bg.classList.contains('open') || bg.style.display === 'flex' || bg.style.display === 'block';
