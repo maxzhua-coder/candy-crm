@@ -2,6 +2,7 @@ function renderDashboard() {
   const posted = journal.filter(j => j.status === "posted");
   const drafts = journal.filter(j => j.status === "draft").length;
   document.getElementById("draftBadge").innerText = drafts > 0 ? `(${drafts})` : "";
+  const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
 
   let totalCash = 0, cashHtml = "";
   users.forEach(u => {
@@ -11,7 +12,7 @@ function renderDashboard() {
       if (j.responsible === p && ["Каса", "Каса б/г", "Спецціна", "Повернення боргу", "Стартовий залишок грошей"].includes(j.op_type)) c += (+j.amount_cash + +j.amount_cashless);
       if (j.outlet_to === p && j.op_type === "Передача готівки") c += +j.amount_cash;
       if (j.responsible === p && ["Витрата", "Виплата ЗП", "Виведення прибутку", "Аванс під товар", "Оплата постачальнику"].includes(j.op_type)) c -= +j.amount_cash;
-      if (j.responsible === p && j.op_type === "Закупівля") c -= +j.amount_buy;
+      if (j.responsible === p && buyOps.includes(j.op_type)) c -= +j.amount_buy;
       if (j.outlet_from === p && j.op_type === "Передача готівки") c -= +j.amount_cash;
     });
     totalCash += c;
@@ -23,7 +24,7 @@ function renderDashboard() {
   outlets.forEach(t => {
     let s = 0, b = 0;
     posted.forEach(j => {
-      if (j.outlet_to === t.name && ["Закупівля", "Стартовий залишок товару"].includes(j.op_type)) { s += +j.amount_sell; b += +j.amount_buy; }
+      if (j.outlet_to === t.name && [...buyOps, "Стартовий залишок товару"].includes(j.op_type)) { s += +j.amount_sell; b += +j.amount_buy; }
       if (j.outlet_to === t.name && ["Переміщення", "Переміщення (грн)"].includes(j.op_type)) { s += (+j.amount_sell_to || +j.amount_sell); b += +j.amount_buy; }
       if (j.outlet_from === t.name && ["Каса", "Каса б/г"].includes(j.op_type)) { s -= (+j.amount_cash + +j.amount_cashless); b -= +j.amount_buy; }
       if (j.outlet_from === t.name && ["Переміщення", "Переміщення (грн)", "Спецціна", "Списання", "Взяв додому"].includes(j.op_type)) { s -= +j.amount_sell; b -= +j.amount_buy; }
@@ -41,11 +42,12 @@ function renderDashboard() {
 
 function renderCalc() {
   const posted = journal.filter(j => j.status === "posted");
+  const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
   let supHtml = "", selHtml = "";
   suppliers.forEach(s => {
     let bal = 0;
     posted.forEach(j => {
-      if (j.supplier === s.name && j.op_type === "Закупівля" && !j.responsible) bal -= +j.amount_buy;
+      if (j.supplier === s.name && buyOps.includes(j.op_type) && !j.responsible) bal -= +j.amount_buy;
       if (j.supplier === s.name && ["Аванс під товар", "Оплата постачальнику"].includes(j.op_type)) bal += +j.amount_cash;
     });
     supHtml += `<div style="padding:6px 0; border-bottom:1px solid #eee"><b>${s.name}:</b> <span style="color:${bal<0?'red':'green'}">${bal.toFixed(2)} грн</span></div>`;
