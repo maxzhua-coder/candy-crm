@@ -1,3 +1,5 @@
+let editingLinkedBuyIds = [];
+
 function openBuySelectOutletModal() {
   if (!outlets.length) {
     alert("Спочатку додайте хоча б одну торгову точку в Довідниках!");
@@ -31,68 +33,102 @@ function makeBuyRowInline(label, controlHtml, extraClass) {
     </div>`;
 }
 
+function stripAutoMarkupComment(rawComm) {
+  let s = (rawComm || "").trim();
+  s = s.replace(/^Націнка:\s*[-0-9.,]+%\s*(\/\/\s*)?/i, "").trim();
+  if (/^↳\s*до накладної/i.test(s)) return "";
+  return s;
+}
+
+function buildBuyMarkupComment(totalSell, totalBuy, userComment) {
+  let markupPart = "";
+  if (totalBuy > 0 && totalSell > 0) {
+    const pct = ((totalSell / totalBuy - 1) * 100).toFixed(1).replace(".", ",");
+    markupPart = `Націнка: ${pct}%`;
+  }
+  const cleanComm = (userComment || "").trim();
+  if (markupPart && cleanComm) return `${markupPart} // ${cleanComm}`;
+  return markupPart || cleanComm;
+}
+
 function openBuyFormModal(ttName, rec) {
   editingJournalId = rec ? rec.id : null;
-  const resolvedTt = rec ? (rec.outlet_to || rec.outlet_from || ttName) : ttName;
+  editingLinkedBuyIds = [];
+
+  let mainRec = rec || null;
+  let subRec = null;
+
+  if (rec && rec.link_group) {
+    const pair = journal.filter(j => j.link_group === rec.link_group);
+    if (pair.length > 0) {
+      editingLinkedBuyIds = pair.map(j => j.id);
+      mainRec = pair.find(j => j.op_type === "Закупівля (кг)" || +j.weight_kg > 0) || pair[0];
+      subRec = pair.find(j => j.id !== mainRec.id) || null;
+    }
+  } else if (rec) {
+    editingLinkedBuyIds = [rec.id];
+  }
+
+  const baseRec = mainRec || rec;
+  const resolvedTt = baseRec ? (baseRec.outlet_to || baseRec.outlet_from || ttName) : ttName;
   const today = new Date().toISOString().slice(0, 10);
-  const defDate = rec ? rec.op_date : today;
+  const defDate = baseRec ? baseRec.op_date : today;
 
-  const supOpts = buildSelectOpts(suppliers, "name", "name", rec ? rec.supplier : "");
+  const supOpts = buildSelectOpts(suppliers, "name", "name", baseRec ? baseRec.supplier : "");
 
-  const isEditUah = rec && (rec.op_type === "Закупівля (грн)" || rec.is_candy === false);
-  const buyVal = rec ? fmtEditNum(rec.amount_buy) : "";
-  const kgVal = rec && !isEditUah ? fmtEditNum(rec.weight_kg) : "";
-  const sellVal = rec && isEditUah ? fmtEditNum(rec.amount_sell) : "";
+  let buyVal = "", kgVal = "", sellVal = "", commVal = "";
+  if (baseRec) {
+    if (subRec) {
+      buyVal = fmtEditNum(+mainRec.amount_buy + +subRec.amount_buy);
+      kgVal = fmtEditNum(mainRec.weight_kg);
+      sellVal = fmtEditNum(subRec.amount_sell);
+      commVal = stripAutoMarkupComment(mainRec.comment);
+    } else {
+      const isSingleUah = baseRec.op_type === "Закупівля (грн)" || baseRec.is_candy === false;
+      buyVal = fmtEditNum(baseRec.amount_buy);
+      kgVal = isSingleUah ? "" : fmtEditNum(baseRec.weight_kg);
+      sellVal = isSingleUah ? fmtEditNum(baseRec.amount_sell) : "";
+      commVal = stripAutoMarkupComment(baseRec.comment);
+    }
+  }
 
-  const defResp = rec
-    ? (rec.responsible || "Борг")
+  const defResp = baseRec
+    ? (baseRec.responsible || "Борг")
     : (curUser ? curUser.display_name : "Борг");
   const respList = [...users.map(u => ({ v: u.display_name, l: u.display_name })), { v: "Борг", l: "Борг" }];
   const pOpts = buildSelectOpts(respList, "v", "l", defResp);
 
   const inpStyle = "width:100%; box-sizing:border-box; margin:0;";
 
-  let rowsHtml = [
+  const rowsHtml = [
     makeBuyRowInline("Дата", `<input id="mDate" type="date" style="${inpStyle}" value="${defDate}">`),
     makeBuyRowInline("Постачальник", `<select id="mSup" style="${inpStyle}">${supOpts}</select>`),
-    makeBuyRowInline("Сума закупівлі", `<input id="mBuy" class="num-only" style="${inpStyle}" value="${buyVal}">`)
-  ];
+    makeBuyRowInline("Сума закупівлі", `<input id="mBuy" class="num-only" style="${inpStyle}" value="${buyVal}">`),
+    makeBuyRowInline("Кількість (кг)", `<input id="mKg" class="num-only" style="${inpStyle}" value="${kgVal}">`),
+    makeBuyRowInline("Сума (грн)", `<input id="mSell" class="num-only" style="${inpStyle}" value="${sellVal}">`),
+    makeBuyRowInline("Відповідальний", `<select id="mResp" style="${inpStyle}">${pOpts}</select>`),
+    baseRec ? makeBuyRowInline("Коментар", `<input id="mComm" style="${inpStyle}" value="${escAttr(commVal)}">`) : ""
+  ].join("");
 
-  if (!rec) {
-    rowsHtml.push(makeBuyRowInline("Кількість (кг)", `<input id="mKg" class="num-only" style="${inpStyle}" value="">`));
-    rowsHtml.push(makeBuyRowInline("Сума (грн)", `<input id="mSell" class="num-only" style="${inpStyle}" value="">`));
-  } else if (isEditUah) {
-    rowsHtml.push(`<input id="mKg" type="hidden" value="">`);
-    rowsHtml.push(makeBuyRowInline("Сума (грн)", `<input id="mSell" class="num-only" style="${inpStyle}" value="${sellVal}">`));
-  } else {
-    rowsHtml.push(makeBuyRowInline("Кількість (кг)", `<input id="mKg" class="num-only" style="${inpStyle}" value="${kgVal}">`));
-    rowsHtml.push(`<input id="mSell" type="hidden" value="">`);
-  }
-
-  rowsHtml.push(makeBuyRowInline("Відповідальний", `<select id="mResp" style="${inpStyle}">${pOpts}</select>`));
-  if (rec) {
-    rowsHtml.push(makeBuyRowInline("Коментар", `<input id="mComm" style="${inpStyle}" value="${escAttr(rec.comment || "")}">`));
-  }
-
-  const btns = getModalButtonsHtml("buy", rec);
-  const title = rec ? `${rec.op_type}: ${resolvedTt} (№${rec.id})` : `Закупівля: ${resolvedTt}`;
+  const btns = getModalButtonsHtml("buy", baseRec);
+  const title = baseRec
+    ? (subRec ? `Закупівля (зв'язка): ${resolvedTt}` : `${baseRec.op_type}: ${resolvedTt} (№${baseRec.id})`)
+    : `Закупівля: ${resolvedTt}`;
 
   openAppModal({
     title,
     bodyHtml: `
       <input id="mTt" type="hidden" value="${escAttr(resolvedTt)}">
-      <input id="mEditOpType" type="hidden" value="${rec ? escAttr(rec.op_type) : ''}">
-      ${rowsHtml.join("")}
+      ${rowsHtml}
       ${btns}`,
     onOpen: () => {
-      if (!rec) {
+      if (!baseRec) {
         const inp = document.getElementById("mBuy");
         if (inp) inp.focus();
       }
     }
   });
 }
-
 async function saveBuyOp(status) {
   const op_date = document.getElementById("mDate").value;
   if (!op_date) { alert("Вкажіть дату операції!"); return; }
@@ -100,10 +136,8 @@ async function saveBuyOp(status) {
   const ttName = document.getElementById("mTt").value;
   const sup = document.getElementById("mSup").value;
   const buy = parseNum(document.getElementById("mBuy").value);
-  const kgEl = document.getElementById("mKg");
-  const kg = kgEl ? parseNum(kgEl.value) : 0;
-  const sellEl = document.getElementById("mSell");
-  const sellUah = sellEl ? parseNum(sellEl.value) : 0;
+  const kg = parseNum(document.getElementById("mKg").value);
+  const sellUah = parseNum(document.getElementById("mSell").value);
 
   if (buy <= 0) {
     alert("Введіть суму закупівлі (більшу за 0)!");
@@ -122,45 +156,14 @@ async function saveBuyOp(status) {
   const resp = isDebt ? null : respRaw;
   const payStatus = isDebt ? "debt" : "paid";
   const commEl = document.getElementById("mComm");
-  const comm = commEl ? commEl.value.trim() : "";
+  const userComm = commEl ? commEl.value.trim() : "";
 
   const price = getOutletPrice(ttName, op_date);
   const sellCandy = +(kg * price).toFixed(2);
+  const totalSell = sellCandy + sellUah;
+  const mainComment = buildBuyMarkupComment(totalSell, buy, userComm);
+  const curUserName = curUser ? curUser.display_name : null;
 
-  if (editingJournalId) {
-    const editOpType = document.getElementById("mEditOpType").value;
-    const isUah = editOpType === "Закупівля (грн)" || (kg <= 0 && sellUah > 0);
-    const finalOpType = isUah ? "Закупівля (грн)" : "Закупівля (кг)";
-    const row = {
-      op_date,
-      status,
-      op_type: finalOpType,
-      outlet_from: null,
-      outlet_to: ttName,
-      responsible: resp,
-      seller: null,
-      supplier: sup || null,
-      expense_category: null,
-      is_candy: !isUah,
-      weight_kg: isUah ? 0 : kg,
-      amount_cash: 0,
-      amount_cashless: 0,
-      amount_buy: buy,
-      amount_sell: isUah ? sellUah : sellCandy,
-      amount_sell_to: 0,
-      payment_status: payStatus,
-      salary_accrued: 0,
-      comment: comm
-    };
-    const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) { alert("Помилка оновлення: " + error.message); return; }
-    editingJournalId = null;
-    closeAppModal();
-    loadAll();
-    return;
-  }
-
-  const rowsToInsert = [];
   const baseRow = {
     op_date,
     status,
@@ -178,53 +181,81 @@ async function saveBuyOp(status) {
     amount_sell_to: 0,
     payment_status: payStatus,
     salary_accrued: 0,
+    link_group: null,
     comment: ""
   };
 
+  const rowsToSave = [];
   if (kg > 0 && sellUah > 0) {
-    const totalRetail = sellCandy + sellUah;
-    const buyCandy = totalRetail > 0 ? +(buy * (sellCandy / totalRetail)).toFixed(2) : +(buy / 2).toFixed(2);
-    const buyUah = +(buy - buyCandy).toFixed(2);
-
-    rowsToInsert.push({
+    const linkCode = "buy_" + Date.now();
+    rowsToSave.push({
       ...baseRow,
       op_type: "Закупівля (кг)",
       is_candy: true,
       weight_kg: kg,
-      amount_buy: buyCandy,
-      amount_sell: sellCandy
+      amount_buy: buy,
+      amount_sell: sellCandy,
+      link_group: linkCode,
+      comment: mainComment
     });
-    rowsToInsert.push({
+    rowsToSave.push({
       ...baseRow,
       op_type: "Закупівля (грн)",
+      responsible: curUserName,
       is_candy: false,
       weight_kg: 0,
-      amount_buy: buyUah,
-      amount_sell: sellUah
+      amount_buy: 0,
+      amount_sell: sellUah,
+      payment_status: "paid",
+      link_group: linkCode,
+      comment: "↳ до накладної"
     });
   } else if (kg > 0) {
-    rowsToInsert.push({
+    rowsToSave.push({
       ...baseRow,
       op_type: "Закупівля (кг)",
       is_candy: true,
       weight_kg: kg,
       amount_buy: buy,
-      amount_sell: sellCandy
+      amount_sell: sellCandy,
+      link_group: null,
+      comment: mainComment
     });
   } else {
-    rowsToInsert.push({
+    rowsToSave.push({
       ...baseRow,
       op_type: "Закупівля (грн)",
       is_candy: false,
       weight_kg: 0,
       amount_buy: buy,
-      amount_sell: sellUah
+      amount_sell: sellUah,
+      link_group: null,
+      comment: mainComment
     });
   }
 
-  const { error } = await db.from("journal").insert(rowsToInsert);
-  if (error) { alert("Помилка збереження: " + error.message); return; }
+  if (editingJournalId && editingLinkedBuyIds.length > 0) {
+    const existingIds = editingLinkedBuyIds.slice().sort((a, b) => a - b);
+    for (let i = 0; i < rowsToSave.length; i++) {
+      if (existingIds[i]) {
+        const { error } = await db.from("journal").update(rowsToSave[i]).eq("id", existingIds[i]);
+        if (error) { alert("Помилка оновлення: " + error.message); return; }
+      } else {
+        const { error } = await db.from("journal").insert(rowsToSave[i]);
+        if (error) { alert("Помилка збереження: " + error.message); return; }
+      }
+    }
+    if (existingIds.length > rowsToSave.length) {
+      const extraIds = existingIds.slice(rowsToSave.length);
+      await db.from("journal").delete().in("id", extraIds);
+    }
+  } else {
+    const { error } = await db.from("journal").insert(rowsToSave);
+    if (error) { alert("Помилка збереження: " + error.message); return; }
+  }
 
+  editingJournalId = null;
+  editingLinkedBuyIds = [];
   closeAppModal();
   loadAll();
 }
