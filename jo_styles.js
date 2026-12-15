@@ -100,12 +100,15 @@ function getJoRowErrors(j, vals) {
   const op = j.op_type || "";
   if (!JO_HATCH_MAP[op]) return [];
   const hatched = JO_HATCH_MAP[op];
+  const isLinkedSubBuy = op === "Закупівля (грн)" && !!j.link_group && +j.amount_buy === 0;
   const errs = [];
   JO_COLS_DEF.forEach(c => {
     if (c.key === "comment" || hatched.includes(c.key)) return;
-    if (c.key === "sum") { if (vals.sumNum === 0) errs.push(c.key); }
-    else if (c.key === "goods") { if (vals.goodsNum === 0) errs.push(c.key); }
-    else {
+    if (c.key === "sum") {
+      if (!isLinkedSubBuy && vals.sumNum === 0) errs.push(c.key);
+    } else if (c.key === "goods") {
+      if (vals.goodsNum === 0) errs.push(c.key);
+    } else {
       const raw = String(vals[c.key] || "").replace(/<[^>]*>/g, "").trim();
       if (!raw || raw === "—") errs.push(c.key);
     }
