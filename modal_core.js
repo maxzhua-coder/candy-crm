@@ -84,8 +84,9 @@ function openAppModal(opts) {
     : '';
 
   const titleSize = isMob ? '20px' : '18px';
+  const titleColorStyle = opts.titleColor ? `color:${opts.titleColor};` : '';
   body.innerHTML = `
-    <h3 style="margin-top:0; margin-bottom:14px; font-size:${titleSize};">${opts.title || ''}</h3>
+    <h3 style="margin-top:0; margin-bottom:14px; font-size:${titleSize}; ${titleColorStyle}">${opts.title || ''}</h3>
     <div class="mc-body">
       ${opts.bodyHtml || ''}
     </div>
@@ -107,6 +108,38 @@ function openAppModal(opts) {
   if (typeof opts.onOpen === 'function') {
     opts.onOpen(body, isMob);
   }
+}
+
+function openConfirmModal(opts) {
+  const isDanger = opts.danger !== false;
+  openAppModal({
+    title: opts.title || 'Підтвердження дії',
+    titleColor: isDanger ? '#dc2626' : '',
+    bodyHtml: `<p style="margin:0; font-size:15px; line-height:1.45; color:#1e293b;">${opts.message || ''}</p>`,
+    buttons: [
+      {
+        text: opts.okText || 'Так',
+        type: isDanger ? 'red' : 'green',
+        primary: true,
+        onClick: async () => {
+          closeAppModal();
+          if (typeof opts.onConfirm === 'function') {
+            await opts.onConfirm();
+          }
+        }
+      },
+      {
+        text: opts.cancelText || 'Відміна',
+        type: 'gray',
+        onClick: () => {
+          closeAppModal();
+          if (typeof opts.onCancel === 'function') {
+            opts.onCancel();
+          }
+        }
+      }
+    ]
+  });
 }
 
 function closeAppModal() {
