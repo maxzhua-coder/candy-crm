@@ -20,28 +20,6 @@ function evalMoveExpr(rawStr) {
   return 0;
 }
 
-function appendMoveCalcChar(ch) {
-  const inp = document.getElementById("mMoveVal");
-  if (!inp) return;
-  if (ch === "=") {
-    const res = evalMoveExpr(inp.value);
-    inp.value = res > 0 ? String(res).replace(".", ",") : "";
-    inp.focus();
-    return;
-  }
-  const v = inp.value;
-  if (!v && ch !== "-") {
-    inp.focus();
-    return;
-  }
-  if (/[+\-*/]$/.test(v)) {
-    inp.value = v.slice(0, -1) + ch;
-  } else {
-    inp.value = v + ch;
-  }
-  inp.focus();
-}
-
 function makeMoveRowInline(label, controlHtml, extraClass, labelId) {
   const lblAttr = labelId ? `id="${labelId}"` : "";
   return `
@@ -68,6 +46,7 @@ function selectMoveUnit(unit) {
   const inp = document.getElementById("mMoveVal");
   if (inp) inp.focus();
 }
+
 function updateMoveButtonsUI() {
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   const pad = isMob ? "11px 8px" : "8px 10px";
@@ -154,20 +133,14 @@ function openMoveModal(rec) {
       <button type="button" id="mvUnitUah" onclick="selectMoveUnit('uah')">ГРН</button>
     </div>`;
 
-  const calcBtnStyle = isMob
-    ? "flex:1; height:42px; font-size:20px; font-weight:700; border:1px solid #cbd5e1; background:#e2e8f0; color:#0f172a; border-radius:6px; cursor:pointer;"
-    : "flex:1; height:32px; font-size:16px; font-weight:700; border:1px solid #cbd5e1; background:#e2e8f0; color:#0f172a; border-radius:6px; cursor:pointer;";
-  const calcEqStyle = calcBtnStyle.replace("background:#e2e8f0; color:#0f172a;", "background:#dbeafe; color:#1d4ed8; border-color:#93c5fd;");
-
-  const calcBarHtml = `
-    <div style="display:flex; gap:6px; margin-top:-4px; margin-bottom:10px; justify-content:flex-end;">
-      <div style="width:170px; display:flex; gap:4px;">
-        <button type="button" style="${calcBtnStyle}" onmousedown="event.preventDefault()" onclick="appendMoveCalcChar('+')">+</button>
-        <button type="button" style="${calcBtnStyle}" onmousedown="event.preventDefault()" onclick="appendMoveCalcChar('-')">−</button>
-        <button type="button" style="${calcBtnStyle}" onmousedown="event.preventDefault()" onclick="appendMoveCalcChar('*')">×</button>
-        <button type="button" style="${calcBtnStyle}" onmousedown="event.preventDefault()" onclick="appendMoveCalcChar('/')">÷</button>
-        <button type="button" style="${calcEqStyle}" onmousedown="event.preventDefault()" onclick="appendMoveCalcChar('=')">=</button>
-      </div>
+  const calcTriggerWidth = isMob ? "46px" : "38px";
+  const calcTriggerFont = isMob ? "20px" : "16px";
+  const valWithCalcHtml = `
+    <div style="display:flex; align-items:stretch; width:100%;">
+      <input id="mMoveVal" class="num-only" style="flex:1; min-width:0; margin:0; border-top-right-radius:0; border-bottom-right-radius:0;" value="${valStr}">
+      <button type="button" onclick="openSubCalcModal('mMoveVal', moveState.unit === 'kg' ? 'Калькулятор (кг)' : 'Калькулятор (грн)')"
+        style="width:${calcTriggerWidth}; flex-shrink:0; margin:0; padding:0; font-size:${calcTriggerFont}; background:#e2e8f0; border:1px solid #cbd5e1; border-left:none; border-top-right-radius:6px; border-bottom-right-radius:6px; cursor:pointer; display:flex; align-items:center; justify-content:center;"
+        title="Калькулятор">🧮</button>
     </div>`;
 
   const rowsHtml = [
@@ -183,8 +156,7 @@ function openMoveModal(rec) {
        </div>
      </div>`,
     makeMoveRowInline("Одиниця", unitSwitchHtml),
-    makeMoveRowInline(initUnit === "kg" ? "Кількість (кг)" : "Сума (грн)", `<input id="mMoveVal" type="text" inputmode="decimal" autocomplete="off" style="${inpStyle}" value="${valStr}">`, "", "lblMoveVal"),
-    calcBarHtml,
+    makeMoveRowInline(initUnit === "kg" ? "Кількість (кг)" : "Сума (грн)", valWithCalcHtml, "", "lblMoveVal"),
     makeMoveRowInline("Відповідальний", `<select id="mResp" style="${inpStyle}">${pOpts}</select>`, showResp),
     rec ? makeMoveRowInline("Коментар", `<input id="mComm" style="${inpStyle}" value="${escAttr(rec.comment || "")}">`) : ""
   ].join("");
@@ -197,19 +169,6 @@ function openMoveModal(rec) {
     bodyHtml: `${rowsHtml}${btns}`,
     onOpen: () => {
       updateMoveButtonsUI();
-      const valInp = document.getElementById("mMoveVal");
-      if (valInp) {
-        valInp.addEventListener("input", function() {
-          const cleaned = this.value.replace(/\./g, ",").replace(/[^0-9,+\-*/\s]/g, "");
-          if (this.value !== cleaned) this.value = cleaned;
-        });
-        valInp.addEventListener("blur", function() {
-          if (/[+\-*/]/.test(this.value.slice(1))) {
-            const res = evalMoveExpr(this.value);
-            if (res > 0) this.value = String(res).replace(".", ",");
-          }
-        });
-      }
     }
   });
 }
