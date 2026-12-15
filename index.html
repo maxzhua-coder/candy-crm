@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Облік ТТ — Кондитерська</title>
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=22">
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -23,13 +23,15 @@
   <div class="nav">
     <button class="active" onclick="showTab('tabHome', this)">Головна</button>
     <button onclick="showTab('tabJournal', this)">Журнал (ЖО) <span id="draftBadge"></span></button>
-    <button onclick="showTab('tabCalc', this)">Борги та ЗП</button>
+    <button onclick="showTab('tabDebts', this)">Борги</button>
+    <button onclick="showTab('tabSalary', this)">ЗП</button>
     <button id="btnNavSet" onclick="showTab('tabSet', this)">Довідники</button>
   </div>
   <div class="container">
     <div id="tabHome"></div>
     <div id="tabJournal" class="hidden"></div>
-    <div id="tabCalc" class="hidden"></div>
+    <div id="tabDebts" class="hidden"></div>
+    <div id="tabSalary" class="hidden"></div>
     <div id="tabSet" class="hidden"></div>
   </div>
 </div>
@@ -38,25 +40,26 @@
   <div class="modal" id="modalBody"></div>
 </div>
 
-<script src="config.js?v=18"></script>
-<script src="modal_core.js?v=18"></script>
-<script src="table_layout.js?v=18"></script>
-<script src="auth.js?v=18"></script>
-<script src="jo_styles.js?v=18"></script>
-<script src="jo_filters.js?v=18"></script>
-<script src="view_home.js?v=18"></script>
-<script src="views.js?v=18"></script>
-<script src="modal_kasa.js?v=18"></script>
-<script src="modal_exp.js?v=18"></script>
-<script src="modal_move.js?v=18"></script>
-<script src="modal_buy.js?v=18"></script>
-<script src="modals.js?v=18"></script>
-<script src="set_users.js?v=18"></script>
-<script src="set_outlets.js?v=18"></script>
-<script src="set_sellers.js?v=18"></script>
-<script src="set_suppliers.js?v=18"></script>
-<script src="set_expenses.js?v=18"></script>
-<script src="settings.js?v=18"></script>
+<script src="config.js?v=22"></script>
+<script src="modal_core.js?v=22"></script>
+<script src="table_layout.js?v=22"></script>
+<script src="auth.js?v=22"></script>
+<script src="jo_styles.js?v=22"></script>
+<script src="jo_filters.js?v=22"></script>
+<script src="view_home.js?v=22"></script>
+<script src="view_salary.js?v=22"></script>
+<script src="views.js?v=22"></script>
+<script src="modal_kasa.js?v=22"></script>
+<script src="modal_exp.js?v=22"></script>
+<script src="modal_move.js?v=22"></script>
+<script src="modal_buy.js?v=22"></script>
+<script src="modals.js?v=22"></script>
+<script src="set_users.js?v=22"></script>
+<script src="set_outlets.js?v=22"></script>
+<script src="set_sellers.js?v=22"></script>
+<script src="set_suppliers.js?v=22"></script>
+<script src="set_expenses.js?v=22"></script>
+<script src="settings.js?v=22"></script>
 <script>initApp();</script>
 </body>
 </html>
