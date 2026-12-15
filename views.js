@@ -2,6 +2,16 @@ function renderJournal(keepDropOpen) {
   const stEl = document.getElementById("fStatus");
   const st = stEl ? stEl.value : "all";
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const tblCfg = typeof getResponsiveTableConfig === "function"
+    ? getResponsiveTableConfig(isMob)
+    : {
+        wrapStyle: "overflow:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;",
+        tableStyle: "width:100%; margin:0; border-collapse:collapse;",
+        thPadding: "padding:6px 7px;",
+        tdPadding: "padding:5px 7px;",
+        commentColStyle: "width:auto;",
+        commentCellStyle: "white-space:normal; word-break:break-word;"
+      };
 
   const rows = journal
     .filter(j => {
@@ -32,10 +42,10 @@ function renderJournal(keepDropOpen) {
     const mark = isFiltered ? " ▾" : "";
     const onclick = clickable ? `onclick="openJoHeaderFilter('${c.key}')"` : "";
     const colTitle = (isMob && c.mobTitle) ? c.mobTitle : c.title;
-    const widthStyle = c.key === "comment" ? "width:100%;" : "width:1%; white-space:nowrap;";
-    return `<th style="position:sticky; top:0; z-index:10; text-align:center; ${JO_CELL_BORDER} ${bg} ${cursor} ${widthStyle}" ${onclick}>${colTitle}${mark}</th>`;
+    const widthStyle = c.key === "comment" ? tblCfg.commentColStyle : "width:1%; white-space:nowrap;";
+    return `<th style="position:sticky; top:0; z-index:10; text-align:center; ${tblCfg.thPadding} ${JO_CELL_BORDER} ${bg} ${cursor} ${widthStyle}" ${onclick}>${colTitle}${mark}</th>`;
   }).join("");
-  if (isAdmin) ths += `<th style="position:sticky; top:0; z-index:10; text-align:center; ${JO_CELL_BORDER} background:#f1f5f9; width:1%; white-space:nowrap;">Дії</th>`;
+  if (isAdmin) ths += `<th style="position:sticky; top:0; z-index:10; text-align:center; ${tblCfg.thPadding} ${JO_CELL_BORDER} background:#f1f5f9; width:1%; white-space:nowrap;">Дії</th>`;
 
   let trs = `<thead><tr>${ths}</tr></thead><tbody>`;
   rows.forEach(j => {
@@ -44,8 +54,8 @@ function renderJournal(keepDropOpen) {
     const errKeys = getJoRowErrors(j, vals);
 
     let tds = activeDefs.map(c => {
-      const wStyle = c.key === "comment" ? "" : "white-space:nowrap;";
-      if (hatchedKeys.includes(c.key)) return `<td style="${JO_CELL_BORDER} ${wStyle} ${JO_HATCH_STYLE}"></td>`;
+      const wStyle = c.key === "comment" ? tblCfg.commentCellStyle : "white-space:nowrap;";
+      if (hatchedKeys.includes(c.key)) return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wStyle} ${JO_HATCH_STYLE}"></td>`;
       const isErr = errKeys.includes(c.key);
       let badgeBg = "";
       if (!isErr) {
@@ -57,9 +67,9 @@ function renderJournal(keepDropOpen) {
       if (c.key === "sum" || c.key === "goods") {
         const num = c.key === "sum" ? vals.sumNum : vals.goodsNum;
         const color = num < 0 ? "#dc2626" : "#0f172a";
-        return `<td style="${JO_CELL_BORDER} ${wStyle} text-align:right; font-weight:500; color:${color}; ${cellStyle}">${vals[c.key]}</td>`;
+        return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wStyle} text-align:right; font-weight:500; color:${color}; ${cellStyle}">${vals[c.key]}</td>`;
       }
-      return `<td style="${JO_CELL_BORDER} ${wStyle} ${cellStyle}">${vals[c.key]}</td>`;
+      return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wStyle} ${cellStyle}">${vals[c.key]}</td>`;
     }).join("");
 
     if (isAdmin) {
@@ -74,7 +84,7 @@ function renderJournal(keepDropOpen) {
         btns += `<button class="btn btn-blue" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'draft')">Відновити</button> `;
         btns += `<button class="btn btn-red" style="padding:3px 7px" onclick="event.stopPropagation(); hardDeleteOp(${j.id})">Знищити</button>`;
       }
-      tds += `<td style="${JO_CELL_BORDER} white-space:nowrap; text-align:left">${btns}</td>`;
+      tds += `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} white-space:nowrap; text-align:left">${btns}</td>`;
     }
 
     trs += `<tr class="${j.status}" style="cursor:pointer" onclick="openEditOpModal(${j.id})">${tds}</tr>`;
@@ -107,8 +117,8 @@ function renderJournal(keepDropOpen) {
       </div>
       ${hasActiveFilters ? `<button type="button" class="btn btn-red" style="padding:6px 10px; font-size:13px;" onclick="resetAllJoFilters()">Скинути фільтри</button>` : ""}
     </div>
-    <div style="overflow:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;">
-      <table class="tbl-compact" style="width:100%; margin:0; border-collapse:collapse;">${trs}</table>
+    <div style="${tblCfg.wrapStyle}">
+      <table class="tbl-compact" style="${tblCfg.tableStyle}">${trs}</table>
     </div>`;
 }
 
