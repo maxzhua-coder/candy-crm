@@ -35,8 +35,8 @@ function makeBuyRowInline(label, controlHtml, extraClass) {
 
 function stripAutoMarkupComment(rawComm) {
   let s = (rawComm || "").trim();
-  s = s.replace(/^Націнка:\s*[-0-9.,]+%\s*(\/\/\s*)?/i, "").trim();
-  if (/^↳\s*до накладної/i.test(s)) return "";
+  s = s.replace(/^(Націнка|Н):\s*[-0-9.,]+%\s*(\/\/\s*)?/i, "").trim();
+  if (/^↳(\s*до накладної)?$/i.test(s)) return "";
   return s;
 }
 
@@ -44,7 +44,7 @@ function buildBuyMarkupComment(totalSell, totalBuy, userComment) {
   let markupPart = "";
   if (totalBuy > 0 && totalSell > 0) {
     const pct = ((totalSell / totalBuy - 1) * 100).toFixed(1).replace(".", ",");
-    markupPart = `Націнка: ${pct}%`;
+    markupPart = `Н: ${pct}%`;
   }
   const cleanComm = (userComment || "").trim();
   if (markupPart && cleanComm) return `${markupPart} // ${cleanComm}`;
@@ -128,8 +128,7 @@ function openBuyFormModal(ttName, rec) {
       }
     }
   });
-}
-async function saveBuyOp(status) {
+}async function saveBuyOp(status) {
   const op_date = document.getElementById("mDate").value;
   if (!op_date) { alert("Вкажіть дату операції!"); return; }
 
@@ -208,7 +207,7 @@ async function saveBuyOp(status) {
       amount_sell: sellUah,
       payment_status: "paid",
       link_group: linkCode,
-      comment: "↳ до накладної"
+      comment: "↳"
     });
   } else if (kg > 0) {
     rowsToSave.push({
