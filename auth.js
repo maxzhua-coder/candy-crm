@@ -32,8 +32,9 @@ function enterApp(userObj) {
   document.getElementById("appScreen").classList.remove("hidden");
   document.getElementById("uName").innerText = curUser.display_name;
   document.getElementById("uRole").innerText = curUser.role === "admin" ? "(Адмін)" : "(Користувач)";
-  
-  const savedTab = localStorage.getItem("candy_tab") || "tabHome";
+
+  let savedTab = localStorage.getItem("candy_tab") || "tabHome";
+  if (savedTab === "tabCalc") savedTab = "tabSalary";
   showTab(savedTab);
   loadAll();
 }
@@ -87,17 +88,17 @@ function logout() {
 }
 
 function showTab(id, btn) {
-  ["tabHome", "tabJournal", "tabCalc", "tabSet"].forEach(t => {
+  ["tabHome", "tabJournal", "tabDebts", "tabSalary", "tabSet"].forEach(t => {
     const el = document.getElementById(t);
     if (el) el.classList.add("hidden");
   });
   const target = document.getElementById(id);
   if (target) target.classList.remove("hidden");
   localStorage.setItem("candy_tab", id);
-  
+
   document.querySelectorAll(".nav button").forEach(b => {
     b.classList.remove("active");
-    if (btn ? b === btn : (b.getAttribute("onclick") && b.getAttribute("onclick").includes(id))) {
+    if (btn ? b === btn : (b.getAttribute("onclick") && b.getAttribute("onclick").includes(`'${id}'`))) {
       b.classList.add("active");
     }
   });
