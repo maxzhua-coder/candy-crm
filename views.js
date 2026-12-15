@@ -123,19 +123,32 @@ function renderJournal(keepDropOpen) {
 }
 
 async function setStatus(id, status) {
-  await db.from("journal").update({ status }).eq("id", id);
+  const rec = journal.find(j => j.id === id);
+  if (rec && rec.link_group) {
+    await db.from("journal").update({ status }).eq("link_group", rec.link_group);
+  } else {
+    await db.from("journal").update({ status }).eq("id", id);
+  }
   loadAll();
 }
 
 function hardDeleteOp(id) {
+  const rec = journal.find(j => j.id === id);
+  const hasPair = rec && rec.link_group && journal.filter(j => j.link_group === rec.link_group).length > 1;
   openConfirmModal({
     title: "Знищення запису",
-    message: "Видалити цей запис назавжди з бази даних? Відновити його буде неможливо.",
+    message: hasPair
+      ? "Видалити обидва зв'язані записи цієї накладної назавжди? Відновити їх буде неможливо."
+      : "Видалити цей запис назавжди з бази даних? Відновити його буде неможливо.",
     okText: "Знищити",
     cancelText: "Відміна",
     danger: true,
     onConfirm: async () => {
-      await db.from("journal").delete().eq("id", id);
+      if (rec && rec.link_group) {
+        await db.from("journal").delete().eq("link_group", rec.link_group);
+      } else {
+        await db.from("journal").delete().eq("id", id);
+      }
       loadAll();
     }
   });
