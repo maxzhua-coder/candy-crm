@@ -17,6 +17,13 @@ function calcShiftSalaryFromRate(rateObj, dayRevenue) {
   return +res.toFixed(2);
 }
 
+function formatWholeNum(v) {
+  const n = Math.round(+v || 0);
+  const sign = n < 0 ? "-" : "";
+  const str = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return sign + str;
+}
+
 function buildSellerSalaryReport(sellerObj) {
   const sName = sellerObj.name;
   const posted = (journal || []).filter(j => j.status === "posted" && j.seller === sName);
@@ -118,26 +125,33 @@ function renderSalaryReport() {
   const cellPad = isMob ? "padding:9px 8px; font-size:14px;" : "padding:7px 12px;";
   const tblStyle = isMob ? "width:100%;" : "width:auto; min-width:440px;";
 
+  const hAcc = isMob ? "Нар.<br>грн" : "Нараховано<br>грн";
+  const hPaid = isMob ? "Випл.<br>грн" : "Виплачено<br>грн";
+  const hBal = isMob ? "До випл.<br>грн" : "До виплати<br>грн";
+  const hKasa = isMob ? "Каса" : "Каса дня<br>грн";
+
   const summaryRows = reports.map(r => {
     const isSel = selectedSalarySeller === r.seller.name;
     const rowBg = isSel ? "background:#dbeafe;" : "";
     const arrow = isSel ? "▼ " : "▶ ";
-    const balColor = r.balance > 0 ? "#dc2626" : (r.balance < 0 ? "#16a34a" : "#0f172a");
+    const balRound = Math.round(r.balance);
+    const balColor = balRound > 0 ? "#dc2626" : (balRound < 0 ? "#16a34a" : "#0f172a");
     const safeName = r.seller.name.replace(/'/g, "\\'");
     return `<tr style="cursor:pointer; ${rowBg}" onclick="selectSalarySeller('${safeName}')">
       <td style="${cellPad} border:1px solid #000;"><b>${arrow}${r.seller.name}</b></td>
-      <td style="${cellPad} border:1px solid #000; text-align:right;">${formatJoNum(r.totalAccrued, 2) || "0,00"}</td>
-      <td style="${cellPad} border:1px solid #000; text-align:right;">${formatJoNum(r.totalPaid, 2) || "0,00"}</td>
-      <td style="${cellPad} border:1px solid #000; text-align:right; font-weight:700; color:${balColor};">${formatJoNum(r.balance, 2) || "0,00"}</td>
+      <td style="${cellPad} border:1px solid #000; text-align:right;">${formatWholeNum(r.totalAccrued)}</td>
+      <td style="${cellPad} border:1px solid #000; text-align:right;">${formatWholeNum(r.totalPaid)}</td>
+      <td style="${cellPad} border:1px solid #000; text-align:right; font-weight:700; color:${balColor};">${formatWholeNum(r.balance)}</td>
     </tr>`;
   }).join("");
 
-  const totalBalColor = sumBal > 0 ? "#dc2626" : (sumBal < 0 ? "#16a34a" : "#0f172a");
+  const totalBalRound = Math.round(sumBal);
+  const totalBalColor = totalBalRound > 0 ? "#dc2626" : (totalBalRound < 0 ? "#16a34a" : "#0f172a");
   const totalRow = `<tr style="background:#f1f5f9; font-weight:700;">
     <td style="${cellPad} border:1px solid #000;">Разом</td>
-    <td style="${cellPad} border:1px solid #000; text-align:right;">${formatJoNum(sumAcc, 2) || "0,00"}</td>
-    <td style="${cellPad} border:1px solid #000; text-align:right;">${formatJoNum(sumPaid, 2) || "0,00"}</td>
-    <td style="${cellPad} border:1px solid #000; text-align:right; color:${totalBalColor};">${formatJoNum(sumBal, 2) || "0,00"}</td>
+    <td style="${cellPad} border:1px solid #000; text-align:right;">${formatWholeNum(sumAcc)}</td>
+    <td style="${cellPad} border:1px solid #000; text-align:right;">${formatWholeNum(sumPaid)}</td>
+    <td style="${cellPad} border:1px solid #000; text-align:right; color:${totalBalColor};">${formatWholeNum(sumBal)}</td>
   </tr>`;
 
   let detailsHtml = "";
@@ -171,9 +185,9 @@ function renderSalaryReport() {
               <tr>
                 <th style="${cellPad} border:1px solid #000; text-align:center;">Дата</th>
                 <th style="${cellPad} border:1px solid #000; text-align:center;">Кіоск</th>
-                <th style="${cellPad} border:1px solid #000; text-align:center;">Каса дня<br>грн</th>
-                <th style="${cellPad} border:1px solid #000; text-align:center;">Нараховано<br>грн</th>
-                <th style="${cellPad} border:1px solid #000; text-align:center;">Виплачено<br>грн</th>
+                <th style="${cellPad} border:1px solid #000; text-align:center;">${hKasa}</th>
+                <th style="${cellPad} border:1px solid #000; text-align:center;">${hAcc}</th>
+                <th style="${cellPad} border:1px solid #000; text-align:center;">${hPaid}</th>
               </tr>
               ${detRows}
             </table>
@@ -184,15 +198,14 @@ function renderSalaryReport() {
 
   container.innerHTML = `
     <div class="card">
-      <h3 style="margin-top:0; margin-bottom:6px;">Зарплата продавців</h3>
-      <div style="font-size:12px; color:#64748b; margin-bottom:10px;">Натисніть на продавця, щоб переглянути розгорнуті нарахування по змінах</div>
+      <h3 style="margin-top:0; margin-bottom:10px;">Зарплата продавців</h3>
       <div style="overflow-x:auto;">
         <table class="tbl-compact" style="${tblStyle} border-collapse:collapse;">
           <tr>
             <th style="${cellPad} border:1px solid #000; text-align:center;">Продавець</th>
-            <th style="${cellPad} border:1px solid #000; text-align:center;">Нараховано<br>грн</th>
-            <th style="${cellPad} border:1px solid #000; text-align:center;">Виплачено<br>грн</th>
-            <th style="${cellPad} border:1px solid #000; text-align:center;">До виплати<br>грн</th>
+            <th style="${cellPad} border:1px solid #000; text-align:center;">${hAcc}</th>
+            <th style="${cellPad} border:1px solid #000; text-align:center;">${hPaid}</th>
+            <th style="${cellPad} border:1px solid #000; text-align:center;">${hBal}</th>
           </tr>
           ${summaryRows}
           ${totalRow}
