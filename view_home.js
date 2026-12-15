@@ -39,30 +39,3 @@ function renderDashboard() {
     <div class="grid">${cashHtml}</div>
     <div class="grid">${ttHtml}</div>`;
 }
-
-function renderCalc() {
-  const posted = journal.filter(j => j.status === "posted");
-  const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
-  let supHtml = "", selHtml = "";
-  suppliers.forEach(s => {
-    let bal = 0;
-    posted.forEach(j => {
-      if (j.supplier === s.name && buyOps.includes(j.op_type) && !j.responsible) bal -= +j.amount_buy;
-      if (j.supplier === s.name && ["Аванс під товар", "Оплата постачальнику"].includes(j.op_type)) bal += +j.amount_cash;
-    });
-    supHtml += `<div style="padding:6px 0; border-bottom:1px solid #eee"><b>${s.name}:</b> <span style="color:${bal<0?'red':'green'}">${bal.toFixed(2)} грн</span></div>`;
-  });
-  sellers.forEach(s => {
-    let acc = 0, paid = 0;
-    posted.forEach(j => {
-      if (j.seller === s.name) acc += +j.salary_accrued;
-      if (j.seller === s.name && j.op_type === "Виплата ЗП") paid += +j.amount_cash;
-    });
-    selHtml += `<div style="padding:6px 0; border-bottom:1px solid #eee"><b>${s.name}:</b> До виплати <b>${(acc - paid).toFixed(2)} грн</b></div>`;
-  });
-  document.getElementById("tabCalc").innerHTML = `
-    <div class="grid">
-      <div class="card"><h3>Борги постачальникам</h3>${supHtml || "Немає постачальників"}</div>
-      <div class="card"><h3>Зарплата продавців</h3>${selHtml || "Немає продавців"}</div>
-    </div>`;
-}
