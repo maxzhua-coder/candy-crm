@@ -127,8 +127,16 @@ async function setStatus(id, status) {
   loadAll();
 }
 
-async function hardDeleteOp(id) {
-  if (!confirm("Видалити цей запис назавжди з бази даних?")) return;
-  await db.from("journal").delete().eq("id", id);
-  loadAll();
+function hardDeleteOp(id) {
+  openConfirmModal({
+    title: "Знищення запису",
+    message: "Видалити цей запис назавжди з бази даних? Відновити його буде неможливо.",
+    okText: "Знищити",
+    cancelText: "Відміна",
+    danger: true,
+    onConfirm: async () => {
+      await db.from("journal").delete().eq("id", id);
+      loadAll();
+    }
+  });
 }
