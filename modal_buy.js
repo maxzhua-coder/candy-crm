@@ -25,30 +25,60 @@ function openBuySelectOutletModal() {
   });
 }
 
-function makeBuyRowInline(label, controlHtml, extraClass) {
+function makeBuyRowInline(label, controlHtml, extraClass, rowId) {
+  const idAttr = rowId ? `id="${rowId}"` : "";
   return `
-    <div class="${extraClass || ''}" style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
+    <div ${idAttr} class="${extraClass || ''}" style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
       <label style="margin:0; font-size:14px; font-weight:600; color:#334155; white-space:nowrap;">${label}</label>
       <div style="width:170px; flex-shrink:0;">${controlHtml}</div>
     </div>`;
 }
 
+function extractBuyPayDateIso(rawComm) {
+  const m = String(rawComm || "").match(/\|\|\s*(\d{2})\.(\d{2})\.(\d{4})/);
+  if (!m) return "";
+  return `${m[3]}-${m[2]}-${m[1]}`;
+}
+
 function stripAutoMarkupComment(rawComm) {
   let s = (rawComm || "").trim();
-  s = s.replace(/^(Націнка|Н):\s*[-0-9.,]+%\s*(\/\/\s*)?/i, "").trim();
   if (/^↳(\s*до накладної)?$/i.test(s)) return "";
+  s = s.replace(/^(Націнка|Н):\s*[-0-9.,]+%\s*/i, "").trim();
+  s = s.replace(/^\|\|\s*\d{2}\.\d{2}\.\d{4}\s*/i, "").trim();
+  s = s.replace(/^\/\/\s*/, "").trim();
   return s;
 }
 
-function buildBuyMarkupComment(totalSell, totalBuy, userComment) {
-  let markupPart = "";
+function buildBuyFullComment(totalSell, totalBuy, payDateIso, userComment) {
+  let leftPart = "";
   if (totalBuy > 0 && totalSell > 0) {
     const pct = ((totalSell / totalBuy - 1) * 100).toFixed(1).replace(".", ",");
-    markupPart = `Н: ${pct}%`;
+    leftPart = `Н: ${pct}%`;
+  }
+  const payDateStr = payDateIso ? fmtDate(payDateIso) : "";
+  if (payDateStr && payDateStr !== "—") {
+    leftPart = leftPart ? `${leftPart} || ${payDateStr}` : `|| ${payDateStr}`;
   }
   const cleanComm = (userComment || "").trim();
-  if (markupPart && cleanComm) return `${markupPart} // ${cleanComm}`;
-  return markupPart || cleanComm;
+  if (leftPart && cleanComm) return `${leftPart} // ${cleanComm}`;
+  return leftPart || cleanComm;
+}
+
+function onBuyRespChange() {
+  const respEl = document.getElementById("mResp");
+  const rowPayDate = document.getElementById("rowBuyPayDate");
+  const payDateInp = document.getElementById("mPayDate");
+  if (!respEl || !rowPayDate) return;
+
+  const isDebt = !respEl.value || respEl.value === "Борг";
+  if (isDebt) {
+    rowPayDate.style.display = "none";
+  } else {
+    rowPayDate.style.display = "flex";
+    if (payDateInp && !payDateInp.value) {
+      payDateInp.value = new Date().toISOString().slice(0, 10);
+    }
+  }
 }
 
 function openBuyFormModal(ttName, rec) {
@@ -73,11 +103,13 @@ function openBuyFormModal(ttName, rec) {
   const resolvedTt = baseRec ? (baseRec.outlet_to || baseRec.outlet_from || ttName) : ttName;
   const today = new Date().toISOString().slice(0, 10);
   const defDate = baseRec ? baseRec.op_date : today;
+  const isAdmin = curUser && curUser.role === "admin";
 
   const supOpts = buildSelectOpts(suppliers, "name", "name", baseRec ? baseRec.supplier : "");
 
-  let buyVal = "", kgVal = "", sellVal = "", commVal = "";
+  let buyVal = "", kgVal = "", sellVal = "", commVal = "", savedPayDate = "";
   if (baseRec) {
+    savedPayDate = extractBuyPayDateIso(baseRec.comment);
     if (subRec) {
       buyVal = fmtEditNum(+mainRec.amount_buy + +subRec.amount_buy);
       kgVal = fmtEditNum(mainRec.weight_kg);
@@ -98,6 +130,9 @@ function openBuyFormModal(ttName, rec) {
   const respList = [...users.map(u => ({ v: u.display_name, l: u.display_name })), { v: "Борг", l: "Борг" }];
   const pOpts = buildSelectOpts(respList, "v", "l", defResp);
 
+  const defPayDate = savedPayDate || (defResp !== "Борг" ? (baseRec ? baseRec.op_date : today) : "");
+  const showPayDateRow = !!(baseRec && isAdmin);
+
   const inpStyle = "width:100%; box-sizing:border-box; margin:0;";
 
   const rowsHtml = [
@@ -106,7 +141,8 @@ function openBuyFormModal(ttName, rec) {
     makeBuyRowInline("Сума закупівлі", `<input id="mBuy" class="num-only" style="${inpStyle}" value="${buyVal}">`),
     makeBuyRowInline("Кількість (кг)", `<input id="mKg" class="num-only" style="${inpStyle}" value="${kgVal}">`),
     makeBuyRowInline("Сума (грн)", `<input id="mSell" class="num-only" style="${inpStyle}" value="${sellVal}">`),
-    makeBuyRowInline("Відповідальний", `<select id="mResp" style="${inpStyle}">${pOpts}</select>`),
+    makeBuyRowInline("Відповідальний", `<select id="mResp" style="${inpStyle}" onchange="onBuyRespChange()">${pOpts}</select>`),
+    showPayDateRow ? makeBuyRowInline("Дата оплати", `<input id="mPayDate" type="date" style="${inpStyle}" value="${defPayDate}">`, "", "rowBuyPayDate") : "",
     baseRec ? makeBuyRowInline("Коментар", `<input id="mComm" style="${inpStyle}" value="${escAttr(commVal)}">`) : ""
   ].join("");
 
@@ -122,13 +158,15 @@ function openBuyFormModal(ttName, rec) {
       ${rowsHtml}
       ${btns}`,
     onOpen: () => {
+      if (showPayDateRow) onBuyRespChange();
       if (!baseRec) {
         const inp = document.getElementById("mBuy");
         if (inp) inp.focus();
       }
     }
   });
-}async function saveBuyOp(status) {
+}
+async function saveBuyOp(status) {
   const op_date = document.getElementById("mDate").value;
   if (!op_date) { alert("Вкажіть дату операції!"); return; }
 
@@ -157,10 +195,18 @@ function openBuyFormModal(ttName, rec) {
   const commEl = document.getElementById("mComm");
   const userComm = commEl ? commEl.value.trim() : "";
 
+  const payDateEl = document.getElementById("mPayDate");
+  let payDateIso = "";
+  if (!isDebt) {
+    if (payDateEl && payDateEl.value) payDateIso = payDateEl.value;
+    else if (!editingJournalId) payDateIso = op_date;
+    else payDateIso = new Date().toISOString().slice(0, 10);
+  }
+
   const price = getOutletPrice(ttName, op_date);
   const sellCandy = +(kg * price).toFixed(2);
   const totalSell = sellCandy + sellUah;
-  const mainComment = buildBuyMarkupComment(totalSell, buy, userComm);
+  const mainComment = buildBuyFullComment(totalSell, buy, payDateIso, userComm);
   const curUserName = curUser ? curUser.display_name : null;
 
   const baseRow = {
