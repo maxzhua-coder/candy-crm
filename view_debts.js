@@ -185,7 +185,6 @@ function openPaySelectedDebtsModal() {
     });
   } else {
     const payerName = curUser ? curUser.display_name : (users[0] ? users[0].display_name : "");
-    const safePayer = payerName.replace(/'/g, "\\'");
     openAppModal({
       title: "Підтвердження оплати",
       bodyHtml: `
@@ -268,6 +267,7 @@ function renderDebtsReport() {
 
   const cellPad = isMob ? "padding:9px 10px; font-size:15px;" : "padding:7px 14px;";
   const tblStyle = isMob ? "width:100%;" : "width:auto; min-width:300px;";
+  const detTblStyle = isMob ? "width:100%;" : "width:max-content; min-width:340px;";
 
   const summaryRows = reports.map(r => {
     const isSel = debtsViewState.supplier === r.supplier.name;
@@ -353,19 +353,19 @@ function renderDebtsReport() {
               const saldoColor = ev.saldo > 0 ? "#dc2626" : (ev.saldo < 0 ? "#16a34a" : "#0f172a");
               return `<tr style="${rowStyle}">
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap;">${fmtDate(ev.date)}</td>
-                <td style="${detCellPad} border:1px solid #000; ${ttBg}">${ttInfo.text}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:600;">${ev.buyAmt > 0 ? formatJoNum(ev.buyAmt, 2) : "—"}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:600; color:#15803d;">${ev.paidAmt > 0 ? formatJoNum(ev.paidAmt, 2) : "—"}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:center; white-space:nowrap;">${ev.payDate || "—"}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:700; color:${saldoColor};">${formatJoNum(ev.saldo, 2) || "0,00"}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; ${ttBg}">${ttInfo.text}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:right; font-weight:600;">${ev.buyAmt > 0 ? formatJoNum(ev.buyAmt, 2) : "—"}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:right; font-weight:600; color:#15803d;">${ev.paidAmt > 0 ? formatJoNum(ev.paidAmt, 2) : "—"}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:center;">${ev.payDate || "—"}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:right; font-weight:700; color:${saldoColor};">${formatJoNum(ev.saldo, 2) || "0,00"}</td>
               </tr>`;
             }).join("")
             + `<tr style="background:#f1f5f9; font-weight:700;">
-                <td colspan="2" style="${detCellPad} border:1px solid #000;">Разом</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right;">${sumBuy > 0 ? formatJoNum(sumBuy, 2) : "0,00"}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; color:#15803d;">${sumPaid > 0 ? formatJoNum(sumPaid, 2) : "0,00"}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:center;">—</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; color:${pSaldoColor};">${formatJoNum(sumSaldo, 2) || "0,00"}</td>
+                <td colspan="2" style="${detCellPad} border:1px solid #000; white-space:nowrap;">Разом</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:right;">${sumBuy > 0 ? formatJoNum(sumBuy, 2) : "0,00"}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:right; color:#15803d;">${sumPaid > 0 ? formatJoNum(sumPaid, 2) : "0,00"}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:center;">—</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:right; color:${pSaldoColor};">${formatJoNum(sumSaldo, 2) || "0,00"}</td>
               </tr>`;
 
         detailsHtml = `
@@ -376,7 +376,7 @@ function renderDebtsReport() {
             </div>
             ${controlsBar}
             <div style="overflow-x:auto;">
-              <table class="tbl-compact" style="${isMob ? 'width:100%;' : 'width:auto; min-width:560px;'} border-collapse:collapse;">
+              <table class="tbl-compact" style="${detTblStyle} border-collapse:collapse;">
                 <tr>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Дата</th>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Точка</th>
@@ -436,13 +436,13 @@ function renderDebtsReport() {
               return `<tr style="${rowBg}">
                 <td style="${detCellPad} border:1px solid #000; text-align:center; width:1%;"><input type="checkbox" style="${chkSize}" ${isChecked ? "checked" : ""} onchange="toggleDebtInvoiceCheck(${inv.id}, this.checked)"></td>
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap;">${fmtDate(inv.date)}</td>
-                <td style="${detCellPad} border:1px solid #000; ${ttBg}">${ttInfo.text}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:700; color:#dc2626;">${formatJoNum(inv.buyAmt, 2)}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; ${ttBg}">${ttInfo.text}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:right; font-weight:700; color:#dc2626;">${formatJoNum(inv.buyAmt, 2)}</td>
               </tr>`;
             }).join("")
             + `<tr style="background:#fef2f2; font-weight:700;">
-                <td colspan="3" style="${detCellPad} border:1px solid #000;">Разом до оплати${selectedBadge}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; color:#dc2626;">${formatJoNum(sumUnpaidFiltered, 2) || "0,00"}</td>
+                <td colspan="3" style="${detCellPad} border:1px solid #000; white-space:nowrap;">Разом до оплати${selectedBadge}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:right; color:#dc2626;">${formatJoNum(sumUnpaidFiltered, 2) || "0,00"}</td>
               </tr>`;
 
         detailsHtml = `
@@ -454,7 +454,7 @@ function renderDebtsReport() {
             ${controlsBar}
             ${payActionBar}
             <div style="overflow-x:auto;">
-              <table class="tbl-compact" style="${isMob ? 'width:100%;' : 'width:auto; min-width:440px;'} border-collapse:collapse;">
+              <table class="tbl-compact" style="${detTblStyle} border-collapse:collapse;">
                 <tr>
                   <th style="${detCellPad} border:1px solid #000; text-align:center; width:1%;"><input type="checkbox" style="${chkSize}" ${allChecked ? "checked" : ""} onchange="toggleAllDebtInvoicesCheck(this.checked, [${visibleIds.join(',')}])"></th>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Дата</th>
