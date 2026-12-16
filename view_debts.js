@@ -3,11 +3,12 @@ let debtsViewState = {
   mode: "history",
   dateFrom: "",
   dateTo: "",
-  sortOrder: "desc"
+  sortOrder: "desc",
+  selectedIds: []
 };
 
 function parseBuyPayDateDisplay(rawComm) {
-  const m = String(rawComm || "").match(/\|\|\s*(\d{2}\.\d{2}\.\d{4})/);
+  const m = String(rawComm || "").match(/\|\|\s*(\d{2})\.(\d{2})\.(\d{4})/);
   return m ? m[1] : "";
 }
 
@@ -82,7 +83,11 @@ function buildSupplierDebtReport(supObj) {
 function openDebtSupplierDetail(name, mode) {
   if (debtsViewState.supplier === name && debtsViewState.mode === mode) {
     debtsViewState.supplier = null;
+    debtsViewState.selectedIds = [];
   } else {
+    if (debtsViewState.supplier !== name) {
+      debtsViewState.selectedIds = [];
+    }
     debtsViewState.supplier = name;
     debtsViewState.mode = mode;
   }
@@ -100,74 +105,141 @@ function resetDebtsDateFilter() {
   renderDebtsReport();
 }
 
-function openPayInvoiceFromDebtsModal(journalId) {
-  const rec = (journal || []).find(j => j.id === journalId);
-  if (!rec) return;
-
-  const today = new Date().toISOString().slice(0, 10);
-  const defResp = curUser ? curUser.display_name : (users[0] ? users[0].display_name : "");
-  const pOpts = buildSelectOpts(users, "display_name", "display_name", defResp);
-  const inpStyle = "width:100%; box-sizing:border-box; margin:0;";
-
-  const ttName = rec.outlet_to || rec.outlet_from || "—";
-  const sumStr = formatJoNum(+rec.amount_buy || 0, 2);
-
-  openAppModal({
-    title: "Оплата накладної",
-    bodyHtml: `
-      <div style="margin-bottom:12px; padding:8px 10px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; color:#334155;">
-        <div><b>Постачальник:</b> ${rec.supplier || "—"}</div>
-        <div><b>Накладна:</b> ${fmtDate(rec.op_date)} (${ttName}) — <b>${sumStr} грн</b></div>
-      </div>
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
-        <label style="margin:0; font-size:14px; font-weight:600; color:#334155; white-space:nowrap;">Хто оплатив</label>
-        <div style="width:170px; flex-shrink:0;"><select id="mPayInvResp" style="${inpStyle}">${pOpts}</select></div>
-      </div>
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
-        <label style="margin:0; font-size:14px; font-weight:600; color:#334155; white-space:nowrap;">Дата оплати</label>
-        <div style="width:170px; flex-shrink:0;"><input id="mPayInvDate" type="date" style="${inpStyle}" value="${today}"></div>
-      </div>`,
-    buttons: [
-      {
-        text: "Оплатити",
-        type: "green",
-        primary: true,
-        onClick: () => confirmPayInvoiceFromDebts(journalId)
-      },
-      {
-        text: "Відміна",
-        type: "gray",
-        onClick: closeAppModal
-      }
-    ]
-  });
+function toggleDebtInvoiceCheck(id, checked) {
+  const numId = +id;
+  if (checked) {
+    if (!debtsViewState.selectedIds.includes(numId)) {
+      debtsViewState.selectedIds.push(numId);
+    }
+  } else {
+    debtsViewState.selectedIds = debtsViewState.selectedIds.filter(x => x !== numId);
+  }
+  renderDebtsReport();
 }
 
-async function confirmPayInvoiceFromDebts(journalId) {
-  const rec = (journal || []).find(j => j.id === journalId);
-  if (!rec) return;
-
-  const resp = document.getElementById("mPayInvResp").value;
-  const payDateIso = document.getElementById("mPayInvDate").value;
-  if (!resp) { alert("Оберіть, хто оплатив!"); return; }
-  if (!payDateIso) { alert("Вкажіть дату оплати!"); return; }
-
-  let totalSell = +rec.amount_sell || 0;
-  if (rec.link_group) {
-    const pair = (journal || []).filter(j => j.link_group === rec.link_group);
-    totalSell = pair.reduce((acc, item) => acc + (+item.amount_sell || 0), 0);
+function toggleAllDebtInvoicesCheck(checked, visibleIds) {
+  if (checked) {
+    visibleIds.forEach(id => {
+      if (!debtsViewState.selectedIds.includes(+id)) {
+        debtsViewState.selectedIds.push(+id);
+      }
+    });
+  } else {
+    const set = new Set(visibleIds.map(Number));
+    debtsViewState.selectedIds = debtsViewState.selectedIds.filter(x => !set.has(x));
   }
-  const userComm = stripAutoMarkupComment(rec.comment);
-  const newComment = buildBuyFullComment(totalSell, +rec.amount_buy || 0, payDateIso, userComm);
+  renderDebtsReport();
+}
+function openPaySelectedDebtsModal() {
+  const ids = debtsViewState.selectedIds || [];
+  if (!ids.length) {
+    openAppModal({
+      title: "Накладні не обрані",
+      titleColor: "#dc2626",
+      bodyHtml: `<p style="margin:0; font-size:15px;">Спочатку відмітьте галочками одну або кілька накладних для оплати.</p>`,
+      buttons: [{ text: "Зрозуміло", type: "gray", primary: true, onClick: closeAppModal }]
+    });
+    return;
+  }
 
-  const { error } = await db.from("journal").update({
-    responsible: resp,
-    payment_status: "paid",
-    comment: newComment
-  }).eq("id", journalId);
+  const targetRecs = (journal || []).filter(j => ids.includes(j.id));
+  if (!targetRecs.length) return;
 
-  if (error) { alert("Помилка оплати: " + error.message); return; }
+  const totalSum = targetRecs.reduce((acc, r) => acc + (+r.amount_buy || 0), 0);
+  const sumStr = formatJoNum(totalSum, 2);
+  const today = new Date().toISOString().slice(0, 10);
+  const isAdmin = curUser && curUser.role === "admin";
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
 
+  const infoBoxHtml = `
+    <div style="margin-bottom:12px; padding:8px 10px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; color:#334155;">
+      <div><b>Постачальник:</b> ${debtsViewState.supplier || "—"}</div>
+      <div><b>Обрано накладних:</b> ${targetRecs.length} шт. на суму <b>${sumStr} грн</b></div>
+    </div>`;
+
+  const dateRowHtml = `
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
+      <label style="margin:0; font-size:14px; font-weight:600; color:#334155; white-space:nowrap;">Дата оплати</label>
+      <div style="width:170px; flex-shrink:0;"><input id="mBulkPayDate" type="date" style="width:100%; box-sizing:border-box; margin:0;" value="${today}"></div>
+    </div>`;
+
+  if (isAdmin && users.length > 1) {
+    const btnStyle = isMob
+      ? "width:100%; padding:14px 16px; font-size:16px; font-weight:600; text-align:center;"
+      : "width:100%; padding:9px 12px; font-size:14px; font-weight:600; text-align:center;";
+
+    const userBtns = users.map(u => {
+      const safeUser = u.display_name.replace(/'/g, "\\'");
+      return `<button type="button" class="btn btn-blue" style="${btnStyle}" onclick="confirmPaySelectedDebts('${safeUser}')">${u.display_name}</button>`;
+    }).join("");
+
+    openAppModal({
+      title: "З чийого гаманця оплата?",
+      bodyHtml: `
+        ${infoBoxHtml}
+        ${dateRowHtml}
+        <div style="display:flex; flex-direction:column; gap:${isMob ? '10px' : '8px'};">
+          ${userBtns}
+          <button type="button" class="btn btn-gray" style="${btnStyle} margin-top:4px;" onclick="closeAppModal()">Відміна</button>
+        </div>`
+    });
+  } else {
+    const payerName = curUser ? curUser.display_name : (users[0] ? users[0].display_name : "");
+    const safePayer = payerName.replace(/'/g, "\\'");
+    openAppModal({
+      title: "Підтвердження оплати",
+      bodyHtml: `
+        ${infoBoxHtml}
+        ${dateRowHtml}
+        <div style="font-size:13px; color:#475569;">Оплата буде списана з гаманця: <b>${payerName}</b></div>`,
+      buttons: [
+        {
+          text: "Оплатити",
+          type: "green",
+          primary: true,
+          onClick: () => confirmPaySelectedDebts(payerName)
+        },
+        {
+          text: "Відміна",
+          type: "gray",
+          onClick: closeAppModal
+        }
+      ]
+    });
+  }
+}
+
+async function confirmPaySelectedDebts(payerName) {
+  const payDateEl = document.getElementById("mBulkPayDate");
+  const payDateIso = payDateEl ? payDateEl.value : new Date().toISOString().slice(0, 10);
+  if (!payDateIso) { alert("Вкажіть дату оплати!"); return; }
+  if (!payerName) { alert("Не визначено відповідального за оплату!"); return; }
+
+  const ids = debtsViewState.selectedIds || [];
+  const targetRecs = (journal || []).filter(j => ids.includes(j.id));
+
+  for (const rec of targetRecs) {
+    let totalSell = +rec.amount_sell || 0;
+    if (rec.link_group) {
+      const pair = (journal || []).filter(j => j.link_group === rec.link_group);
+      totalSell = pair.reduce((acc, item) => acc + (+item.amount_sell || 0), 0);
+    }
+    const userComm = stripAutoMarkupComment(rec.comment);
+    const newComment = buildBuyFullComment(totalSell, +rec.amount_buy || 0, payDateIso, userComm);
+
+    const { error } = await db.from("journal").update({
+      responsible: payerName,
+      payment_status: "paid",
+      comment: newComment
+    }).eq("id", rec.id);
+
+    if (error) {
+      alert("Помилка оплати: " + error.message);
+      return;
+    }
+  }
+
+  debtsViewState.selectedIds = [];
   closeAppModal();
   loadAll();
 }
@@ -176,7 +248,6 @@ function renderDebtsReport() {
   if (!container) return;
 
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
-  const isAdmin = curUser && curUser.role === "admin";
   const activeSuppliers = (suppliers || []).slice().sort((a, b) => a.name.localeCompare(b.name, "uk"));
 
   const allReports = activeSuppliers.map(s => buildSupplierDebtReport(s));
@@ -189,6 +260,7 @@ function renderDebtsReport() {
 
   if (debtsViewState.supplier && !reports.some(r => r.supplier.name === debtsViewState.supplier)) {
     debtsViewState.supplier = null;
+    debtsViewState.selectedIds = [];
   }
 
   let sumBal = 0;
@@ -270,20 +342,15 @@ function renderDebtsReport() {
         const hPaid = isMob ? "Опл." : "Оплачено<br>грн";
         const hPayDate = isMob ? "Дата опл." : "Дата оплати";
         const hSaldo = isMob ? "Сальдо" : "Сальдо<br>грн";
-        const actTh = isAdmin ? `<th style="${detCellPad} border:1px solid #000; text-align:center;">Дія</th>` : "";
-        const colSpanEmpty = isAdmin ? 7 : 6;
 
         const detRows = list.length === 0
-          ? `<tr><td colspan="${colSpanEmpty}" style="${detCellPad} border:1px solid #000; text-align:center; color:#64748b;">Немає записів за обраний період</td></tr>`
+          ? `<tr><td colspan="6" style="${detCellPad} border:1px solid #000; text-align:center; color:#64748b;">Немає записів за обраний період</td></tr>`
           : list.map(ev => {
               const ttInfo = ev.tt !== "—" ? getJoEntityInfo(ev.tt, "tt", isMob) : { text: "—", color: "" };
               const ttBg = ttInfo.color ? `background:${ttInfo.color};` : "";
               const isPay = ev.type === "payment";
               const rowStyle = isPay ? "background:#fef9c3;" : "";
               const saldoColor = ev.saldo > 0 ? "#dc2626" : (ev.saldo < 0 ? "#16a34a" : "#0f172a");
-              const actTd = isAdmin
-                ? `<td style="${detCellPad} border:1px solid #000; text-align:center; white-space:nowrap;">${(ev.type === "invoice" && ev.isDebt) ? `<button type="button" class="btn btn-green" style="padding:3px 8px; font-size:12px;" onclick="openPayInvoiceFromDebtsModal(${ev.id})">Оплатити</button>` : "—"}</td>`
-                : "";
               return `<tr style="${rowStyle}">
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap;">${fmtDate(ev.date)}</td>
                 <td style="${detCellPad} border:1px solid #000; ${ttBg}">${ttInfo.text}</td>
@@ -291,7 +358,6 @@ function renderDebtsReport() {
                 <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:600; color:#15803d;">${ev.paidAmt > 0 ? formatJoNum(ev.paidAmt, 2) : "—"}</td>
                 <td style="${detCellPad} border:1px solid #000; text-align:center; white-space:nowrap;">${ev.payDate || "—"}</td>
                 <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:700; color:${saldoColor};">${formatJoNum(ev.saldo, 2) || "0,00"}</td>
-                ${actTd}
               </tr>`;
             }).join("")
             + `<tr style="background:#f1f5f9; font-weight:700;">
@@ -300,7 +366,6 @@ function renderDebtsReport() {
                 <td style="${detCellPad} border:1px solid #000; text-align:right; color:#15803d;">${sumPaid > 0 ? formatJoNum(sumPaid, 2) : "0,00"}</td>
                 <td style="${detCellPad} border:1px solid #000; text-align:center;">—</td>
                 <td style="${detCellPad} border:1px solid #000; text-align:right; color:${pSaldoColor};">${formatJoNum(sumSaldo, 2) || "0,00"}</td>
-                ${isAdmin ? `<td style="${detCellPad} border:1px solid #000;"></td>` : ""}
               </tr>`;
 
         detailsHtml = `
@@ -311,7 +376,7 @@ function renderDebtsReport() {
             </div>
             ${controlsBar}
             <div style="overflow-x:auto;">
-              <table class="tbl-compact" style="${isMob ? 'width:100%;' : 'width:auto; min-width:600px;'} border-collapse:collapse;">
+              <table class="tbl-compact" style="${isMob ? 'width:100%;' : 'width:auto; min-width:560px;'} border-collapse:collapse;">
                 <tr>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Дата</th>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Точка</th>
@@ -319,7 +384,6 @@ function renderDebtsReport() {
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">${hPaid}</th>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">${hPayDate}</th>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">${hSaldo}</th>
-                  ${actTh}
                 </tr>
                 ${detRows}
               </table>
@@ -335,32 +399,50 @@ function renderDebtsReport() {
           uList = uList.slice().reverse();
         }
 
+        const visibleIds = uList.map(inv => inv.id);
+        const validSet = new Set(rep.unpaidInvoices.map(inv => inv.id));
+        debtsViewState.selectedIds = debtsViewState.selectedIds.filter(id => validSet.has(id));
+
+        const allChecked = uList.length > 0 && visibleIds.every(id => debtsViewState.selectedIds.includes(id));
+        const chkSize = isMob ? "width:20px; height:20px; cursor:pointer;" : "width:16px; height:16px; cursor:pointer;";
         const hBuy = isMob ? "Зак." : "Закупівля<br>грн";
-        const actTh = isAdmin ? `<th style="${detCellPad} border:1px solid #000; text-align:center;">Дія</th>` : "";
-        const colSpanEmpty = isAdmin ? 4 : 3;
 
         let sumUnpaidFiltered = 0;
-        uList.forEach(inv => { sumUnpaidFiltered += inv.buyAmt; });
+        let sumSelected = 0;
+        uList.forEach(inv => {
+          sumUnpaidFiltered += inv.buyAmt;
+          if (debtsViewState.selectedIds.includes(inv.id)) {
+            sumSelected += inv.buyAmt;
+          }
+        });
+
+        const selectedBadge = sumSelected > 0
+          ? `<span style="margin-left:8px; padding:2px 6px; background:#dcfce7; color:#15803d; border:1px solid #86efac; border-radius:4px; font-size:12px;">обрано: ${formatJoNum(sumSelected, 2)}</span>`
+          : "";
+
+        const payActionBar = uList.length > 0
+          ? `<div style="margin-bottom:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+               <button type="button" class="btn btn-green" style="padding:7px 14px; font-weight:600;" onclick="openPaySelectedDebtsModal()">Оплатити${debtsViewState.selectedIds.length > 0 ? ' (' + debtsViewState.selectedIds.length + ')' : ''}</button>
+             </div>`
+          : "";
 
         const uRows = uList.length === 0
-          ? `<tr><td colspan="${colSpanEmpty}" style="${detCellPad} border:1px solid #000; text-align:center; color:#16a34a; font-weight:600;">Неоплачених накладних немає</td></tr>`
+          ? `<tr><td colspan="4" style="${detCellPad} border:1px solid #000; text-align:center; color:#16a34a; font-weight:600;">Неоплачених накладних немає</td></tr>`
           : uList.map(inv => {
               const ttInfo = inv.tt !== "—" ? getJoEntityInfo(inv.tt, "tt", isMob) : { text: "—", color: "" };
               const ttBg = ttInfo.color ? `background:${ttInfo.color};` : "";
-              const actTd = isAdmin
-                ? `<td style="${detCellPad} border:1px solid #000; text-align:center; white-space:nowrap;"><button type="button" class="btn btn-green" style="padding:3px 8px; font-size:12px;" onclick="openPayInvoiceFromDebtsModal(${inv.id})">Оплатити</button></td>`
-                : "";
-              return `<tr>
+              const isChecked = debtsViewState.selectedIds.includes(inv.id);
+              const rowBg = isChecked ? "background:#f0fdf4;" : "";
+              return `<tr style="${rowBg}">
+                <td style="${detCellPad} border:1px solid #000; text-align:center; width:1%;"><input type="checkbox" style="${chkSize}" ${isChecked ? "checked" : ""} onchange="toggleDebtInvoiceCheck(${inv.id}, this.checked)"></td>
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap;">${fmtDate(inv.date)}</td>
                 <td style="${detCellPad} border:1px solid #000; ${ttBg}">${ttInfo.text}</td>
                 <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:700; color:#dc2626;">${formatJoNum(inv.buyAmt, 2)}</td>
-                ${actTd}
               </tr>`;
             }).join("")
             + `<tr style="background:#fef2f2; font-weight:700;">
-                <td colspan="2" style="${detCellPad} border:1px solid #000;">Разом до оплати</td>
+                <td colspan="3" style="${detCellPad} border:1px solid #000;">Разом до оплати${selectedBadge}</td>
                 <td style="${detCellPad} border:1px solid #000; text-align:right; color:#dc2626;">${formatJoNum(sumUnpaidFiltered, 2) || "0,00"}</td>
-                ${isAdmin ? `<td style="${detCellPad} border:1px solid #000;"></td>` : ""}
               </tr>`;
 
         detailsHtml = `
@@ -370,13 +452,14 @@ function renderDebtsReport() {
               <button type="button" class="btn btn-gray" style="padding:5px 10px;" onclick="openDebtSupplierDetail('${safeName}', 'unpaid')">Згорнути</button>
             </div>
             ${controlsBar}
+            ${payActionBar}
             <div style="overflow-x:auto;">
               <table class="tbl-compact" style="${isMob ? 'width:100%;' : 'width:auto; min-width:440px;'} border-collapse:collapse;">
                 <tr>
+                  <th style="${detCellPad} border:1px solid #000; text-align:center; width:1%;"><input type="checkbox" style="${chkSize}" ${allChecked ? "checked" : ""} onchange="toggleAllDebtInvoicesCheck(this.checked, [${visibleIds.join(',')}])"></th>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Дата</th>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Точка</th>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">${hBuy}</th>
-                  ${actTh}
                 </tr>
                 ${uRows}
               </table>
