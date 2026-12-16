@@ -58,9 +58,11 @@ function openEditOpModal(id) {
     openBuyFormModal(rec.outlet_to || rec.outlet_from || "", rec);
     return;
   }
-  let type = "spec";
-  if (op === "Виплата ЗП") type = "salary";
-  openModal(type, rec);
+  if (op === "Виплата ЗП") {
+    openSalaryFormModal(rec.seller || "", rec);
+    return;
+  }
+  openModal("spec", rec);
 }
 
 function fmtEditNum(v) {
@@ -90,79 +92,61 @@ function openModal(type, rec) {
     else openBuySelectOutletModal();
     return;
   }
+  if (type === "salary") {
+    if (rec) openSalaryFormModal(rec.seller || "", rec);
+    else openSalarySelectSellerModal();
+    return;
+  }
 
   editingJournalId = rec ? rec.id : null;
   const today = new Date().toISOString().slice(0, 10);
   const defDate = rec ? rec.op_date : today;
 
-  const showResp = users.length > 1 ? "" : "hidden";
-  const defResp = rec ? (rec.responsible || "") : (curUser ? curUser.display_name : "");
-  const pOpts = buildSelectOpts(users, "display_name", "display_name", defResp, users.length > 1 ? "— Не вибрано —" : undefined);
-
   const btns = getModalButtonsHtml(type, rec);
-  let title = "";
-  let bodyHtml = "";
+  const title = rec ? `Спецдії (№${rec.id})` : "Спецдії та Залишки";
+  const specTypes = [
+    { v: "Спецціна", l: "Продаж за спецціною (кг)" },
+    { v: "Списання", l: "Списання товару (брак/просрочка)" },
+    { v: "Взяв додому", l: "Взяв партнер додому (товар)" },
+    { v: "Передача готівки", l: "Передача готівки між партнерами" },
+    { v: "Аванс під товар", l: "Аванс під товар (гроші в борг)" },
+    { v: "Виведення прибутку", l: "Виведення прибутку" },
+    { v: "Стартовий залишок грошей", l: "Стартовий залишок грошей" },
+    { v: "Стартовий залишок товару", l: "Стартовий залишок товару" }
+  ];
+  const curSpec = rec ? rec.op_type : "Спецціна";
+  const specOpts = specTypes.map(x => `<option value="${x.v}" ${x.v === curSpec ? "selected" : ""}>${x.l}</option>`).join("");
+  const allFrom = [...outlets.map(o => ({ v: o.name, l: o.name })), ...users.map(u => ({ v: u.display_name, l: u.display_name }))];
+  const allTo = [...users.map(u => ({ v: u.display_name, l: u.display_name })), ...outlets.map(o => ({ v: o.name, l: o.name })), ...suppliers.map(s => ({ v: s.name, l: s.name }))];
 
-  if (type === "salary") {
-    title = rec ? `Виплата ЗП (№${rec.id})` : "Виплата ЗП";
-    const sOpts = buildSelectOpts(sellers, "name", "name", rec ? rec.seller : "");
-    bodyHtml = `
-      <div class="row2">
-        <div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${defDate}"></div>
-        <div class="form-group"><label>Продавець</label><select id="mSeller">${sOpts}</select></div>
-      </div>
-      <div class="row2">
-        <div class="form-group"><label>Сума виплати (грн)</label><input id="mCash" class="num-only" value="${fmtEditNum(rec ? rec.amount_cash : 0)}"></div>
-        <div class="form-group ${showResp}"><label>З чийого гаманця</label><select id="mResp">${pOpts}</select></div>
-      </div>
-      <div class="form-group"><label>Коментар</label><input id="mComm" value="${escAttr(rec ? rec.comment : "")}"></div>
-      ${btns}`;
-  } else if (type === "spec") {
-    title = rec ? `Спецдії (№${rec.id})` : "Спецдії та Залишки";
-    const specTypes = [
-      { v: "Спецціна", l: "Продаж за спецціною (кг)" },
-      { v: "Списання", l: "Списання товару (брак/просрочка)" },
-      { v: "Взяв додому", l: "Взяв партнер додому (товар)" },
-      { v: "Передача готівки", l: "Передача готівки між партнерами" },
-      { v: "Аванс під товар", l: "Аванс під товар (гроші в борг)" },
-      { v: "Виведення прибутку", l: "Виведення прибутку" },
-      { v: "Стартовий залишок грошей", l: "Стартовий залишок грошей" },
-      { v: "Стартовий залишок товару", l: "Стартовий залишок товару" }
-    ];
-    const curSpec = rec ? rec.op_type : "Спецціна";
-    const specOpts = specTypes.map(x => `<option value="${x.v}" ${x.v === curSpec ? "selected" : ""}>${x.l}</option>`).join("");
-    const allFrom = [...outlets.map(o => ({ v: o.name, l: o.name })), ...users.map(u => ({ v: u.display_name, l: u.display_name }))];
-    const allTo = [...users.map(u => ({ v: u.display_name, l: u.display_name })), ...outlets.map(o => ({ v: o.name, l: o.name })), ...suppliers.map(s => ({ v: s.name, l: s.name }))];
-
-    let defFrom = "", defTo = "", val1 = 0, val2 = 0;
-    if (rec) {
-      if (["Спецціна", "Списання", "Взяв додому"].includes(curSpec)) {
-        defFrom = rec.outlet_from || ""; defTo = rec.responsible || ""; val1 = rec.weight_kg || 0;
-        val2 = (+rec.weight_kg > 0 && +rec.amount_cash > 0) ? +(+rec.amount_cash / +rec.weight_kg).toFixed(2) : 0;
-      } else if (curSpec === "Передача готівки") {
-        defFrom = rec.outlet_from || ""; defTo = rec.outlet_to || ""; val1 = rec.amount_cash || 0;
-      } else if (curSpec === "Аванс під товар") {
-        defFrom = rec.responsible || ""; defTo = rec.supplier || ""; val1 = rec.amount_cash || 0;
-      } else if (["Виведення прибутку", "Стартовий залишок грошей"].includes(curSpec)) {
-        defFrom = rec.responsible || ""; val1 = rec.amount_cash || 0;
-      } else if (curSpec === "Стартовий залишок товару") {
-        defTo = rec.outlet_to || ""; val1 = rec.amount_buy || 0; val2 = rec.amount_sell || 0;
-      }
+  let defFrom = "", defTo = "", val1 = 0, val2 = 0;
+  if (rec) {
+    if (["Спецціна", "Списання", "Взяв додому"].includes(curSpec)) {
+      defFrom = rec.outlet_from || ""; defTo = rec.responsible || ""; val1 = rec.weight_kg || 0;
+      val2 = (+rec.weight_kg > 0 && +rec.amount_cash > 0) ? +(+rec.amount_cash / +rec.weight_kg).toFixed(2) : 0;
+    } else if (curSpec === "Передача готівки") {
+      defFrom = rec.outlet_from || ""; defTo = rec.outlet_to || ""; val1 = rec.amount_cash || 0;
+    } else if (curSpec === "Аванс під товар") {
+      defFrom = rec.responsible || ""; defTo = rec.supplier || ""; val1 = rec.amount_cash || 0;
+    } else if (["Виведення прибутку", "Стартовий залишок грошей"].includes(curSpec)) {
+      defFrom = rec.responsible || ""; val1 = rec.amount_cash || 0;
+    } else if (curSpec === "Стартовий залишок товару") {
+      defTo = rec.outlet_to || ""; val1 = rec.amount_buy || 0; val2 = rec.amount_sell || 0;
     }
-    bodyHtml = `
-      <div class="form-group"><label>Операція</label><select id="mSpecType">${specOpts}</select></div>
-      <div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${defDate}"></div>
-      <div class="row2">
-        <div class="form-group"><label>Хто / Звідки (ТТ або Партнер)</label><select id="mFrom">${buildSelectOpts(allFrom, "v", "l", defFrom)}</select></div>
-        <div class="form-group"><label>Кому / Куди (Партнер, ТТ, Постач.)</label><select id="mTo">${buildSelectOpts(allTo, "v", "l", defTo)}</select></div>
-      </div>
-      <div class="row2">
-        <div class="form-group"><label>Вага (кг) або Сума (грн)</label><input id="mCash" class="num-only" value="${fmtEditNum(val1)}"></div>
-        <div class="form-group"><label>Спецціна за кг (або продаж старт)</label><input id="mSell" class="num-only" value="${fmtEditNum(val2)}"></div>
-      </div>
-      <div class="form-group"><label>Коментар</label><input id="mComm" value="${escAttr(rec ? rec.comment : "")}"></div>
-      ${btns}`;
   }
+  const bodyHtml = `
+    <div class="form-group"><label>Операція</label><select id="mSpecType">${specOpts}</select></div>
+    <div class="form-group"><label>Дата</label><input id="mDate" type="date" value="${defDate}"></div>
+    <div class="row2">
+      <div class="form-group"><label>Хто / Звідки (ТТ або Партнер)</label><select id="mFrom">${buildSelectOpts(allFrom, "v", "l", defFrom)}</select></div>
+      <div class="form-group"><label>Кому / Куди (Партнер, ТТ, Постач.)</label><select id="mTo">${buildSelectOpts(allTo, "v", "l", defTo)}</select></div>
+    </div>
+    <div class="row2">
+      <div class="form-group"><label>Вага (кг) або Сума (грн)</label><input id="mCash" class="num-only" value="${fmtEditNum(val1)}"></div>
+      <div class="form-group"><label>Спецціна за кг (або продаж старт)</label><input id="mSell" class="num-only" value="${fmtEditNum(val2)}"></div>
+    </div>
+    <div class="form-group"><label>Коментар</label><input id="mComm" value="${escAttr(rec ? rec.comment : "")}"></div>
+    ${btns}`;
 
   openAppModal({ title, bodyHtml });
 }
@@ -176,21 +160,15 @@ async function saveOp(type, status) {
   if (type === "exp") { await saveExpOp(status); return; }
   if (type === "move") { await saveMoveOp(status); return; }
   if (type === "buy") { await saveBuyOp(status); return; }
+  if (type === "salary") { await saveSalaryOp(status); return; }
 
   const op_date = document.getElementById("mDate").value;
   if (!op_date) { alert("Вкажіть дату операції!"); return; }
 
-  const respEl = document.getElementById("mResp");
-  const resp = respEl ? respEl.value : (users[0] ? users[0].display_name : "");
-
-  if (users.length > 1 && respEl && !resp && type === "salary") {
-    if (!confirm("Ввести дані без відповідального?")) return;
-  }
-
   let row = {
     op_date, status,
     outlet_from: null, outlet_to: null,
-    responsible: resp || null,
+    responsible: null,
     seller: null, supplier: null, expense_category: null,
     is_candy: null, weight_kg: 0,
     amount_cash: 0, amount_cashless: 0,
@@ -199,9 +177,7 @@ async function saveOp(type, status) {
     comment: document.getElementById("mComm") ? document.getElementById("mComm").value.trim() : ""
   };
 
-  if (type === "salary") {
-    row = { ...row, op_type: "Виплата ЗП", seller: document.getElementById("mSeller").value, amount_cash: parseNum(document.getElementById("mCash").value) };
-  } else if (type === "spec") {
+  if (type === "spec") {
     const st = document.getElementById("mSpecType").value;
     const f = document.getElementById("mFrom").value;
     const t = document.getElementById("mTo").value;
