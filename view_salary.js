@@ -376,8 +376,7 @@ function renderSalaryReport() {
 
 function renderCalc() {
   renderSalaryReport();
-  const debtsEl = document.getElementById("tabDebts");
-  if (debtsEl) {
-    debtsEl.innerHTML = `<div class="card"><h3 style="margin-top:0;">Борги</h3><p style="color:#64748b; margin-bottom:0;">Розділ у розробці.</p></div>`;
+  if (typeof renderDebtsReport === "function") {
+    renderDebtsReport();
   }
 }
