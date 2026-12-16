@@ -8,7 +8,7 @@ let debtsViewState = {
 };
 
 function parseBuyPayDateDisplay(rawComm) {
-  const m = String(rawComm || "").match(/\|\|\s*(\d{2})\.(\d{2})\.(\d{4})/);
+  const m = String(rawComm || "").match(/\|\|\s*(\d{2}\.\d{2}\.\d{4})/);
   return m ? m[1] : "";
 }
 
