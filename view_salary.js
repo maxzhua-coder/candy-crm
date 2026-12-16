@@ -1,4 +1,10 @@
-let selectedSalarySeller = null;
+let salaryViewState = {
+  seller: null,
+  mode: "history", // "history" | "unpaid"
+  dateFrom: "",
+  dateTo: "",
+  sortOrder: "desc" // "desc" (Спочатку нові) | "asc" (Спочатку старі)
+};
 
 function getSellerRateOnDate(sellerId, opDate) {
   const sRates = (rates || [])
@@ -29,7 +35,7 @@ function buildSellerSalaryReport(sellerObj) {
   const posted = (journal || []).filter(j => j.status === "posted" && j.seller === sName);
 
   const shiftsMap = new Map();
-  const events = [];
+  const payouts = [];
 
   posted.forEach(j => {
     const op = j.op_type || "";
@@ -46,7 +52,8 @@ function buildSellerSalaryReport(sellerObj) {
       }
       shiftsMap.get(key).revenue += rev;
     } else if (op === "Виплата ЗП") {
-      events.push({
+      payouts.push({
+        id: j.id || 0,
         type: "payout",
         date: j.op_date,
         tt: "—",
@@ -59,12 +66,14 @@ function buildSellerSalaryReport(sellerObj) {
     }
   });
 
+  const shifts = [];
   let totalAccrued = 0;
   shiftsMap.forEach(sh => {
     const rateObj = getSellerRateOnDate(sellerObj.id, sh.date);
     const accrued = calcShiftSalaryFromRate(rateObj, sh.revenue);
     totalAccrued += accrued;
-    events.push({
+    shifts.push({
+      id: 0,
       type: "shift",
       date: sh.date,
       tt: sh.tt,
@@ -77,26 +86,74 @@ function buildSellerSalaryReport(sellerObj) {
   });
 
   let totalPaid = 0;
-  events.forEach(ev => {
-    if (ev.type === "payout") totalPaid += ev.paid;
+  payouts.forEach(p => { totalPaid += p.paid; });
+
+  // Хронологічний порядок для розрахунку накопичувального сальдо
+  const chrono = [...shifts, ...payouts].sort((a, b) => {
+    const cmp = (a.date || "").localeCompare(b.date || "");
+    if (cmp !== 0) return cmp;
+    if (a.type !== b.type) return a.type === "shift" ? -1 : 1;
+    return (a.id || 0) - (b.id || 0);
   });
 
-  events.sort((a, b) => (b.date || "").localeCompare(a.date || "") || (a.type === "payout" ? -1 : 1));
+  let runningSaldo = 0;
+  chrono.forEach(ev => {
+    runningSaldo = +(runningSaldo + ev.accrued - ev.paid).toFixed(2);
+    ev.saldo = runningSaldo;
+  });
+
+  // Розрахунок невиплачених змін методом FIFO (виплати гасять найстаріші зміни)
+  const sortedShiftsAsc = shifts.slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  let remainingPaid = +totalPaid.toFixed(2);
+  const unpaidShifts = [];
+
+  sortedShiftsAsc.forEach(sh => {
+    if (sh.accrued <= 0) return;
+    if (remainingPaid >= sh.accrued) {
+      remainingPaid = +(remainingPaid - sh.accrued).toFixed(2);
+    } else {
+      const unpaidPart = +(sh.accrued - remainingPaid).toFixed(2);
+      remainingPaid = 0;
+      unpaidShifts.push({
+        date: sh.date,
+        tt: sh.tt,
+        revenue: sh.revenue,
+        accrued: sh.accrued,
+        unpaid: unpaidPart
+      });
+    }
+  });
 
   return {
     seller: sellerObj,
     totalAccrued: +totalAccrued.toFixed(2),
     totalPaid: +totalPaid.toFixed(2),
     balance: +(totalAccrued - totalPaid).toFixed(2),
-    events
+    eventsChrono: chrono,
+    unpaidShifts
   };
 }
 
-function selectSalarySeller(name) {
-  selectedSalarySeller = (selectedSalarySeller === name) ? null : name;
+function openSalarySellerDetail(name, mode) {
+  if (salaryViewState.seller === name && salaryViewState.mode === mode) {
+    salaryViewState.seller = null;
+  } else {
+    salaryViewState.seller = name;
+    salaryViewState.mode = mode;
+  }
   renderSalaryReport();
 }
 
+function toggleSalarySortOrder() {
+  salaryViewState.sortOrder = salaryViewState.sortOrder === "desc" ? "asc" : "desc";
+  renderSalaryReport();
+}
+
+function resetSalaryDateFilter() {
+  salaryViewState.dateFrom = "";
+  salaryViewState.dateTo = "";
+  renderSalaryReport();
+}
 function renderSalaryReport() {
   const container = document.getElementById("tabSalary");
   if (!container) return;
@@ -109,39 +166,34 @@ function renderSalaryReport() {
     return;
   }
 
-  if (selectedSalarySeller && !activeSellers.some(s => s.name === selectedSalarySeller)) {
-    selectedSalarySeller = null;
+  if (salaryViewState.seller && !activeSellers.some(s => s.name === salaryViewState.seller)) {
+    salaryViewState.seller = null;
   }
 
   const reports = activeSellers.map(s => buildSellerSalaryReport(s));
+  let sumBal = 0;
+  reports.forEach(r => { sumBal += r.balance; });
 
-  let sumAcc = 0, sumPaid = 0, sumBal = 0;
-  reports.forEach(r => {
-    sumAcc += r.totalAccrued;
-    sumPaid += r.totalPaid;
-    sumBal += r.balance;
-  });
-
-  const cellPad = isMob ? "padding:9px 8px; font-size:14px;" : "padding:7px 12px;";
-  const tblStyle = isMob ? "width:100%;" : "width:auto; min-width:440px;";
-
-  const hAcc = isMob ? "Нар.<br>грн" : "Нараховано<br>грн";
-  const hPaid = isMob ? "Випл.<br>грн" : "Виплачено<br>грн";
-  const hBal = isMob ? "До випл.<br>грн" : "До виплати<br>грн";
-  const hKasa = isMob ? "Каса" : "Каса дня<br>грн";
+  const cellPad = isMob ? "padding:9px 10px; font-size:15px;" : "padding:7px 14px;";
+  const tblStyle = isMob ? "width:100%;" : "width:auto; min-width:300px;";
 
   const summaryRows = reports.map(r => {
-    const isSel = selectedSalarySeller === r.seller.name;
-    const rowBg = isSel ? "background:#dbeafe;" : "";
-    const arrow = isSel ? "▼ " : "▶ ";
+    const isSel = salaryViewState.seller === r.seller.name;
+    const isHist = isSel && salaryViewState.mode === "history";
+    const isUnpaid = isSel && salaryViewState.mode === "unpaid";
+
     const balRound = Math.round(r.balance);
     const balColor = balRound > 0 ? "#dc2626" : (balRound < 0 ? "#16a34a" : "#0f172a");
     const safeName = r.seller.name.replace(/'/g, "\\'");
-    return `<tr style="cursor:pointer; ${rowBg}" onclick="selectSalarySeller('${safeName}')">
-      <td style="${cellPad} border:1px solid #000;"><b>${arrow}${r.seller.name}</b></td>
-      <td style="${cellPad} border:1px solid #000; text-align:right;">${formatWholeNum(r.totalAccrued)}</td>
-      <td style="${cellPad} border:1px solid #000; text-align:right;">${formatWholeNum(r.totalPaid)}</td>
-      <td style="${cellPad} border:1px solid #000; text-align:right; font-weight:700; color:${balColor};">${formatWholeNum(r.balance)}</td>
+
+    const nameCellBg = isHist ? "background:#dbeafe;" : "";
+    const balCellBg = isUnpaid ? "background:#fee2e2;" : "";
+    const nameArrow = isHist ? "▼ " : "▶ ";
+    const balArrow = isUnpaid ? "▼ " : "";
+
+    return `<tr>
+      <td style="${cellPad} border:1px solid #000; cursor:pointer; ${nameCellBg}" onclick="openSalarySellerDetail('${safeName}', 'history')" title="Натисніть для повної історії"><b>${nameArrow}${r.seller.name}</b></td>
+      <td style="${cellPad} border:1px solid #000; text-align:right; font-weight:700; cursor:pointer; color:${balColor}; ${balCellBg}" onclick="openSalarySellerDetail('${safeName}', 'unpaid')" title="Натисніть, щоб переглянути невиплачені зміни">${balArrow}${formatWholeNum(r.balance)}</td>
     </tr>`;
   }).join("");
 
@@ -149,50 +201,144 @@ function renderSalaryReport() {
   const totalBalColor = totalBalRound > 0 ? "#dc2626" : (totalBalRound < 0 ? "#16a34a" : "#0f172a");
   const totalRow = `<tr style="background:#f1f5f9; font-weight:700;">
     <td style="${cellPad} border:1px solid #000;">Разом</td>
-    <td style="${cellPad} border:1px solid #000; text-align:right;">${formatWholeNum(sumAcc)}</td>
-    <td style="${cellPad} border:1px solid #000; text-align:right;">${formatWholeNum(sumPaid)}</td>
     <td style="${cellPad} border:1px solid #000; text-align:right; color:${totalBalColor};">${formatWholeNum(sumBal)}</td>
   </tr>`;
 
   let detailsHtml = "";
-  if (selectedSalarySeller) {
-    const rep = reports.find(r => r.seller.name === selectedSalarySeller);
+  if (salaryViewState.seller) {
+    const rep = reports.find(r => r.seller.name === salaryViewState.seller);
     if (rep) {
-      const detRows = rep.events.length === 0
-        ? `<tr><td colspan="5" style="${cellPad} border:1px solid #000; text-align:center; color:#64748b;">Немає проведених змін або виплат</td></tr>`
-        : rep.events.map(ev => {
-            const ttInfo = ev.tt !== "—" ? getJoEntityInfo(ev.tt, "tt", isMob) : { text: "—", color: "" };
-            const ttBg = ttInfo.color ? `background:${ttInfo.color};` : "";
-            const isPay = ev.type === "payout";
-            const rowStyle = isPay ? "background:#fef9c3;" : "";
-            return `<tr style="${rowStyle}">
-              <td style="${cellPad} border:1px solid #000; white-space:nowrap;">${fmtDate(ev.date)}</td>
-              <td style="${cellPad} border:1px solid #000; ${ttBg}">${ttInfo.text}</td>
-              <td style="${cellPad} border:1px solid #000; text-align:right;">${ev.revenue > 0 ? formatJoNum(ev.revenue, 2) : "—"}</td>
-              <td style="${cellPad} border:1px solid #000; text-align:right; font-weight:600; color:#15803d;">${ev.accrued > 0 ? "+" + formatJoNum(ev.accrued, 2) : "—"}</td>
-              <td style="${cellPad} border:1px solid #000; text-align:right; font-weight:600; color:#dc2626;">${ev.paid > 0 ? "-" + formatJoNum(ev.paid, 2) : "—"}</td>
-            </tr>`;
-          }).join("");
+      const safeName = rep.seller.name.replace(/'/g, "\\'");
+      const sortBtnText = salaryViewState.sortOrder === "desc" ? "↓ Спочатку нові" : "↑ Спочатку старі";
+      const hasDateFilter = !!(salaryViewState.dateFrom || salaryViewState.dateTo);
 
-      detailsHtml = `
-        <div class="card" style="margin-top:14px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
-            <h3 style="margin:0;">Деталізація: ${rep.seller.name}</h3>
-            <button type="button" class="btn btn-gray" style="padding:5px 10px;" onclick="selectSalarySeller('${rep.seller.name.replace(/'/g, "\\'")}')">Згорнути</button>
+      const controlsBar = `
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+          <div style="display:flex; align-items:center; gap:4px;">
+            <span style="font-size:13px; color:#475569;">З</span>
+            <input type="date" value="${salaryViewState.dateFrom}" onchange="salaryViewState.dateFrom=this.value; renderSalaryReport();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;">
           </div>
-          <div style="overflow-x:auto;">
-            <table class="tbl-compact" style="${isMob ? 'width:100%;' : 'width:auto; min-width:520px;'} border-collapse:collapse;">
-              <tr>
-                <th style="${cellPad} border:1px solid #000; text-align:center;">Дата</th>
-                <th style="${cellPad} border:1px solid #000; text-align:center;">Кіоск</th>
-                <th style="${cellPad} border:1px solid #000; text-align:center;">${hKasa}</th>
-                <th style="${cellPad} border:1px solid #000; text-align:center;">${hAcc}</th>
-                <th style="${cellPad} border:1px solid #000; text-align:center;">${hPaid}</th>
-              </tr>
-              ${detRows}
-            </table>
+          <div style="display:flex; align-items:center; gap:4px;">
+            <span style="font-size:13px; color:#475569;">По</span>
+            <input type="date" value="${salaryViewState.dateTo}" onchange="salaryViewState.dateTo=this.value; renderSalaryReport();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;">
           </div>
+          <button type="button" class="btn btn-gray" style="padding:5px 10px; font-size:13px;" onclick="toggleSalarySortOrder()">${sortBtnText}</button>
+          ${hasDateFilter ? `<button type="button" class="btn btn-red" style="padding:5px 10px; font-size:13px;" onclick="resetSalaryDateFilter()">Скинути дати</button>` : ""}
         </div>`;
+
+      const detCellPad = isMob ? "padding:8px 6px; font-size:13px;" : "padding:7px 10px;";
+
+      if (salaryViewState.mode === "history") {
+        let list = rep.eventsChrono.filter(ev => {
+          if (salaryViewState.dateFrom && (ev.date || "") < salaryViewState.dateFrom) return false;
+          if (salaryViewState.dateTo && (ev.date || "") > salaryViewState.dateTo) return false;
+          return true;
+        });
+        if (salaryViewState.sortOrder === "desc") {
+          list = list.slice().reverse();
+        }
+
+        const hKasa = isMob ? "Каса" : "Каса дня<br>грн";
+        const hAcc = isMob ? "Нар." : "Нараховано<br>грн";
+        const hPaid = isMob ? "Випл." : "Виплачено<br>грн";
+        const hSaldo = isMob ? "Сальдо" : "Сальдо<br>грн";
+
+        const detRows = list.length === 0
+          ? `<tr><td colspan="6" style="${detCellPad} border:1px solid #000; text-align:center; color:#64748b;">Немає записів за обраний період</td></tr>`
+          : list.map(ev => {
+              const ttInfo = ev.tt !== "—" ? getJoEntityInfo(ev.tt, "tt", isMob) : { text: "—", color: "" };
+              const ttBg = ttInfo.color ? `background:${ttInfo.color};` : "";
+              const isPay = ev.type === "payout";
+              const rowStyle = isPay ? "background:#fef9c3;" : "";
+              const saldoColor = ev.saldo > 0 ? "#dc2626" : (ev.saldo < 0 ? "#16a34a" : "#0f172a");
+              return `<tr style="${rowStyle}">
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap;">${fmtDate(ev.date)}</td>
+                <td style="${detCellPad} border:1px solid #000; ${ttBg}">${ttInfo.text}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right;">${ev.revenue > 0 ? formatJoNum(ev.revenue, 2) : "—"}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:600; color:#15803d;">${ev.accrued > 0 ? "+" + formatJoNum(ev.accrued, 2) : "—"}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:600; color:#dc2626;">${ev.paid > 0 ? "-" + formatJoNum(ev.paid, 2) : "—"}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:700; color:${saldoColor};">${formatJoNum(ev.saldo, 2) || "0,00"}</td>
+              </tr>`;
+            }).join("");
+
+        detailsHtml = `
+          <div class="card" style="margin-top:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
+              <h3 style="margin:0;">Деталізація: ${rep.seller.name}</h3>
+              <button type="button" class="btn btn-gray" style="padding:5px 10px;" onclick="openSalarySellerDetail('${safeName}', 'history')">Згорнути</button>
+            </div>
+            ${controlsBar}
+            <div style="overflow-x:auto;">
+              <table class="tbl-compact" style="${isMob ? 'width:100%;' : 'width:auto; min-width:580px;'} border-collapse:collapse;">
+                <tr>
+                  <th style="${detCellPad} border:1px solid #000; text-align:center;">Дата</th>
+                  <th style="${detCellPad} border:1px solid #000; text-align:center;">Кіоск</th>
+                  <th style="${detCellPad} border:1px solid #000; text-align:center;">${hKasa}</th>
+                  <th style="${detCellPad} border:1px solid #000; text-align:center;">${hAcc}</th>
+                  <th style="${detCellPad} border:1px solid #000; text-align:center;">${hPaid}</th>
+                  <th style="${detCellPad} border:1px solid #000; text-align:center;">${hSaldo}</th>
+                </tr>
+                ${detRows}
+              </table>
+            </div>
+          </div>`;
+      } else {
+        let uList = rep.unpaidShifts.filter(sh => {
+          if (salaryViewState.dateFrom && (sh.date || "") < salaryViewState.dateFrom) return false;
+          if (salaryViewState.dateTo && (sh.date || "") > salaryViewState.dateTo) return false;
+          return true;
+        });
+        if (salaryViewState.sortOrder === "desc") {
+          uList = uList.slice().reverse();
+        }
+
+        const hKasa = isMob ? "Каса" : "Каса дня<br>грн";
+        const hAcc = isMob ? "Нар." : "Нараховано<br>грн";
+        const hUnp = isMob ? "Борг" : "Не виплачено<br>грн";
+
+        let sumUnpaidFiltered = 0;
+        uList.forEach(sh => { sumUnpaidFiltered += sh.unpaid; });
+
+        const uRows = uList.length === 0
+          ? `<tr><td colspan="5" style="${detCellPad} border:1px solid #000; text-align:center; color:#16a34a; font-weight:600;">Невиплачених змін немає</td></tr>`
+          : uList.map(sh => {
+              const ttInfo = sh.tt !== "—" ? getJoEntityInfo(sh.tt, "tt", isMob) : { text: "—", color: "" };
+              const ttBg = ttInfo.color ? `background:${ttInfo.color};` : "";
+              const isPartial = sh.unpaid < sh.accrued;
+              return `<tr>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap;">${fmtDate(sh.date)}</td>
+                <td style="${detCellPad} border:1px solid #000; ${ttBg}">${ttInfo.text}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right;">${formatJoNum(sh.revenue, 2)}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; color:#475569;">${formatJoNum(sh.accrued, 2)}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:700; color:#dc2626;">${formatJoNum(sh.unpaid, 2)}${isPartial ? ' <span style="font-size:11px; color:#64748b;">(частк.)</span>' : ''}</td>
+              </tr>`;
+            }).join("")
+            + `<tr style="background:#fef2f2; font-weight:700;">
+                <td colspan="4" style="${detCellPad} border:1px solid #000;">Разом до виплати</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; color:#dc2626;">${formatJoNum(sumUnpaidFiltered, 2) || "0,00"}</td>
+              </tr>`;
+
+        detailsHtml = `
+          <div class="card" style="margin-top:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
+              <h3 style="margin:0;">Невиплачені зміни: ${rep.seller.name}</h3>
+              <button type="button" class="btn btn-gray" style="padding:5px 10px;" onclick="openSalarySellerDetail('${safeName}', 'unpaid')">Згорнути</button>
+            </div>
+            ${controlsBar}
+            <div style="overflow-x:auto;">
+              <table class="tbl-compact" style="${isMob ? 'width:100%;' : 'width:auto; min-width:520px;'} border-collapse:collapse;">
+                <tr>
+                  <th style="${detCellPad} border:1px solid #000; text-align:center;">Дата</th>
+                  <th style="${detCellPad} border:1px solid #000; text-align:center;">Кіоск</th>
+                  <th style="${detCellPad} border:1px solid #000; text-align:center;">${hKasa}</th>
+                  <th style="${detCellPad} border:1px solid #000; text-align:center;">${hAcc}</th>
+                  <th style="${detCellPad} border:1px solid #000; text-align:center;">${hUnp}</th>
+                </tr>
+                ${uRows}
+              </table>
+            </div>
+          </div>`;
+      }
     }
   }
 
@@ -203,9 +349,7 @@ function renderSalaryReport() {
         <table class="tbl-compact" style="${tblStyle} border-collapse:collapse;">
           <tr>
             <th style="${cellPad} border:1px solid #000; text-align:center;">Продавець</th>
-            <th style="${cellPad} border:1px solid #000; text-align:center;">${hAcc}</th>
-            <th style="${cellPad} border:1px solid #000; text-align:center;">${hPaid}</th>
-            <th style="${cellPad} border:1px solid #000; text-align:center;">${hBal}</th>
+            <th style="${cellPad} border:1px solid #000; text-align:center;">Борг (грн)</th>
           </tr>
           ${summaryRows}
           ${totalRow}
