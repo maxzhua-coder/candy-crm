@@ -1,9 +1,9 @@
 let salaryViewState = {
   seller: null,
-  mode: "history", // "history" | "unpaid"
+  mode: "history",
   dateFrom: "",
   dateTo: "",
-  sortOrder: "desc" // "desc" (Спочатку нові) | "asc" (Спочатку старі)
+  sortOrder: "desc"
 };
 
 function getSellerRateOnDate(sellerId, opDate) {
@@ -88,7 +88,6 @@ function buildSellerSalaryReport(sellerObj) {
   let totalPaid = 0;
   payouts.forEach(p => { totalPaid += p.paid; });
 
-  // Хронологічний порядок для розрахунку накопичувального сальдо
   const chrono = [...shifts, ...payouts].sort((a, b) => {
     const cmp = (a.date || "").localeCompare(b.date || "");
     if (cmp !== 0) return cmp;
@@ -102,7 +101,6 @@ function buildSellerSalaryReport(sellerObj) {
     ev.saldo = runningSaldo;
   });
 
-  // Розрахунок невиплачених змін методом FIFO (виплати гасять найстаріші зміни)
   const sortedShiftsAsc = shifts.slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   let remainingPaid = +totalPaid.toFixed(2);
   const unpaidShifts = [];
@@ -238,6 +236,15 @@ function renderSalaryReport() {
           list = list.slice().reverse();
         }
 
+        let sumRev = 0, sumAcc = 0, sumPaid = 0;
+        list.forEach(ev => {
+          sumRev += ev.revenue || 0;
+          sumAcc += ev.accrued || 0;
+          sumPaid += ev.paid || 0;
+        });
+        const periodSaldo = +(sumAcc - sumPaid).toFixed(2);
+        const pSaldoColor = periodSaldo > 0 ? "#dc2626" : (periodSaldo < 0 ? "#16a34a" : "#0f172a");
+
         const hKasa = isMob ? "Каса" : "Каса дня<br>грн";
         const hAcc = isMob ? "Нар." : "Нараховано<br>грн";
         const hPaid = isMob ? "Випл." : "Виплачено<br>грн";
@@ -259,7 +266,14 @@ function renderSalaryReport() {
                 <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:600; color:#dc2626;">${ev.paid > 0 ? "-" + formatJoNum(ev.paid, 2) : "—"}</td>
                 <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:700; color:${saldoColor};">${formatJoNum(ev.saldo, 2) || "0,00"}</td>
               </tr>`;
-            }).join("");
+            }).join("")
+            + `<tr style="background:#f1f5f9; font-weight:700;">
+                <td colspan="2" style="${detCellPad} border:1px solid #000;">Разом</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right;">${sumRev > 0 ? formatJoNum(sumRev, 2) : "—"}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; color:#15803d;">${sumAcc > 0 ? "+" + formatJoNum(sumAcc, 2) : "0,00"}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; color:#dc2626;">${sumPaid > 0 ? "-" + formatJoNum(sumPaid, 2) : "0,00"}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; color:${pSaldoColor};">${formatJoNum(periodSaldo, 2) || "0,00"}</td>
+              </tr>`;
 
         detailsHtml = `
           <div class="card" style="margin-top:14px;">
@@ -321,7 +335,7 @@ function renderSalaryReport() {
         detailsHtml = `
           <div class="card" style="margin-top:14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
-              <h3 style="margin:0;">Невиплачені зміни: ${rep.seller.name}</h3>
+              <h3 style="margin:0; color:#dc2626;">Невиплачені зміни: ${rep.seller.name}</h3>
               <button type="button" class="btn btn-gray" style="padding:5px 10px;" onclick="openSalarySellerDetail('${safeName}', 'unpaid')">Згорнути</button>
             </div>
             ${controlsBar}
