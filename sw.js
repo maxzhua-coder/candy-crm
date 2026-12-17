@@ -1,8 +1,8 @@
-const CACHE_NAME = "candy-app-v28";
+const CACHE_NAME = "candy-app-v30";
 const CORE_ASSETS = [
   "./",
-  "./index.html?v=28",
-  "./style.css?v=28",
+  "./index.html?v=30",
+  "./style.css?v=30",
   "./manifest.json"
 ];
 

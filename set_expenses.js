@@ -387,7 +387,6 @@ function renderExpensesTab() {
   const isAdmin = curUser && curUser.role === "admin";
   const isEdit = editExpensesMode && isAdmin && draftExpenses;
   const source = isEdit ? draftExpenses : fullExpensesCache;
-  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
 
   const visible = source.filter(c => !c._toHardDelete && (c.is_active !== false || showDeletedExpenses));
   const groupNamesSet = new Set();
@@ -398,13 +397,12 @@ function renderExpensesTab() {
   const sortedGroups = Array.from(groupNamesSet).sort((a, b) => a.localeCompare(b, "uk"));
 
   const iconBtnStyle = "width:28px; height:26px; padding:0; font-size:15px; font-weight:700; display:inline-flex; align-items:center; justify-content:center;";
-  const actCellStyle = "white-space:nowrap; text-align:right; width:1%;";
-  const optCellStyle = "white-space:nowrap; text-align:center; width:1%;";
+  const actCellStyle = "white-space:nowrap; text-align:right;";
+  const optCellStyle = "white-space:nowrap; text-align:center;";
   const ctrlSize = "width:16px; height:16px; cursor:pointer;";
   const btnGap = "4px";
   const subTextPad = "padding-left:22px;";
   const scrollWrapStyle = "overflow-x:auto; max-width:100%;";
-  const compactTblStyle = isMob ? "width:100%;" : "width:auto; min-width:340px;";
 
   let unmappedHtml = "";
   if (isAdmin && !isEdit) {
@@ -418,7 +416,7 @@ function renderExpensesTab() {
       }).join("");
       unmappedHtml = `
         <div style="margin-bottom:16px; ${scrollWrapStyle}">
-          <table class="tbl-compact" style="${compactTblStyle} border:1px solid #ef4444;">
+          <table class="tbl-compact" style="border:1px solid #ef4444;">
             <tr><th style="background:#fee2e2; color:#991b1b; border-color:#fca5a5;">Нерознесені статті</th></tr>
             ${uRows}
           </table>
@@ -510,7 +508,7 @@ function renderExpensesTab() {
     <div style="margin-bottom:10px"><label style="font-size:13px; cursor:pointer"><input type="checkbox" ${showDeletedExpenses?'checked':''} onchange="showDeletedExpenses=this.checked; renderSettings();"> Показати видалені записи</label></div>
     ${actions}
     <div style="${scrollWrapStyle}">
-      <table class="tbl-compact" style="${compactTblStyle}">
+      <table class="tbl-compact">
         ${tableHead}
         ${rows}
       </table>
