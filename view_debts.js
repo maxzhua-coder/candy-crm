@@ -417,7 +417,7 @@ function renderDebtsReport() {
         });
 
         const selectedBadge = sumSelected > 0
-          ? `<span style="margin-left:8px; padding:2px 6px; background:#dcfce7; color:#15803d; border:1px solid #86efac; border-radius:4px; font-size:12px;">обрано: ${formatJoNum(sumSelected, 2)}</span>`
+          ? `<span style="margin-left:8px; padding:2px 6px; background:#dcfce7; color:#15803d; border:1px solid #86efac; border-radius:4px; font-size:12px;">${formatJoNum(sumSelected, 2)}</span>`
           : "";
 
         const payActionBar = uList.length > 0
@@ -437,7 +437,7 @@ function renderDebtsReport() {
                 <td style="${detCellPad} border:1px solid #000; text-align:center; width:1%;"><input type="checkbox" style="${chkSize}" ${isChecked ? "checked" : ""} onchange="toggleDebtInvoiceCheck(${inv.id}, this.checked)"></td>
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap;">${fmtDate(inv.date)}</td>
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap; ${ttBg}">${ttInfo.text}</td>
-                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:right; font-weight:700; color:#dc2626;">${formatJoNum(inv.buyAmt, 2)}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:right; font-weight:700; color:#dc2626; cursor:pointer;" onclick="toggleDebtInvoiceCheck(${inv.id}, ${!isChecked})" title="Натисніть, щоб обрати або зняти вибір">${formatJoNum(inv.buyAmt, 2)}</td>
               </tr>`;
             }).join("")
             + `<tr style="background:#fef2f2; font-weight:700;">
