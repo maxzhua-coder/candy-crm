@@ -90,11 +90,17 @@ function showSetTab(id, btn) {
 }
 
 function renderSettings() {
+  const tabSetEl = document.getElementById("tabSet");
+  if (!tabSetEl) return;
+
+  const oldMenu = tabSetEl.querySelector(".set-menu");
+  const prevScrollLeft = oldMenu ? oldMenu.scrollLeft : 0;
+
   const isAdmin = curUser && curUser.role === "admin";
   const unmappedCount = (isAdmin && typeof getUnmappedExpenseItems === "function") ? getUnmappedExpenseItems().length : 0;
   const redDot = unmappedCount > 0 ? ` <span style="color:#ef4444; font-size:14px; font-weight:900;">●</span>` : "";
 
-  document.getElementById("tabSet").innerHTML = `
+  tabSetEl.innerHTML = `
     <div class="set-layout">
       <div class="set-menu">
         <button class="${activeSetTab==='stUsers'?'active':''}" onclick="showSetTab('stUsers', this)">Користувачі</button>
@@ -111,6 +117,15 @@ function renderSettings() {
         <div id="stExpenses" class="card ${activeSetTab==='stExpenses'?'':'hidden'}">${renderExpensesTab()}</div>
       </div>
     </div>`;
+
+  const newMenu = tabSetEl.querySelector(".set-menu");
+  if (newMenu) {
+    newMenu.scrollLeft = prevScrollLeft;
+    const activeBtn = newMenu.querySelector("button.active");
+    if (activeBtn && typeof activeBtn.scrollIntoView === "function") {
+      activeBtn.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
+    }
+  }
 
   if (typeof updateExpensesAlertBadges === "function") {
     updateExpensesAlertBadges();
