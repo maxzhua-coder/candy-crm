@@ -3,9 +3,9 @@ let joFilters = { dateFrom: "", dateTo: "", exactDate: "", cols: {} };
 function getJoRawFilterVal(j, key) {
   let v = "";
   if (key === "op") v = j.op_type || "";
-  else if (key === "tt1") v = j.outlet_from || j.outlet_to || "";
-  else if (key === "tt2") v = j.outlet_to || "";
-  else if (key === "resp") v = (j.op_type === "Закупівля") ? (j.responsible || "Борг") : (j.responsible || "");
+  else if (key === "tt1") v = (j.op_type === "Передача готівки" || j.op_type === "Передача коштів") ? "" : (j.outlet_from || j.outlet_to || "");
+  else if (key === "tt2") v = (j.op_type === "Передача готівки" || j.op_type === "Передача коштів") ? "" : (j.outlet_to || "");
+  else if (key === "resp") v = (j.op_type === "Закупівля") ? (j.responsible || "Борг") : (j.responsible || j.outlet_from || "");
   else if (key === "seller") v = j.seller || "";
   else if (key === "supplier") v = j.supplier || "";
   else if (key === "comment") v = j.comment || "";
@@ -59,7 +59,9 @@ function getOpButtonsHtml() {
       <button class="btn btn-blue" onclick="openModal('move')">Переміщення</button>
       <button class="btn btn-blue" onclick="openModal('exp')">Витрата</button>
       <button class="btn btn-blue" onclick="openModal('salary')">Виплата ЗП</button>
-      <button class="btn btn-gray" onclick="openModal('spec')">Спецдії</button>
+      <button class="btn btn-gray" onclick="openModal('transfer')">Передача коштів</button>
+      <button class="btn btn-gray" onclick="openModal('advance')">Аванс постачальнику</button>
+      <button class="btn btn-gray" onclick="openModal('withdraw')">Виведення коштів</button>
     </div>`;
 }
 

@@ -20,7 +20,12 @@ const JO_HATCH_MAP = {
   "Переміщення": ["sum", "seller", "supplier"],
   "Переміщення (грн)": ["sum", "seller", "supplier"],
   "Витрата": ["tt2", "seller", "supplier", "goods"],
-  "Виплата ЗП": ["tt1", "tt2", "supplier", "goods"]
+  "Виплата ЗП": ["tt1", "tt2", "supplier", "goods"],
+  "Передача готівки": ["tt1", "tt2", "seller", "supplier", "goods"],
+  "Передача коштів": ["tt1", "tt2", "seller", "supplier", "goods"],
+  "Аванс під товар": ["tt1", "tt2", "seller", "goods"],
+  "Виведення коштів": ["tt1", "tt2", "seller", "supplier", "goods"],
+  "Виведення прибутку": ["tt1", "tt2", "seller", "supplier", "goods"]
 };
 
 const JO_CELL_BORDER = "border:1px solid #000;";
@@ -59,12 +64,12 @@ function formatJoNum(v, dec) {
 function getJoRowValues(j, isMob) {
   const op = j.op_type || "";
   const isBuyOp = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"].includes(op);
+  const isTransferOp = ["Передача готівки", "Передача коштів"].includes(op);
   let sumNum = 0, goodsNum = 0;
 
   if (["Каса", "Каса б/г", "Спецціна", "Повернення боргу", "Стартовий залишок грошей"].includes(op)) sumNum = +j.amount_cash + +j.amount_cashless;
-  else if (["Витрата", "Виплата ЗП", "Виведення прибутку", "Аванс під товар", "Оплата постачальнику"].includes(op)) sumNum = -Math.abs(+j.amount_cash);
+  else if (["Витрата", "Виплата ЗП", "Виведення коштів", "Виведення прибутку", "Аванс під товар", "Оплата постачальнику"].includes(op) || isTransferOp) sumNum = -Math.abs(+j.amount_cash);
   else if (isBuyOp) sumNum = -Math.abs(+j.amount_buy);
-  else if (op === "Передача готівки") sumNum = +j.amount_cash;
 
   if (isBuyOp || op === "Стартовий залишок товару") {
     goodsNum = +j.weight_kg > 0 ? +j.weight_kg : (+j.amount_sell > 0 ? +j.amount_sell : +j.amount_buy);
@@ -74,17 +79,24 @@ function getJoRowValues(j, isMob) {
     goodsNum = +j.weight_kg > 0 ? -Math.abs(+j.weight_kg) : -Math.abs(+j.amount_sell);
   }
 
-  const rawTt1 = j.outlet_from || j.outlet_to || "";
-  const rawTt2 = j.outlet_to || "";
-  const rawResp = isBuyOp ? (j.responsible || "Борг") : (j.responsible || "");
+  const rawTt1 = isTransferOp ? "" : (j.outlet_from || j.outlet_to || "");
+  const rawTt2 = isTransferOp ? "" : (j.outlet_to || "");
+  const rawResp = isBuyOp ? (j.responsible || "Борг") : (j.responsible || (isTransferOp ? j.outlet_from : "") || "");
 
-  const tt1Info = getJoEntityInfo(rawTt1, op === "Передача готівки" ? "user" : "tt", isMob);
-  const tt2Info = getJoEntityInfo(rawTt2, op === "Передача готівки" ? "user" : "tt", isMob);
+  const tt1Info = getJoEntityInfo(rawTt1, "tt", isMob);
+  const tt2Info = getJoEntityInfo(rawTt2, "tt", isMob);
   const respInfo = getJoEntityInfo(rawResp, "user", isMob);
+
+  let commDisplay = j.comment || "";
+  if (isTransferOp && !commDisplay && j.outlet_to) {
+    commDisplay = `→ ${j.outlet_to}`;
+  }
+
+  const opDisplay = op === "Передача готівки" ? "Передача коштів" : op;
 
   return {
     date: fmtDate(j.op_date),
-    op: `<b>${op}</b>`,
+    op: `<b>${opDisplay}</b>`,
     tt1: tt1Info.text, tt1Color: tt1Info.color,
     tt2: tt2Info.text, tt2Color: tt2Info.color,
     resp: respInfo.text, respColor: respInfo.color,
@@ -92,7 +104,7 @@ function getJoRowValues(j, isMob) {
     seller: j.seller || "",
     supplier: j.supplier || "",
     goods: formatJoNum(goodsNum, 2), goodsNum,
-    comment: j.comment || ""
+    comment: commDisplay
   };
 }
 

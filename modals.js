@@ -62,6 +62,18 @@ function openEditOpModal(id) {
     openSalaryFormModal(rec.seller || "", rec);
     return;
   }
+  if (op === "Передача готівки" || op === "Передача коштів") {
+    openTransferModal(rec);
+    return;
+  }
+  if (op === "Аванс під товар") {
+    openAdvanceFormModal(rec.supplier || "", rec);
+    return;
+  }
+  if (op === "Виведення коштів" || op === "Виведення прибутку") {
+    openWithdrawModal(rec);
+    return;
+  }
   openModal("spec", rec);
 }
 
@@ -72,6 +84,7 @@ function fmtEditNum(v) {
 function escAttr(s) {
   return s ? String(s).replace(/"/g, "&quot;") : "";
 }
+
 function openModal(type, rec) {
   if (type === "kasa") {
     if (rec) openKasaFormModal(rec.outlet_from || "", rec);
@@ -97,6 +110,19 @@ function openModal(type, rec) {
     else openSalarySelectSellerModal();
     return;
   }
+  if (type === "transfer") {
+    openTransferModal(rec);
+    return;
+  }
+  if (type === "advance") {
+    if (rec) openAdvanceFormModal(rec.supplier || "", rec);
+    else openAdvanceSelectSupplierModal();
+    return;
+  }
+  if (type === "withdraw") {
+    openWithdrawModal(rec);
+    return;
+  }
 
   editingJournalId = rec ? rec.id : null;
   const today = new Date().toISOString().slice(0, 10);
@@ -110,7 +136,7 @@ function openModal(type, rec) {
     { v: "Взяв додому", l: "Взяв партнер додому (товар)" },
     { v: "Передача готівки", l: "Передача готівки між партнерами" },
     { v: "Аванс під товар", l: "Аванс під товар (гроші в борг)" },
-    { v: "Виведення прибутку", l: "Виведення прибутку" },
+    { v: "Виведення коштів", l: "Виведення коштів" },
     { v: "Стартовий залишок грошей", l: "Стартовий залишок грошей" },
     { v: "Стартовий залишок товару", l: "Стартовий залишок товару" }
   ];
@@ -128,7 +154,7 @@ function openModal(type, rec) {
       defFrom = rec.outlet_from || ""; defTo = rec.outlet_to || ""; val1 = rec.amount_cash || 0;
     } else if (curSpec === "Аванс під товар") {
       defFrom = rec.responsible || ""; defTo = rec.supplier || ""; val1 = rec.amount_cash || 0;
-    } else if (["Виведення прибутку", "Стартовий залишок грошей"].includes(curSpec)) {
+    } else if (["Виведення коштів", "Виведення прибутку", "Стартовий залишок грошей"].includes(curSpec)) {
       defFrom = rec.responsible || ""; val1 = rec.amount_cash || 0;
     } else if (curSpec === "Стартовий залишок товару") {
       defTo = rec.outlet_to || ""; val1 = rec.amount_buy || 0; val2 = rec.amount_sell || 0;
@@ -161,6 +187,9 @@ async function saveOp(type, status) {
   if (type === "move") { await saveMoveOp(status); return; }
   if (type === "buy") { await saveBuyOp(status); return; }
   if (type === "salary") { await saveSalaryOp(status); return; }
+  if (type === "transfer") { await saveTransferOp(status); return; }
+  if (type === "advance") { await saveAdvanceOp(status); return; }
+  if (type === "withdraw") { await saveWithdrawOp(status); return; }
 
   const op_date = document.getElementById("mDate").value;
   if (!op_date) { alert("Вкажіть дату операції!"); return; }
@@ -194,7 +223,7 @@ async function saveOp(type, status) {
       row = { ...row, op_type: st, outlet_from: f, outlet_to: t, amount_cash: c };
     } else if (st === "Аванс під товар") {
       row = { ...row, op_type: st, responsible: f || null, supplier: t, amount_cash: c };
-    } else if (st === "Виведення прибутку" || st === "Стартовий залишок грошей") {
+    } else if (["Виведення коштів", "Виведення прибутку", "Стартовий залишок грошей"].includes(st)) {
       row = { ...row, op_type: st, responsible: f || null, amount_cash: c };
     } else if (st === "Стартовий залишок товару") {
       row = { ...row, op_type: st, outlet_to: t, amount_buy: c, amount_sell: s };
