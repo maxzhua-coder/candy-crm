@@ -248,46 +248,21 @@ function openAdvanceFormModal(supName, rec) {
   });
 }
 
-async function applyFifoAdvanceSettlement(supName, payerName, payDateIso, availableCash) {
-  let rem = +(+availableCash).toFixed(2);
-  if (rem <= 0) return 0;
-
+async function rollbackAdvanceLinkedInvoices(linkGroup) {
+  if (!linkGroup) return;
   const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
-  const unpaid = (journal || [])
-    .filter(j =>
-      j.status === "posted" &&
-      j.supplier === supName &&
-      buyOps.includes(j.op_type) &&
-      (+j.amount_buy || 0) > 0 &&
-      (!j.responsible || j.responsible === "Борг" || j.payment_status === "debt")
-    )
-    .slice()
-    .sort((a, b) => (a.op_date || "").localeCompare(b.op_date || "") || (a.id - b.id));
-
-  for (const inv of unpaid) {
-    const invSum = +(+inv.amount_buy).toFixed(2);
-    if (rem >= invSum) {
-      let totalSell = +inv.amount_sell || 0;
-      if (inv.link_group) {
-        const pair = (journal || []).filter(j => j.link_group === inv.link_group);
-        totalSell = pair.reduce((acc, item) => acc + (+item.amount_sell || 0), 0);
-      }
-      const userComm = stripAutoMarkupComment(inv.comment);
-      const newComment = buildBuyFullComment(totalSell, invSum, payDateIso, userComm);
-
-      const { error } = await db.from("journal").update({
-        responsible: payerName,
-        payment_status: "paid",
-        comment: newComment
-      }).eq("id", inv.id);
-
-      if (!error) {
-        rem = +(rem - invSum).toFixed(2);
-      }
-    }
+  const linked = (journal || []).filter(j => j.link_group === linkGroup && buyOps.includes(j.op_type));
+  for (const inv of linked) {
+    let totalSell = +inv.amount_sell || 0;
+    const userComm = stripAutoMarkupComment(inv.comment);
+    const newComment = buildBuyFullComment(totalSell, +inv.amount_buy || 0, "", userComm);
+    await db.from("journal").update({
+      responsible: null,
+      payment_status: "debt",
+      link_group: null,
+      comment: newComment
+    }).eq("id", inv.id);
   }
-
-  return rem;
 }
 
 async function saveAdvanceOp(status) {
@@ -318,19 +293,9 @@ async function saveAdvanceOp(status) {
     return;
   }
 
-  let finalCash = cash;
-  if (status === "posted" && supName && resp) {
-    finalCash = await applyFifoAdvanceSettlement(supName, resp, op_date, cash);
-  }
-
-  if (finalCash <= 0) {
-    if (editingJournalId) {
-      await db.from("journal").delete().eq("id", editingJournalId);
-    }
-    editingJournalId = null;
-    closeAppModal();
-    loadAll();
-    return;
+  const existingRec = editingJournalId ? journal.find(j => j.id === editingJournalId) : null;
+  if (existingRec && existingRec.link_group && (status !== "posted" || +existingRec.amount_cash !== cash || existingRec.supplier !== supName)) {
+    await rollbackAdvanceLinkedInvoices(existingRec.link_group);
   }
 
   const row = {
@@ -345,13 +310,14 @@ async function saveAdvanceOp(status) {
     expense_category: null,
     is_candy: null,
     weight_kg: 0,
-    amount_cash: finalCash,
+    amount_cash: cash,
     amount_cashless: 0,
     amount_buy: 0,
     amount_sell: 0,
     amount_sell_to: 0,
     payment_status: null,
     salary_accrued: 0,
+    link_group: (existingRec && status === "posted" && +existingRec.amount_cash === cash && existingRec.supplier === supName) ? existingRec.link_group : null,
     comment: comm
   };
 

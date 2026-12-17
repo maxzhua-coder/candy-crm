@@ -124,6 +124,16 @@ function renderJournal(keepDropOpen) {
 
 async function setStatus(id, status) {
   const rec = journal.find(j => j.id === id);
+  const payOps = ["Аванс під товар", "Оплата постачальнику"];
+  if (rec && payOps.includes(rec.op_type)) {
+    if (status !== "posted" && rec.link_group && typeof rollbackAdvanceLinkedInvoices === "function") {
+      await rollbackAdvanceLinkedInvoices(rec.link_group);
+    }
+    await db.from("journal").update({ status, link_group: status === "posted" ? rec.link_group : null }).eq("id", id);
+    loadAll();
+    return;
+  }
+
   if (rec && rec.link_group) {
     await db.from("journal").update({ status }).eq("link_group", rec.link_group);
   } else {
@@ -134,17 +144,26 @@ async function setStatus(id, status) {
 
 function hardDeleteOp(id) {
   const rec = journal.find(j => j.id === id);
-  const hasPair = rec && rec.link_group && journal.filter(j => j.link_group === rec.link_group).length > 1;
+  const payOps = ["Аванс під товар", "Оплата постачальнику"];
+  const isAdvance = rec && payOps.includes(rec.op_type);
+  const hasPair = !isAdvance && rec && rec.link_group && journal.filter(j => j.link_group === rec.link_group).length > 1;
   openConfirmModal({
     title: "Знищення запису",
-    message: hasPair
-      ? "Видалити обидва зв'язані записи цієї накладної назавжди? Відновити їх буде неможливо."
-      : "Видалити цей запис назавжди з бази даних? Відновити його буде неможливо.",
+    message: isAdvance
+      ? "Видалити цей аванс назавжди? Усі накладні, закриті цим авансом, повернуться у статус Борг."
+      : (hasPair
+        ? "Видалити обидва зв'язані записи цієї накладної назавжди? Відновити їх буде неможливо."
+        : "Видалити цей запис назавжди з бази даних? Відновити його буде неможливо."),
     okText: "Знищити",
     cancelText: "Відміна",
     danger: true,
     onConfirm: async () => {
-      if (rec && rec.link_group) {
+      if (isAdvance) {
+        if (rec.link_group && typeof rollbackAdvanceLinkedInvoices === "function") {
+          await rollbackAdvanceLinkedInvoices(rec.link_group);
+        }
+        await db.from("journal").delete().eq("id", id);
+      } else if (rec && rec.link_group) {
         await db.from("journal").delete().eq("link_group", rec.link_group);
       } else {
         await db.from("journal").delete().eq("id", id);
