@@ -416,12 +416,13 @@ function renderDebtsReport() {
           }
         });
 
-        const selectedLabel = sumSelected > 0
-          ? ` <span style="font-weight:600; color:#15803d;">(обрано: ${formatJoNum(sumSelected, 2)})</span>`
+        const selectedTopHtml = sumSelected > 0
+          ? `<span style="font-size:13px; font-weight:700; color:#15803d;">Введено до оплати: ${formatJoNum(sumSelected, 2)}</span>`
           : "";
 
         const payActionBar = uList.length > 0
-          ? `<div style="margin-bottom:10px; display:flex; justify-content:flex-end; align-items:center; gap:10px; flex-wrap:wrap; width:${isMob ? '100%' : 'max-content'}; min-width:${isMob ? '0' : '340px'};">
+          ? `<div style="margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; width:${isMob ? '100%' : 'max-content'}; min-width:${isMob ? '0' : '340px'};">
+               <div>${selectedTopHtml}</div>
                <button type="button" class="btn btn-green" style="padding:7px 14px; font-weight:600;" onclick="openPaySelectedDebtsModal()">Оплатити${debtsViewState.selectedIds.length > 0 ? ' (' + debtsViewState.selectedIds.length + ')' : ''}</button>
              </div>`
           : "";
@@ -441,7 +442,7 @@ function renderDebtsReport() {
               </tr>`;
             }).join("")
             + `<tr style="background:#fef2f2; font-weight:700;">
-                <td colspan="3" style="${detCellPad} border:1px solid #000; white-space:nowrap;">Разом до оплати${selectedLabel}</td>
+                <td colspan="3" style="${detCellPad} border:1px solid #000; white-space:nowrap;">Разом до оплати</td>
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:right; color:#dc2626;">${formatJoNum(sumUnpaidFiltered, 2) || "0,00"}</td>
               </tr>`;
 
