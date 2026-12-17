@@ -404,20 +404,21 @@ function renderExpensesTab() {
   const btnGap = "4px";
   const subTextPad = "padding-left:22px;";
   const scrollWrapStyle = "overflow-x:auto; max-width:100%;";
+  const compactTblStyle = isMob ? "width:100%;" : "width:auto; min-width:340px;";
 
   let unmappedHtml = "";
   if (isAdmin && !isEdit) {
     const unmapped = getUnmappedExpenseItems();
     if (unmapped.length > 0) {
       const uRows = unmapped.map(u => {
-        const safeName = u.name.replace(/'/g, "\\'");
+        const safeName = u.name.replace(/'/g, "\'");
         return `<tr style="background:#fef2f2; cursor:pointer;" onclick="openResolveUnmappedExpModal('${safeName}')" title="Натисніть, щоб віднести до групи">
           <td style="color:#b91c1c; border-color:#fca5a5;"><b>${u.name}</b> <span style="font-size:12px; color:#dc2626; opacity:0.85;">(${u.count})</span></td>
         </tr>`;
       }).join("");
       unmappedHtml = `
         <div style="margin-bottom:16px; ${scrollWrapStyle}">
-          <table class="tbl-compact" style="border:1px solid #ef4444;">
+          <table class="tbl-compact" style="${compactTblStyle} border:1px solid #ef4444;">
             <tr><th style="background:#fee2e2; color:#991b1b; border-color:#fca5a5;">Нерознесені статті</th></tr>
             ${uRows}
           </table>
@@ -435,7 +436,7 @@ function renderExpensesTab() {
         return a.name.localeCompare(b.name, "uk");
       });
 
-    const safeGrp = grp.replace(/'/g, "\\'");
+    const safeGrp = grp.replace(/'/g, "\'");
     if (!isEdit) {
       rows += `<tr style="background:#e2e8f0;"><td colspan="3" style="font-weight:700; color:#1e293b;">📁 ${grp}</td></tr>`;
     } else {
@@ -509,7 +510,7 @@ function renderExpensesTab() {
     <div style="margin-bottom:10px"><label style="font-size:13px; cursor:pointer"><input type="checkbox" ${showDeletedExpenses?'checked':''} onchange="showDeletedExpenses=this.checked; renderSettings();"> Показати видалені записи</label></div>
     ${actions}
     <div style="${scrollWrapStyle}">
-      <table class="tbl-compact">
+      <table class="tbl-compact" style="${compactTblStyle}">
         ${tableHead}
         ${rows}
       </table>
