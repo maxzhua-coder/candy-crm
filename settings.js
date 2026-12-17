@@ -103,7 +103,7 @@ function renderSettings() {
         <button class="${activeSetTab==='stSuppliers'?'active':''}" onclick="showSetTab('stSuppliers', this)">Постачальники</button>
         <button class="${activeSetTab==='stExpenses'?'active':''}" onclick="showSetTab('stExpenses', this)">Види витрат${redDot}</button>
       </div>
-      <div>
+      <div style="min-width:0;">
         <div id="stUsers" class="card ${activeSetTab==='stUsers'?'':'hidden'}">${renderUsersTab()}</div>
         <div id="stOutlets" class="card ${activeSetTab==='stOutlets'?'':'hidden'}">${renderOutletsTab()}</div>
         <div id="stSellers" class="card ${activeSetTab==='stSellers'?'':'hidden'}">${renderSellersTab()}</div>

@@ -262,17 +262,21 @@ function renderOutletsTab() {
     <h3 style="margin-top:0; margin-bottom:8px">Торгові точки (ТТ)</h3>
     <div style="margin-bottom:10px"><label style="font-size:13px; cursor:pointer"><input type="checkbox" ${showDeletedOutlets?'checked':''} onchange="syncOutletsDraftInputs(); showDeletedOutlets=this.checked; renderSettings();"> Показати видалені записи</label></div>
     ${ttActions}
-    <table class="tbl-compact">
-      <tr><th>ТТ</th><th style="text-align:center">Скороч.</th><th style="text-align:center">Колір</th><th style="text-align:center">Терм.<br>%</th><th>Відп. терм.</th><th>Продавець</th><th style="text-align:center">Місце<br>грн</th>${(editOutletsMode && isAdmin)?'<th>Дії</th>':''}</tr>
-      ${ttRows}
-    </table>
+    <div style="overflow-x:auto; max-width:100%;">
+      <table class="tbl-compact">
+        <tr><th>ТТ</th><th style="text-align:center">Скороч.</th><th style="text-align:center">Колір</th><th style="text-align:center">Терм.<br>%</th><th>Відп. терм.</th><th>Продавець</th><th style="text-align:center">Місце<br>грн</th>${(editOutletsMode && isAdmin)?'<th>Дії</th>':''}</tr>
+        ${ttRows}
+      </table>
+    </div>
     <hr style="margin:18px 0">
     <h3 style="margin-top:0; margin-bottom:8px">Зміни основної ціни (1 кг)</h3>
     ${prActions}
-    <table class="tbl-compact">
-      <tr><th>Дата</th><th>ТТ</th><th style="text-align:center">Ціна<br>грн</th>${(editPricesMode && isAdmin)?'<th>Дії</th>':''}</tr>
-      ${prRows}
-    </table>`;
+    <div style="overflow-x:auto; max-width:100%;">
+      <table class="tbl-compact">
+        <tr><th>Дата</th><th>ТТ</th><th style="text-align:center">Ціна<br>грн</th>${(editPricesMode && isAdmin)?'<th>Дії</th>':''}</tr>
+        ${prRows}
+      </table>
+    </div>`;
 }
 
 function onDraftOutletSellerChange(id, selName) {

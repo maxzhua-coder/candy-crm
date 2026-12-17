@@ -116,10 +116,12 @@ function renderSuppliersTab() {
     <h3 style="margin-top:0; margin-bottom:8px">Постачальники</h3>
     <div style="margin-bottom:10px"><label style="font-size:13px; cursor:pointer"><input type="checkbox" ${showDeletedSuppliers?'checked':''} onchange="syncDraftInputs(); showDeletedSuppliers=this.checked; renderSettings();"> Показати видалені записи</label></div>
     ${actions}
-    <table class="tbl-compact">
-      <tr><th>Назва</th>${(editSuppliersMode && isAdmin)?'<th>Дії</th>':''}</tr>
-      ${rows}
-    </table>`;
+    <div style="overflow-x:auto; max-width:100%;">
+      <table class="tbl-compact">
+        <tr><th>Назва</th>${(editSuppliersMode && isAdmin)?'<th>Дії</th>':''}</tr>
+        ${rows}
+      </table>
+    </div>`;
 }
 
 function deleteSupplierDraft(id, name) {

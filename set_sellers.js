@@ -104,8 +104,7 @@ function addSellerToDraft() {
   const ttId = document.getElementById("msTt").value ? +document.getElementById("msTt").value : null;
   if (!name) { document.getElementById("msErr").innerText = "Введіть ім'я продавця!"; return; }
   if (draftSellers.some(s => !s._toHardDelete && s.name.trim().toLowerCase() === name.toLowerCase())) {
-    document.getElementById("msErr").innerText = "Такий продавець вже є у списку!"; return;
-  }
+    document.getElementById("msErr").innerText = "Такий продавець вже є у списку!"; return; }
   if (ttId) {
     draftSellers.forEach(s => { if (s._linkedTtId === ttId) s._linkedTtId = null; });
   }
@@ -232,17 +231,21 @@ function renderSellersTab() {
     <h3 style="margin-top:0; margin-bottom:8px">Продавці</h3>
     <div style="margin-bottom:10px"><label style="font-size:13px; cursor:pointer"><input type="checkbox" ${showDeletedSellers?'checked':''} onchange="syncSellersDraftInputs(); showDeletedSellers=this.checked; renderSettings();"> Показати видалені записи</label></div>
     ${selActions}
-    <table class="tbl-compact">
-      <tr><th>Продавець</th><th>Закріплена ТТ</th>${(editSellersMode && isAdmin)?'<th>Дії</th>':''}</tr>
-      ${selRows}
-    </table>
+    <div style="overflow-x:auto; max-width:100%;">
+      <table class="tbl-compact">
+        <tr><th>Продавець</th><th>Закріплена ТТ</th>${(editSellersMode && isAdmin)?'<th>Дії</th>':''}</tr>
+        ${selRows}
+      </table>
+    </div>
     <hr style="margin:18px 0">
     <h3 style="margin-top:0; margin-bottom:8px">Мотивація продавців</h3>
     ${rateActions}
-    <table class="tbl-compact">
-      <tr><th>Дата</th><th>Продавець</th><th style="text-align:center">Ставка<br>грн</th><th style="text-align:center">+%</th><th style="text-align:center">Мін.<br>за день<br>грн</th>${(editRatesMode && isAdmin)?'<th>Дії</th>':''}</tr>
-      ${rateRows}
-    </table>`;
+    <div style="overflow-x:auto; max-width:100%;">
+      <table class="tbl-compact">
+        <tr><th>Дата</th><th>Продавець</th><th style="text-align:center">Ставка<br>грн</th><th style="text-align:center">+%</th><th style="text-align:center">Мін.<br>за день<br>грн</th>${(editRatesMode && isAdmin)?'<th>Дії</th>':''}</tr>
+        ${rateRows}
+      </table>
+    </div>`;
 }
 function onDraftSellerTtChange(id, val) {
   syncSellersDraftInputs();

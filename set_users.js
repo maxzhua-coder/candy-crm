@@ -143,10 +143,12 @@ function renderUsersTab() {
     <h3 style="margin-top:0; margin-bottom:8px">Користувачі системи</h3>
     <div style="margin-bottom:10px"><label style="font-size:13px; cursor:pointer"><input type="checkbox" ${showDeletedUsers?'checked':''} onchange="syncUsersDraftInputs(); showDeletedUsers=this.checked; renderSettings();"> Показати видалені записи</label></div>
     ${actions}
-    <table class="tbl-compact">
-      <tr><th>Ім'я</th><th style="text-align:center">Скороч.</th><th style="text-align:center">Колір</th><th>Логін</th><th style="width:80px; text-align:center">Адмін</th>${(editUsersMode && isAdmin)?'<th>Дії</th>':''}</tr>
-      ${rows}
-    </table>`;
+    <div style="overflow-x:auto; max-width:100%;">
+      <table class="tbl-compact">
+        <tr><th>Ім'я</th><th style="text-align:center">Скороч.</th><th style="text-align:center">Колір</th><th>Логін</th><th style="width:80px; text-align:center">Адмін</th>${(editUsersMode && isAdmin)?'<th>Дії</th>':''}</tr>
+        ${rows}
+      </table>
+    </div>`;
 }
 
 function deleteUserDraft(id) {

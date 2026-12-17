@@ -397,20 +397,13 @@ function renderExpensesTab() {
   }
   const sortedGroups = Array.from(groupNamesSet).sort((a, b) => a.localeCompare(b, "uk"));
 
-  const iconBtnStyle = isMob
-    ? "width:38px; height:38px; padding:0; font-size:20px; font-weight:700; display:inline-flex; align-items:center; justify-content:center;"
-    : "width:28px; height:26px; padding:0; font-size:15px; font-weight:700; display:inline-flex; align-items:center; justify-content:center;";
-  const actCellStyle = isMob
-    ? "white-space:nowrap; text-align:right; padding:6px 8px; width:1%;"
-    : "white-space:nowrap; text-align:right; padding:4px 8px; width:1%;";
-  const optCellStyle = isMob
-    ? "white-space:nowrap; text-align:center; padding:6px 6px; width:1%; font-size:13px;"
-    : "white-space:nowrap; text-align:center; padding:4px 8px; width:1%; font-size:12px;";
-  const ctrlSize = isMob ? "width:22px; height:22px; cursor:pointer;" : "width:16px; height:16px; cursor:pointer;";
-  const btnGap = isMob ? "8px" : "4px";
-  const textPad = isMob ? "padding:10px 10px; font-size:16px;" : "padding:6px 10px;";
-  const subTextPad = isMob ? "padding:10px 10px 10px 22px; font-size:16px;" : "padding:6px 10px 6px 22px;";
-  const tblStyle = isMob ? "width:100%;" : "width:auto; min-width:340px; max-width:560px;";
+  const iconBtnStyle = "width:28px; height:26px; padding:0; font-size:15px; font-weight:700; display:inline-flex; align-items:center; justify-content:center;";
+  const actCellStyle = "white-space:nowrap; text-align:right; width:1%;";
+  const optCellStyle = "white-space:nowrap; text-align:center; width:1%;";
+  const ctrlSize = "width:16px; height:16px; cursor:pointer;";
+  const btnGap = "4px";
+  const subTextPad = "padding-left:22px;";
+  const scrollWrapStyle = "overflow-x:auto; max-width:100%;";
 
   let unmappedHtml = "";
   if (isAdmin && !isEdit) {
@@ -419,13 +412,13 @@ function renderExpensesTab() {
       const uRows = unmapped.map(u => {
         const safeName = u.name.replace(/'/g, "\\'");
         return `<tr style="background:#fef2f2; cursor:pointer;" onclick="openResolveUnmappedExpModal('${safeName}')" title="Натисніть, щоб віднести до групи">
-          <td style="${textPad} color:#b91c1c; border-color:#fca5a5;"><b>${u.name}</b> <span style="font-size:12px; color:#dc2626; opacity:0.85;">(${u.count})</span></td>
+          <td style="color:#b91c1c; border-color:#fca5a5;"><b>${u.name}</b> <span style="font-size:12px; color:#dc2626; opacity:0.85;">(${u.count})</span></td>
         </tr>`;
       }).join("");
       unmappedHtml = `
-        <div style="margin-bottom:16px;">
-          <table class="tbl-compact" style="${tblStyle} border:1px solid #ef4444;">
-            <tr><th style="${textPad} background:#fee2e2; color:#991b1b; border-color:#fca5a5;">Нерознесені статті</th></tr>
+        <div style="margin-bottom:16px; ${scrollWrapStyle}">
+          <table class="tbl-compact" style="border:1px solid #ef4444;">
+            <tr><th style="background:#fee2e2; color:#991b1b; border-color:#fca5a5;">Нерознесені статті</th></tr>
             ${uRows}
           </table>
         </div>`;
@@ -444,10 +437,10 @@ function renderExpensesTab() {
 
     const safeGrp = grp.replace(/'/g, "\\'");
     if (!isEdit) {
-      rows += `<tr style="background:#e2e8f0;"><td colspan="3" style="font-weight:700; color:#1e293b; ${textPad}">📁 ${grp}</td></tr>`;
+      rows += `<tr style="background:#e2e8f0;"><td colspan="3" style="font-weight:700; color:#1e293b;">📁 ${grp}</td></tr>`;
     } else {
       rows += `<tr style="background:#e2e8f0;">
-        <td colspan="3" style="font-weight:700; color:#1e293b; cursor:pointer; ${textPad}" onclick="openEditExpGroupModal('${safeGrp}')" title="Натисніть, щоб змінити назву групи">📁 ${grp}</td>
+        <td colspan="3" style="font-weight:700; color:#1e293b; cursor:pointer;" onclick="openEditExpGroupModal('${safeGrp}')" title="Натисніть, щоб змінити назву групи">📁 ${grp}</td>
         <td style="${actCellStyle}">
           <div style="display:inline-flex; gap:${btnGap};">
             <button type="button" class="btn btn-blue" style="${iconBtnStyle}" onclick="openAddExpItemModal('${safeGrp}')" title="Додати статтю в групу">+</button>
@@ -474,8 +467,8 @@ function renderExpensesTab() {
           <td style="${optCellStyle}">—</td>
           <td style="${optCellStyle}">—</td>
           <td style="${actCellStyle}">
-            <button type="button" class="btn btn-blue" style="padding:4px 8px; font-size:13px;" onclick="restoreExpenseDraft('${c.id}')">Відновити</button>
-            <button type="button" class="btn btn-red" style="padding:4px 8px; font-size:13px;" onclick="hardDeleteExpenseDraft('${c.id}')">Знищити</button>
+            <button type="button" class="btn btn-blue" style="padding:4px 8px;" onclick="restoreExpenseDraft('${c.id}')">Відновити</button>
+            <button type="button" class="btn btn-red" style="padding:4px 8px;" onclick="hardDeleteExpenseDraft('${c.id}')">Знищити</button>
           </td>
         </tr>`;
       } else {
@@ -497,12 +490,12 @@ function renderExpensesTab() {
 
   const tableHead = !isEdit
     ? `<tr>
-         <th style="${textPad}">Група / Стаття витрат</th>
+         <th>Група / Стаття витрат</th>
          <th style="${optCellStyle}">Часті</th>
          <th style="${optCellStyle}">Коміс.<br>б/г</th>
        </tr>`
     : `<tr>
-         <th style="${textPad}">Група / Стаття витрат</th>
+         <th>Група / Стаття витрат</th>
          <th style="${optCellStyle}">Часті</th>
          <th style="${optCellStyle}">Коміс.<br>б/г</th>
          <th style="${actCellStyle}">
@@ -515,10 +508,12 @@ function renderExpensesTab() {
     ${unmappedHtml}
     <div style="margin-bottom:10px"><label style="font-size:13px; cursor:pointer"><input type="checkbox" ${showDeletedExpenses?'checked':''} onchange="showDeletedExpenses=this.checked; renderSettings();"> Показати видалені записи</label></div>
     ${actions}
-    <table class="tbl-compact" style="${tblStyle}">
-      ${tableHead}
-      ${rows}
-    </table>`;
+    <div style="${scrollWrapStyle}">
+      <table class="tbl-compact">
+        ${tableHead}
+        ${rows}
+      </table>
+    </div>`;
 }
 
 function deleteExpGroupDraft(groupName) {
