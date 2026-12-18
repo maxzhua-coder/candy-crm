@@ -1,16 +1,17 @@
 <!DOCTYPE html>
 <html lang="uk">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="theme-color" content="#1e293b">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.png">
-<title>Кондитерська — Облік</title>
-<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
-<link rel="stylesheet" href="style.css?v=42">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Кондитерська">
+  <meta name="theme-color" content="#1e293b">
+  <title>Облік ТТ — Кондитерська</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css?v=43">
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
@@ -20,18 +21,18 @@
 <div id="appScreen" class="hidden">
   <div class="topbar">
     <div style="font-weight:700; font-size:15px;"><span id="uName"></span></div>
-    <div style="display:flex; gap:6px; align-items:center;">
+    <div style="display:flex; gap:8px; align-items:center;">
       <button class="btn btn-red" style="padding:5px 10px" onclick="loadAll()">Оновити</button>
       <button class="btn btn-gray" style="padding:5px 10px" onclick="logout()">Вийти</button>
     </div>
   </div>
   <div class="nav">
     <button class="active" onclick="showTab('tabHome', this)">Головна</button>
-    <button onclick="showTab('tabJournal', this)">Журнал (ЖО) <span id="draftBadge"></span></button>
+    <button onclick="showTab('tabJournal', this)">Журнал (ЖО) <span id="draftBadge" style="color:#eab308"></span></button>
     <button onclick="showTab('tabDaily', this)">По днях</button>
     <button onclick="showTab('tabDebts', this)">Борги</button>
     <button onclick="showTab('tabSalary', this)">ЗП</button>
-    <button id="navSetBtn" onclick="showTab('tabSet', this)">Довідники</button>
+    <button id="btnNavSet" onclick="showTab('tabSet', this)">Довідники</button>
   </div>
   <div class="container">
     <div id="tabHome"></div>
@@ -43,40 +44,40 @@
   </div>
 </div>
 
-<div id="modalBg" class="modal-bg"><div class="modal" id="modalBody"></div></div>
+<div id="modalBg" class="modal-bg">
+  <div class="modal" id="modalBody"></div>
+</div>
 
-<script src="config.js?v=42"></script>
-<script src="auth.js?v=42"></script>
-<script src="table_layout.js?v=42"></script>
-<script src="jo_styles.js?v=42"></script>
-<script src="jo_filters.js?v=42"></script>
-<script src="view_home.js?v=42"></script>
-<script src="view_daily.js?v=42"></script>
-<script src="view_salary.js?v=42"></script>
-<script src="view_debts.js?v=42"></script>
-<script src="views.js?v=42"></script>
-<script src="modal_core.js?v=42"></script>
-<script src="modal_kasa.js?v=42"></script>
-<script src="modal_exp.js?v=42"></script>
-<script src="modal_move.js?v=42"></script>
-<script src="modal_buy.js?v=42"></script>
-<script src="modal_salary.js?v=42"></script>
-<script src="modal_partner.js?v=42"></script>
-<script src="modal_spec.js?v=42"></script>
-<script src="modals.js?v=42"></script>
-<script src="set_users.js?v=42"></script>
-<script src="set_outlets.js?v=42"></script>
-<script src="set_sellers.js?v=42"></script>
-<script src="set_suppliers.js?v=42"></script>
-<script src="set_expenses.js?v=42"></script>
-<script src="settings.js?v=42"></script>
+<script src="config.js?v=43"></script>
+<script src="auth.js?v=43"></script>
+<script src="table_layout.js?v=43"></script>
+<script src="jo_styles.js?v=43"></script>
+<script src="jo_filters.js?v=43"></script>
+<script src="modal_core.js?v=43"></script>
+<script src="modal_kasa.js?v=43"></script>
+<script src="modal_exp.js?v=43"></script>
+<script src="modal_move.js?v=43"></script>
+<script src="modal_buy.js?v=43"></script>
+<script src="modal_salary.js?v=43"></script>
+<script src="modal_partner.js?v=43"></script>
+<script src="modal_spec.js?v=43"></script>
+<script src="modals.js?v=43"></script>
+<script src="views.js?v=43"></script>
+<script src="view_home.js?v=43"></script>
+<script src="view_daily.js?v=43"></script>
+<script src="view_debts.js?v=43"></script>
+<script src="view_salary.js?v=43"></script>
+<script src="settings.js?v=43"></script>
+<script src="set_users.js?v=43"></script>
+<script src="set_outlets.js?v=43"></script>
+<script src="set_sellers.js?v=43"></script>
+<script src="set_suppliers.js?v=43"></script>
+<script src="set_expenses.js?v=43"></script>
 <script>
-  initApp();
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
-    });
+    navigator.serviceWorker.register("./sw.js?v=43").catch(() => {});
   }
+  initApp();
 </script>
 </body>
 </html>
