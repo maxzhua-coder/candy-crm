@@ -182,7 +182,8 @@ function renderSalaryReport() {
   reports.forEach(r => { sumBal += r.balance; });
 
   const cellPad = isMob ? "padding:9px 8px; font-size:15px;" : "padding:7px 14px;";
-  const tblStyle = isMob ? "width:100%;" : "width:auto !important; display:inline-table; min-width:340px;";
+  const wrapStyle = isMob ? "overflow-x:auto;" : "display:inline-block; max-width:100%; overflow-x:auto;";
+  const tblStyle = isMob ? "width:100%;" : "width:auto !important; table-layout:auto !important;";
   const payBtnStyle = isMob
     ? "padding:6px 10px; font-size:13px; white-space:nowrap;"
     : "padding:4px 10px; font-size:12px; white-space:nowrap;";
@@ -204,7 +205,7 @@ function renderSalaryReport() {
     return `<tr>
       <td style="${cellPad} border:1px solid #000; cursor:pointer; white-space:nowrap; ${nameCellBg}" onclick="openSalarySellerDetail('${safeName}', 'history')" title="Натисніть для повної історії"><b>${nameArrow}${r.seller.name}</b></td>
       <td style="${cellPad} border:1px solid #000; text-align:right; font-weight:700; cursor:pointer; white-space:nowrap; color:${balColor}; ${balCellBg}" onclick="openSalarySellerDetail('${safeName}', 'unpaid')" title="Натисніть, щоб переглянути невиплачені зміни">${balArrow}${formatWholeNum(r.balance)}</td>
-      <td style="${cellPad} border:1px solid #000; text-align:center; width:1%;"><button type="button" class="btn btn-green" style="${payBtnStyle}" onclick="openQuickSalaryPayout('${safeName}', ${r.balance})">Виплата</button></td>
+      <td style="${cellPad} border:1px solid #000; text-align:center; white-space:nowrap;"><button type="button" class="btn btn-green" style="${payBtnStyle}" onclick="openQuickSalaryPayout('${safeName}', ${r.balance})">Виплата</button></td>
     </tr>`;
   }).join("");
 
@@ -239,7 +240,8 @@ function renderSalaryReport() {
         </div>`;
 
       const detCellPad = isMob ? "padding:8px 6px; font-size:13px;" : "padding:7px 10px;";
-      const detTblStyle = isMob ? "width:100%;" : "width:auto !important; display:inline-table; min-width:580px;";
+      const detWrapStyle = isMob ? "overflow-x:auto;" : "display:inline-block; max-width:100%; overflow-x:auto;";
+      const detTblStyle = isMob ? "width:100%;" : "width:auto !important; table-layout:auto !important;";
 
       if (salaryViewState.mode === "history") {
         let list = rep.eventsChrono.filter(ev => {
@@ -275,19 +277,19 @@ function renderSalaryReport() {
               const saldoColor = ev.saldo > 0 ? "#dc2626" : (ev.saldo < 0 ? "#16a34a" : "#0f172a");
               return `<tr style="${rowStyle}">
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap;">${fmtDate(ev.date)}</td>
-                <td style="${detCellPad} border:1px solid #000; ${ttBg}">${ttInfo.text}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right;">${ev.revenue > 0 ? formatJoNum(ev.revenue, 2) : "—"}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:600; color:#15803d;">${ev.accrued > 0 ? "+" + formatJoNum(ev.accrued, 2) : "—"}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:600; color:#dc2626;">${ev.paid > 0 ? "-" + formatJoNum(ev.paid, 2) : "—"}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:700; color:${saldoColor};">${formatJoNum(ev.saldo, 2) || "0,00"}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; ${ttBg}">${ttInfo.text}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap;">${ev.revenue > 0 ? formatJoNum(ev.revenue, 2) : "—"}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap; font-weight:600; color:#15803d;">${ev.accrued > 0 ? "+" + formatJoNum(ev.accrued, 2) : "—"}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap; font-weight:600; color:#dc2626;">${ev.paid > 0 ? "-" + formatJoNum(ev.paid, 2) : "—"}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap; font-weight:700; color:${saldoColor};">${formatJoNum(ev.saldo, 2) || "0,00"}</td>
               </tr>`;
             }).join("")
             + `<tr style="background:#f1f5f9; font-weight:700;">
                 <td colspan="2" style="${detCellPad} border:1px solid #000;">Разом</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right;">${sumRev > 0 ? formatJoNum(sumRev, 2) : "—"}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; color:#15803d;">${sumAcc > 0 ? "+" + formatJoNum(sumAcc, 2) : "0,00"}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; color:#dc2626;">${sumPaid > 0 ? "-" + formatJoNum(sumPaid, 2) : "0,00"}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; color:${pSaldoColor};">${formatJoNum(periodSaldo, 2) || "0,00"}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap;">${sumRev > 0 ? formatJoNum(sumRev, 2) : "—"}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap; color:#15803d;">${sumAcc > 0 ? "+" + formatJoNum(sumAcc, 2) : "0,00"}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap; color:#dc2626;">${sumPaid > 0 ? "-" + formatJoNum(sumPaid, 2) : "0,00"}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap; color:${pSaldoColor};">${formatJoNum(periodSaldo, 2) || "0,00"}</td>
               </tr>`;
 
         detailsHtml = `
@@ -297,7 +299,7 @@ function renderSalaryReport() {
               <button type="button" class="btn btn-gray" style="padding:5px 10px;" onclick="openSalarySellerDetail('${safeName}', 'history')">Згорнути</button>
             </div>
             ${controlsBar}
-            <div style="overflow-x:auto;">
+            <div style="${detWrapStyle}">
               <table style="${detTblStyle} border-collapse:collapse;">
                 <tr>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Дата</th>
@@ -328,8 +330,6 @@ function renderSalaryReport() {
         let sumUnpaidFiltered = 0;
         uList.forEach(sh => { sumUnpaidFiltered += sh.unpaid; });
 
-        const unpTblStyle = isMob ? "width:100%;" : "width:auto !important; display:inline-table; min-width:520px;";
-
         const uRows = uList.length === 0
           ? `<tr><td colspan="5" style="${detCellPad} border:1px solid #000; text-align:center; color:#16a34a; font-weight:600;">Невиплачених змін немає</td></tr>`
           : uList.map(sh => {
@@ -338,15 +338,15 @@ function renderSalaryReport() {
               const isPartial = sh.unpaid < sh.accrued;
               return `<tr>
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap;">${fmtDate(sh.date)}</td>
-                <td style="${detCellPad} border:1px solid #000; ${ttBg}">${ttInfo.text}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right;">${formatJoNum(sh.revenue, 2)}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; color:#475569;">${formatJoNum(sh.accrued, 2)}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; font-weight:700; color:#dc2626;">${formatJoNum(sh.unpaid, 2)}${isPartial ? ' <span style="font-size:11px; color:#64748b;">(частк.)</span>' : ''}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; ${ttBg}">${ttInfo.text}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap;">${formatJoNum(sh.revenue, 2)}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap; color:#475569;">${formatJoNum(sh.accrued, 2)}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap; font-weight:700; color:#dc2626;">${formatJoNum(sh.unpaid, 2)}${isPartial ? ' <span style="font-size:11px; color:#64748b;">(частк.)</span>' : ''}</td>
               </tr>`;
             }).join("")
             + `<tr style="background:#fef2f2; font-weight:700;">
                 <td colspan="4" style="${detCellPad} border:1px solid #000;">Разом до виплати</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; color:#dc2626;">${formatJoNum(sumUnpaidFiltered, 2) || "0,00"}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap; color:#dc2626;">${formatJoNum(sumUnpaidFiltered, 2) || "0,00"}</td>
               </tr>`;
 
         detailsHtml = `
@@ -356,8 +356,8 @@ function renderSalaryReport() {
               <button type="button" class="btn btn-gray" style="padding:5px 10px;" onclick="openSalarySellerDetail('${safeName}', 'unpaid')">Згорнути</button>
             </div>
             ${controlsBar}
-            <div style="overflow-x:auto;">
-              <table style="${unpTblStyle} border-collapse:collapse;">
+            <div style="${detWrapStyle}">
+              <table style="${detTblStyle} border-collapse:collapse;">
                 <tr>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Дата</th>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Кіоск</th>
@@ -376,12 +376,12 @@ function renderSalaryReport() {
   container.innerHTML = `
     <div class="card">
       <h3 style="margin-top:0; margin-bottom:10px;">Зарплата продавців</h3>
-      <div style="overflow-x:auto;">
+      <div style="${wrapStyle}">
         <table style="${tblStyle} border-collapse:collapse;">
           <tr>
-            <th style="${cellPad} border:1px solid #000; text-align:center;">Продавець</th>
+            <th style="${cellPad} border:1px solid #000; text-align:center; white-space:nowrap;">Продавець</th>
             <th style="${cellPad} border:1px solid #000; text-align:center; white-space:nowrap;">Борг (грн)</th>
-            <th style="${cellPad} border:1px solid #000; text-align:center; width:1%;">Дія</th>
+            <th style="${cellPad} border:1px solid #000; text-align:center; white-space:nowrap;">Дія</th>
           </tr>
           ${summaryRows}
           ${totalRow}
