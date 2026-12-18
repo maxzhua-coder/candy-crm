@@ -11,7 +11,7 @@ function renderAuthScreens() {
       <div class="form-group"><label>Логін партнера</label><input id="pUser"></div>
       <div class="form-group"><label>Пароль партнера</label><input id="pPass" type="password"></div>
     </div>
-    <button class="btn btn-green" style="width:100%; margin-top:12px" onclick="finishSetup()">Створити та розпочати</button>
+    <button class="btn btn-green" style="width:100%; margin-top:12px" onclick="finishSetup()">Створіти та розпочати</button>
     <div id="sErr" style="color:red; margin-top:8px; font-size:13px"></div>`;
 
   document.getElementById("loginScreen").innerHTML = `
@@ -88,7 +88,7 @@ function logout() {
 }
 
 function showTab(id, btn) {
-  ["tabHome", "tabJournal", "tabDebts", "tabSalary", "tabSet"].forEach(t => {
+  ["tabHome", "tabJournal", "tabDaily", "tabDebts", "tabSalary", "tabSet"].forEach(t => {
     const el = document.getElementById(t);
     if (el) el.classList.add("hidden");
   });

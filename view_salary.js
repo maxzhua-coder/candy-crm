@@ -152,6 +152,15 @@ function resetSalaryDateFilter() {
   salaryViewState.dateTo = "";
   renderSalaryReport();
 }
+
+function openQuickSalaryPayout(sellerName, balanceAmt) {
+  const bal = +balanceAmt || 0;
+  const roundedSum = bal > 0 ? Math.ceil(bal / 50) * 50 : 0;
+  if (typeof openSalaryFormModal === "function") {
+    openSalaryFormModal(sellerName, null, roundedSum);
+  }
+}
+
 function renderSalaryReport() {
   const container = document.getElementById("tabSalary");
   if (!container) return;
@@ -172,8 +181,11 @@ function renderSalaryReport() {
   let sumBal = 0;
   reports.forEach(r => { sumBal += r.balance; });
 
-  const cellPad = isMob ? "padding:9px 10px; font-size:15px;" : "padding:7px 14px;";
-  const tblStyle = isMob ? "width:100%;" : "width:auto; min-width:300px;";
+  const cellPad = isMob ? "padding:9px 8px; font-size:15px;" : "padding:7px 14px;";
+  const tblStyle = isMob ? "width:100%;" : "width:auto; min-width:340px;";
+  const payBtnStyle = isMob
+    ? "padding:6px 10px; font-size:13px; white-space:nowrap;"
+    : "padding:4px 10px; font-size:12px; white-space:nowrap;";
 
   const summaryRows = reports.map(r => {
     const isSel = salaryViewState.seller === r.seller.name;
@@ -192,6 +204,7 @@ function renderSalaryReport() {
     return `<tr>
       <td style="${cellPad} border:1px solid #000; cursor:pointer; ${nameCellBg}" onclick="openSalarySellerDetail('${safeName}', 'history')" title="Натисніть для повної історії"><b>${nameArrow}${r.seller.name}</b></td>
       <td style="${cellPad} border:1px solid #000; text-align:right; font-weight:700; cursor:pointer; color:${balColor}; ${balCellBg}" onclick="openSalarySellerDetail('${safeName}', 'unpaid')" title="Натисніть, щоб переглянути невиплачені зміни">${balArrow}${formatWholeNum(r.balance)}</td>
+      <td style="${cellPad} border:1px solid #000; text-align:center; width:1%;"><button type="button" class="btn btn-green" style="${payBtnStyle}" onclick="openQuickSalaryPayout('${safeName}', ${r.balance})">Виплата</button></td>
     </tr>`;
   }).join("");
 
@@ -200,6 +213,7 @@ function renderSalaryReport() {
   const totalRow = `<tr style="background:#f1f5f9; font-weight:700;">
     <td style="${cellPad} border:1px solid #000;">Разом</td>
     <td style="${cellPad} border:1px solid #000; text-align:right; color:${totalBalColor};">${formatWholeNum(sumBal)}</td>
+    <td style="${cellPad} border:1px solid #000;"></td>
   </tr>`;
 
   let detailsHtml = "";
@@ -364,6 +378,7 @@ function renderSalaryReport() {
           <tr>
             <th style="${cellPad} border:1px solid #000; text-align:center;">Продавець</th>
             <th style="${cellPad} border:1px solid #000; text-align:center;">Борг (грн)</th>
+            <th style="${cellPad} border:1px solid #000; text-align:center; width:1%;">Дія</th>
           </tr>
           ${summaryRows}
           ${totalRow}
@@ -378,5 +393,8 @@ function renderCalc() {
   renderSalaryReport();
   if (typeof renderDebtsReport === "function") {
     renderDebtsReport();
+  }
+  if (typeof renderDailyReport === "function") {
+    renderDailyReport();
   }
 }
