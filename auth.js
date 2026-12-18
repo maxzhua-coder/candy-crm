@@ -11,7 +11,7 @@ function renderAuthScreens() {
       <div class="form-group"><label>Логін партнера</label><input id="pUser"></div>
       <div class="form-group"><label>Пароль партнера</label><input id="pPass" type="password"></div>
     </div>
-    <button class="btn btn-green" style="width:100%; margin-top:12px" onclick="finishSetup()">Створіти та розпочати</button>
+    <button class="btn btn-green" style="width:100%; margin-top:12px" onclick="finishSetup()">Створіть та розпочати</button>
     <div id="sErr" style="color:red; margin-top:8px; font-size:13px"></div>`;
 
   document.getElementById("loginScreen").innerHTML = `
@@ -31,7 +31,6 @@ function enterApp(userObj) {
   document.getElementById("loginScreen").classList.add("hidden");
   document.getElementById("appScreen").classList.remove("hidden");
   document.getElementById("uName").innerText = curUser.display_name;
-  document.getElementById("uRole").innerText = curUser.role === "admin" ? "(Адмін)" : "(Користувач)";
 
   let savedTab = localStorage.getItem("candy_tab") || "tabHome";
   if (savedTab === "tabCalc") savedTab = "tabSalary";
