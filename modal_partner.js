@@ -157,15 +157,32 @@ async function saveTransferOp(status) {
     amount_sell_to: 0,
     payment_status: null,
     salary_accrued: 0,
+    link_group: null,
     comment: fullComment
   };
 
   if (editingJournalId) {
     const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) { alert("Помилка оновлення: " + error.message); return; }
+    if (error) {
+      openAppModal({
+        title: "Помилка оновлення",
+        titleColor: "#dc2626",
+        bodyHtml: `<p style="margin:0;">${error.message}</p>`,
+        buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
+      });
+      return;
+    }
   } else {
     const { error } = await db.from("journal").insert(row);
-    if (error) { alert("Помилка збереження: " + error.message); return; }
+    if (error) {
+      openAppModal({
+        title: "Помилка збереження",
+        titleColor: "#dc2626",
+        bodyHtml: `<p style="margin:0;">${error.message}</p>`,
+        buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
+      });
+      return;
+    }
   }
 
   editingJournalId = null;
@@ -191,7 +208,7 @@ function openAdvanceSelectSupplierModal() {
 
   const sortedSups = suppliers.slice().sort((a, b) => a.name.localeCompare(b.name, "uk"));
   const supBtns = sortedSups.map(s => {
-    const safeName = s.name.replace(/'/g, "\'");
+    const safeName = s.name.replace(/'/g, "\\'");
     return `<button type="button" class="btn btn-blue" style="${btnStyle}" onclick="openAdvanceFormModal('${safeName}')">${s.name}</button>`;
   }).join("");
 
@@ -228,7 +245,7 @@ function openAdvanceFormModal(supName, rec) {
   }
 
   const btns = getModalButtonsHtml("advance", rec);
-  const title = rec ? `Аванс постачальнику: ${resolvedSup} (№${rec.id})` : `Аванс постачальнику: ${resolvedSup}`;
+  const title = rec ? `Платіж постачальнику: ${resolvedSup} (№${rec.id})` : `Платіж постачальнику: ${resolvedSup}`;
 
   openAppModal({
     title,
@@ -246,23 +263,6 @@ function openAdvanceFormModal(supName, rec) {
       }
     }
   });
-}
-
-async function rollbackAdvanceLinkedInvoices(linkGroup) {
-  if (!linkGroup) return;
-  const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
-  const linked = (journal || []).filter(j => j.link_group === linkGroup && buyOps.includes(j.op_type));
-  for (const inv of linked) {
-    let totalSell = +inv.amount_sell || 0;
-    const userComm = stripAutoMarkupComment(inv.comment);
-    const newComment = buildBuyFullComment(totalSell, +inv.amount_buy || 0, "", userComm);
-    await db.from("journal").update({
-      responsible: null,
-      payment_status: "debt",
-      link_group: null,
-      comment: newComment
-    }).eq("id", inv.id);
-  }
 }
 
 async function saveAdvanceOp(status) {
@@ -287,21 +287,16 @@ async function saveAdvanceOp(status) {
     openAppModal({
       title: "Помилка",
       titleColor: "#dc2626",
-      bodyHtml: `<p style="margin:0;">Введіть суму авансу (більшу за 0)!</p>`,
+      bodyHtml: `<p style="margin:0;">Введіть суму платежу (більшу за 0)!</p>`,
       buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
     });
     return;
   }
 
-  const existingRec = editingJournalId ? journal.find(j => j.id === editingJournalId) : null;
-  if (existingRec && existingRec.link_group && (status !== "posted" || +existingRec.amount_cash !== cash || existingRec.supplier !== supName)) {
-    await rollbackAdvanceLinkedInvoices(existingRec.link_group);
-  }
-
   const row = {
     op_date,
     status,
-    op_type: "Аванс під товар",
+    op_type: "Опл. пост.",
     outlet_from: null,
     outlet_to: null,
     responsible: resp || null,
@@ -317,16 +312,32 @@ async function saveAdvanceOp(status) {
     amount_sell_to: 0,
     payment_status: null,
     salary_accrued: 0,
-    link_group: (existingRec && status === "posted" && +existingRec.amount_cash === cash && existingRec.supplier === supName) ? existingRec.link_group : null,
+    link_group: null,
     comment: comm
   };
 
   if (editingJournalId) {
     const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) { alert("Помилка оновлення: " + error.message); return; }
+    if (error) {
+      openAppModal({
+        title: "Помилка оновлення",
+        titleColor: "#dc2626",
+        bodyHtml: `<p style="margin:0;">${error.message}</p>`,
+        buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
+      });
+      return;
+    }
   } else {
     const { error } = await db.from("journal").insert(row);
-    if (error) { alert("Помилка збереження: " + error.message); return; }
+    if (error) {
+      openAppModal({
+        title: "Помилка збереження",
+        titleColor: "#dc2626",
+        bodyHtml: `<p style="margin:0;">${error.message}</p>`,
+        buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
+      });
+      return;
+    }
   }
 
   editingJournalId = null;
@@ -421,15 +432,32 @@ async function saveWithdrawOp(status) {
     amount_sell_to: 0,
     payment_status: null,
     salary_accrued: 0,
+    link_group: null,
     comment: comm
   };
 
   if (editingJournalId) {
     const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) { alert("Помилка оновлення: " + error.message); return; }
+    if (error) {
+      openAppModal({
+        title: "Помилка оновлення",
+        titleColor: "#dc2626",
+        bodyHtml: `<p style="margin:0;">${error.message}</p>`,
+        buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
+      });
+      return;
+    }
   } else {
     const { error } = await db.from("journal").insert(row);
-    if (error) { alert("Помилка збереження: " + error.message); return; }
+    if (error) {
+      openAppModal({
+        title: "Помилка збереження",
+        titleColor: "#dc2626",
+        bodyHtml: `<p style="margin:0;">${error.message}</p>`,
+        buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
+      });
+      return;
+    }
   }
 
   editingJournalId = null;

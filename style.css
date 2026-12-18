@@ -18,6 +18,38 @@ body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
 .btn-yellow { background: #eab308; color: #000; }
 .btn-red { background: #dc2626; color: #fff; }
 .btn-gray { background: #e2e8f0; color: #1e293b; }
+
+.op-bar-mob { margin-bottom: 12px; }
+.op-row-main { display: flex; gap: 5px; width: 100%; }
+.op-row-main .op-btn-main {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 10px 4px;
+  font-size: 13px;
+  white-space: nowrap;
+  text-align: center;
+}
+.op-row-main .op-btn-more {
+  flex: 0 0 auto;
+  padding: 10px 9px;
+  font-size: 13px;
+  white-space: nowrap;
+  text-align: center;
+}
+.op-more-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 8px;
+}
+.op-more-grid .btn {
+  width: 100%;
+  padding: 10px 8px;
+  font-size: 13px;
+  text-align: center;
+  white-space: nowrap;
+}
+
 table { width: 100%; border-collapse: collapse; background: #fff; font-size: 13px; }
 th, td { padding: 8px 10px; border: 1px solid var(--border); text-align: left; }
 th { background: #f8fafc; font-weight: 600; }

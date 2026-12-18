@@ -12,59 +12,59 @@ function parseBuyPayDateDisplay(rawComm) {
   return m ? m[1] : "";
 }
 
-function getSupplierFreeAdvances(sName) {
+function getSupplierDebtSummary(sName) {
   const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
-  const payOps = ["Аванс під товар", "Оплата постачальнику"];
+  const payOps = ["Опл. пост.", "Оплата постачальнику"];
   const posted = (journal || []).filter(j => j.status === "posted" && j.supplier === sName);
 
-  const advances = posted
-    .filter(j => payOps.includes(j.op_type) && (+j.amount_cash || 0) > 0)
-    .slice()
-    .sort((a, b) => (a.op_date || "").localeCompare(b.op_date || "") || (a.id - b.id));
-
-  let freeTotal = 0;
-  const items = [];
-
-  advances.forEach(adv => {
-    const advAmt = +(+adv.amount_cash).toFixed(2);
-    let usedAmt = 0;
-    if (adv.link_group) {
-      posted.forEach(j => {
-        if (j.link_group === adv.link_group && buyOps.includes(j.op_type)) {
-          usedAmt += (+j.amount_buy || 0);
-        }
-      });
-    }
-    const rem = +Math.max(0, advAmt - usedAmt).toFixed(2);
-    if (rem > 0) {
-      freeTotal = +(freeTotal + rem).toFixed(2);
-      items.push({ rec: adv, totalAmt: advAmt, usedAmt: +usedAmt.toFixed(2), freeAmt: rem });
-    }
-  });
-
-  return { freeTotal, items };
-}
-
-function buildSupplierDebtReport(supObj) {
-  const sName = supObj.name;
-  const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
-  const payOps = ["Аванс під товар", "Оплата постачальнику"];
-  const posted = (journal || []).filter(j => j.status === "posted" && j.supplier === sName);
-
-  const items = [];
-  let unpaidInvoicesSum = 0;
+  let debtInvoicesSum = 0;
+  let paymentsSum = 0;
 
   posted.forEach(j => {
     const op = j.op_type || "";
     if (buyOps.includes(op)) {
       const sum = +j.amount_buy || 0;
+      const isDebt = !j.responsible || j.responsible === "Борг";
+      if (isDebt && sum > 0) {
+        debtInvoicesSum = +(debtInvoicesSum + sum).toFixed(2);
+      }
+    } else if (payOps.includes(op)) {
+      const sum = +j.amount_cash || 0;
+      if (sum > 0) {
+        paymentsSum = +(paymentsSum + sum).toFixed(2);
+      }
+    }
+  });
+
+  const balance = +(debtInvoicesSum - paymentsSum).toFixed(2);
+  const freeAdvance = (paymentsSum > 0 && balance < debtInvoicesSum) ? paymentsSum : 0;
+
+  return {
+    debtInvoicesSum,
+    paymentsSum,
+    balance,
+    freeAdvance
+  };
+}
+
+function buildSupplierDebtReport(supObj) {
+  const sName = supObj.name;
+  const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
+  const payOps = ["Опл. пост.", "Оплата постачальнику"];
+  const posted = (journal || []).filter(j => j.status === "posted" && j.supplier === sName);
+
+  const items = [];
+  posted.forEach(j => {
+    const op = j.op_type || "";
+    if (buyOps.includes(op)) {
+      const sum = +j.amount_buy || 0;
       if (sum <= 0) return;
-      const isDebt = !j.responsible || j.responsible === "Борг" || j.payment_status === "debt";
+      const resp = j.responsible || "Борг";
+      const isDebt = resp === "Борг";
       const tt = j.outlet_to || j.outlet_from || "—";
       const payDateStr = isDebt ? "" : (parseBuyPayDateDisplay(j.comment) || fmtDate(j.op_date));
       const paidAmt = isDebt ? 0 : sum;
       const saldoAmt = isDebt ? sum : 0;
-      if (isDebt) unpaidInvoicesSum += sum;
 
       items.push({
         id: j.id || 0,
@@ -72,7 +72,7 @@ function buildSupplierDebtReport(supObj) {
         date: j.op_date,
         tt,
         isDebt,
-        resp: j.responsible || "Борг",
+        resp,
         buyAmt: sum,
         paidAmt,
         payDate: payDateStr,
@@ -96,8 +96,7 @@ function buildSupplierDebtReport(supObj) {
     }
   });
 
-  const advInfo = getSupplierFreeAdvances(sName);
-  const totalDebt = +(unpaidInvoicesSum - advInfo.freeTotal).toFixed(2);
+  const summary = getSupplierDebtSummary(sName);
 
   const chrono = items.slice().sort((a, b) => {
     const cmp = (a.date || "").localeCompare(b.date || "");
@@ -109,8 +108,8 @@ function buildSupplierDebtReport(supObj) {
 
   return {
     supplier: supObj,
-    balance: totalDebt,
-    freeAdvance: advInfo.freeTotal,
+    balance: summary.balance,
+    freeAdvance: summary.freeAdvance,
     eventsChrono: chrono,
     unpaidInvoices
   };
@@ -186,9 +185,10 @@ function openPaySelectedDebtsModal() {
   if (!targetRecs.length) return;
 
   const sName = debtsViewState.supplier || "";
-  const advInfo = getSupplierFreeAdvances(sName);
+  const summary = getSupplierDebtSummary(sName);
+  const freeAdv = summary.freeAdvance;
   const totalSum = +targetRecs.reduce((acc, r) => acc + (+r.amount_buy || 0), 0).toFixed(2);
-  const advApplied = +Math.min(totalSum, advInfo.freeTotal).toFixed(2);
+  const advApplied = +Math.min(totalSum, freeAdv).toFixed(2);
   const cashToPay = +Math.max(0, totalSum - advApplied).toFixed(2);
 
   const sumStr = formatJoNum(totalSum, 2);
@@ -217,19 +217,18 @@ function openPaySelectedDebtsModal() {
     </div>`;
 
   if (cashToPay <= 0) {
-    const advPayer = advInfo.items[0] ? (advInfo.items[0].rec.responsible || "Аванс") : "Аванс";
     openAppModal({
       title: "Закриття за рахунок авансу",
       bodyHtml: `
         ${infoBoxHtml}
         ${dateRowHtml}
-        <div style="font-size:13px; color:#15803d;">Накладні будуть повністю закриті за рахунок наявного авансу (без списання нових коштів із гаманця).</div>`,
+        <div style="font-size:13px; color:#15803d;">Обрані накладні отримають статус <b>Аванс</b> (без списання коштів із гаманця).</div>`,
       buttons: [
         {
           text: "Підтвердити",
           type: "green",
           primary: true,
-          onClick: () => confirmPaySelectedDebts(advPayer)
+          onClick: () => confirmPaySelectedDebts("")
         },
         {
           text: "Відміна",
@@ -247,12 +246,12 @@ function openPaySelectedDebtsModal() {
       : "width:100%; padding:9px 12px; font-size:14px; font-weight:600; text-align:center;";
 
     const userBtns = users.map(u => {
-      const safeUser = u.display_name.replace(/'/g, "\'");
+      const safeUser = u.display_name.replace(/'/g, "\\'");
       return `<button type="button" class="btn btn-blue" style="${btnStyle}" onclick="confirmPaySelectedDebts('${safeUser}')">${u.display_name}</button>`;
     }).join("");
 
     openAppModal({
-      title: "З чийого гаманця доплата?",
+      title: advApplied > 0 ? "З чийого гаманця доплата?" : "З чийого гаманця оплата?",
       bodyHtml: `
         ${infoBoxHtml}
         ${dateRowHtml}
@@ -268,7 +267,7 @@ function openPaySelectedDebtsModal() {
       bodyHtml: `
         ${infoBoxHtml}
         ${dateRowHtml}
-        <div style="font-size:13px; color:#475569;">Доплата <b>${cashStr} грн</b> буде списана з гаманця: <b>${payerName}</b></div>`,
+        <div style="font-size:13px; color:#475569;">${advApplied > 0 ? "Доплата" : "Сума"} <b>${cashStr} грн</b> буде списана з гаманця: <b>${payerName}</b></div>`,
       buttons: [
         {
           text: "Оплатити",
@@ -289,8 +288,15 @@ function openPaySelectedDebtsModal() {
 async function confirmPaySelectedDebts(payerName) {
   const payDateEl = document.getElementById("mBulkPayDate");
   const payDateIso = payDateEl ? payDateEl.value : new Date().toISOString().slice(0, 10);
-  if (!payDateIso) { alert("Вкажіть дату оплати!"); return; }
-  if (!payerName) { alert("Не визначено відповідального за оплату!"); return; }
+  if (!payDateIso) {
+    openAppModal({
+      title: "Помилка",
+      titleColor: "#dc2626",
+      bodyHtml: `<p style="margin:0;">Вкажіть дату оплати!</p>`,
+      buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
+    });
+    return;
+  }
 
   const ids = debtsViewState.selectedIds || [];
   const targetRecs = (journal || [])
@@ -299,61 +305,95 @@ async function confirmPaySelectedDebts(payerName) {
     .sort((a, b) => (a.op_date || "").localeCompare(b.op_date || "") || (a.id - b.id));
 
   const sName = debtsViewState.supplier || "";
-  const advInfo = getSupplierFreeAdvances(sName);
-  let advPool = advInfo.freeTotal;
+  const summary = getSupplierDebtSummary(sName);
+  const freeAdv = summary.freeAdvance;
+  const totalSum = +targetRecs.reduce((acc, r) => acc + (+r.amount_buy || 0), 0).toFixed(2);
+  const cashToPay = +Math.max(0, totalSum - freeAdv).toFixed(2);
 
-  let primaryAdvCode = null;
-  if (advPool > 0 && advInfo.items.length > 0) {
-    const firstAdv = advInfo.items[0].rec;
-    primaryAdvCode = firstAdv.link_group || ("adv_" + firstAdv.id);
-    for (const item of advInfo.items) {
-      if (item.rec.link_group !== primaryAdvCode) {
-        await db.from("journal").update({ link_group: primaryAdvCode }).eq("id", item.rec.id);
+  if (freeAdv <= 0) {
+    if (!payerName) return;
+    for (const rec of targetRecs) {
+      const invSum = +(+rec.amount_buy || 0).toFixed(2);
+      const totalSell = +rec.amount_sell || 0;
+      const userComm = stripAutoMarkupComment(rec.comment);
+      const newComment = buildBuyFullComment(totalSell, invSum, payDateIso, userComm);
+
+      const { error } = await db.from("journal").update({
+        responsible: payerName,
+        payment_status: "paid",
+        link_group: null,
+        comment: newComment
+      }).eq("id", rec.id);
+
+      if (error) {
+        openAppModal({
+          title: "Помилка оплати",
+          titleColor: "#dc2626",
+          bodyHtml: `<p style="margin:0;">${error.message}</p>`,
+          buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
+        });
+        return;
       }
     }
-    const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
-    const oldLinked = (journal || []).filter(j => j.supplier === sName && buyOps.includes(j.op_type) && j.link_group && advInfo.items.some(it => it.rec.link_group === j.link_group));
-    for (const oldInv of oldLinked) {
-      if (oldInv.link_group !== primaryAdvCode) {
-        await db.from("journal").update({ link_group: primaryAdvCode }).eq("id", oldInv.id);
+  } else {
+    if (cashToPay > 0) {
+      if (!payerName) return;
+      const payRow = {
+        op_date: payDateIso,
+        status: "posted",
+        op_type: "Опл. пост.",
+        outlet_from: null,
+        outlet_to: null,
+        responsible: payerName,
+        seller: null,
+        supplier: sName || null,
+        expense_category: null,
+        is_candy: null,
+        weight_kg: 0,
+        amount_cash: cashToPay,
+        amount_cashless: 0,
+        amount_buy: 0,
+        amount_sell: 0,
+        amount_sell_to: 0,
+        payment_status: null,
+        salary_accrued: 0,
+        link_group: null,
+        comment: ""
+      };
+      const { error: insErr } = await db.from("journal").insert(payRow);
+      if (insErr) {
+        openAppModal({
+          title: "Помилка збереження доплати",
+          titleColor: "#dc2626",
+          bodyHtml: `<p style="margin:0;">${insErr.message}</p>`,
+          buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
+        });
+        return;
       }
     }
-  }
 
-  for (const rec of targetRecs) {
-    const invSum = +(+rec.amount_buy || 0).toFixed(2);
-    let totalSell = +rec.amount_sell || 0;
-    if (rec.link_group) {
-      const pair = (journal || []).filter(j => j.link_group === rec.link_group);
-      totalSell = pair.reduce((acc, item) => acc + (+item.amount_sell || 0), 0);
-    }
+    for (const rec of targetRecs) {
+      const invSum = +(+rec.amount_buy || 0).toFixed(2);
+      const totalSell = +rec.amount_sell || 0;
+      const userComm = stripAutoMarkupComment(rec.comment);
+      const newComment = buildBuyFullComment(totalSell, invSum, payDateIso, userComm);
 
-    let usedAdvForThis = 0;
-    let invResp = payerName;
-    let invLink = rec.link_group || null;
+      const { error } = await db.from("journal").update({
+        responsible: "Аванс",
+        payment_status: "paid",
+        link_group: null,
+        comment: newComment
+      }).eq("id", rec.id);
 
-    if (advPool > 0) {
-      usedAdvForThis = +Math.min(invSum, advPool).toFixed(2);
-      advPool = +(advPool - usedAdvForThis).toFixed(2);
-      invLink = primaryAdvCode;
-      if (usedAdvForThis >= invSum && advInfo.items[0] && advInfo.items[0].rec.responsible) {
-        invResp = advInfo.items[0].rec.responsible;
+      if (error) {
+        openAppModal({
+          title: "Помилка оновлення накладної",
+          titleColor: "#dc2626",
+          bodyHtml: `<p style="margin:0;">${error.message}</p>`,
+          buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
+        });
+        return;
       }
-    }
-
-    const userComm = stripAutoMarkupComment(rec.comment);
-    const newComment = buildBuyFullComment(totalSell, invSum, payDateIso, userComm);
-
-    const { error } = await db.from("journal").update({
-      responsible: invResp,
-      payment_status: "paid",
-      link_group: invLink,
-      comment: newComment
-    }).eq("id", rec.id);
-
-    if (error) {
-      alert("Помилка оплати: " + error.message);
-      return;
     }
   }
 
@@ -396,7 +436,7 @@ function renderDebtsReport() {
 
     const balRound = Math.round(r.balance);
     const balColor = balRound > 0 ? "#dc2626" : (balRound < 0 ? "#16a34a" : "#0f172a");
-    const safeName = r.supplier.name.replace(/'/g, "\'");
+    const safeName = r.supplier.name.replace(/'/g, "\\'");
 
     const nameCellBg = isHist ? "background:#dbeafe;" : "";
     const balCellBg = isUnpaid ? "background:#fee2e2;" : "";
@@ -420,7 +460,7 @@ function renderDebtsReport() {
   if (debtsViewState.supplier) {
     const rep = reports.find(r => r.supplier.name === debtsViewState.supplier);
     if (rep) {
-      const safeName = rep.supplier.name.replace(/'/g, "\'");
+      const safeName = rep.supplier.name.replace(/'/g, "\\'");
       const sortBtnText = debtsViewState.sortOrder === "desc" ? "↓ Спочатку нові" : "↑ Спочатку старі";
       const hasDateFilter = !!(debtsViewState.dateFrom || debtsViewState.dateTo);
 
@@ -471,9 +511,16 @@ function renderDebtsReport() {
               const isPay = ev.type === "payment";
               const rowStyle = isPay ? "background:#fef9c3;" : "";
               const saldoColor = ev.saldo > 0 ? "#dc2626" : (ev.saldo < 0 ? "#16a34a" : "#0f172a");
+              const statusBadge = ev.type === "invoice"
+                ? (ev.isDebt
+                    ? `<span style="font-size:11px; color:#dc2626; font-weight:700;"> (Борг)</span>`
+                    : (ev.resp === "Аванс"
+                        ? `<span style="font-size:11px; color:#1d4ed8; font-weight:700;"> (Аванс)</span>`
+                        : `<span style="font-size:11px; color:#475569;"> (${ev.resp})</span>`))
+                : "";
               return `<tr style="${rowStyle}">
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap;">${fmtDate(ev.date)}</td>
-                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; ${ttBg}">${ttInfo.text}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; ${ttBg}">${ttInfo.text}${statusBadge}</td>
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:right; font-weight:600;">${ev.buyAmt > 0 ? formatJoNum(ev.buyAmt, 2) : "—"}</td>
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:right; font-weight:600; color:#15803d;">${ev.paidAmt > 0 ? formatJoNum(ev.paidAmt, 2) : "—"}</td>
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:center;">${ev.payDate || "—"}</td>
@@ -541,7 +588,7 @@ function renderDebtsReport() {
 
         const advBannerHtml = freeAdv > 0
           ? `<div style="margin-bottom:10px; padding:7px 10px; background:#f0fdf4; border:1px solid #86efac; border-radius:6px; font-size:13px; color:#15803d; font-weight:600; width:${isMob ? '100%' : 'max-content'}; min-width:${isMob ? '0' : '340px'};">
-               Вільний аванс постачальника: ${formatJoNum(freeAdv, 2)} грн (буде враховано при оплаті)
+               Вільний аванс постачальника: ${formatJoNum(freeAdv, 2)} грн
              </div>`
           : "";
 

@@ -23,7 +23,8 @@ const JO_HATCH_MAP = {
   "Виплата ЗП": ["tt1", "tt2", "supplier", "goods"],
   "Передача готівки": ["tt1", "tt2", "seller", "supplier", "goods"],
   "Передача коштів": ["tt1", "tt2", "seller", "supplier", "goods"],
-  "Аванс під товар": ["tt1", "tt2", "seller", "goods"],
+  "Опл. пост.": ["tt1", "tt2", "seller", "goods"],
+  "Оплата постачальнику": ["tt1", "tt2", "seller", "goods"],
   "Виведення коштів": ["tt1", "tt2", "seller", "supplier", "goods"],
   "Виведення прибутку": ["tt1", "tt2", "seller", "supplier", "goods"]
 };
@@ -37,6 +38,10 @@ function getJoEntityInfo(name, type, isMob) {
   if (name === "Борг") {
     const lbl = isMob ? "Б" : "Борг";
     return { text: `<b style="color:#dc2626">${lbl}</b>`, color: "" };
+  }
+  if (name === "Аванс") {
+    const lbl = isMob ? "А" : "Аванс";
+    return { text: `<b style="color:#1d4ed8">${lbl}</b>`, color: "" };
   }
   if (name === "Загальні" || name === "Загальні витрати") {
     return { text: isMob ? "Заг" : "Загальні", color: "" };
@@ -68,11 +73,11 @@ function getJoRowValues(j, isMob) {
   let sumNum = 0, goodsNum = 0;
 
   if (["Каса", "Каса б/г", "Спецціна", "Повернення боргу", "Стартовий залишок грошей"].includes(op)) sumNum = +j.amount_cash + +j.amount_cashless;
-  else if (["Витрата", "Виплата ЗП", "Виведення коштів", "Виведення прибутку", "Аванс під товар", "Оплата постачальнику"].includes(op) || isTransferOp) sumNum = -Math.abs(+j.amount_cash);
+  else if (["Витрата", "Виплата ЗП", "Виведення коштів", "Виведення прибутку", "Опл. пост.", "Оплата постачальнику"].includes(op) || isTransferOp) sumNum = -Math.abs(+j.amount_cash);
   else if (isBuyOp) sumNum = -Math.abs(+j.amount_buy);
 
   if (isBuyOp || op === "Стартовий залишок товару") {
-    goodsNum = +j.weight_kg > 0 ? +j.weight_kg : (+j.amount_sell > 0 ? +j.amount_sell : +j.amount_buy);
+    goodsNum = +j.amount_sell > 0 ? +j.amount_sell : (+j.weight_kg > 0 ? +j.weight_kg : +j.amount_buy);
   } else if (op === "Переміщення" || op === "Переміщення (грн)") {
     goodsNum = +j.weight_kg > 0 ? +j.weight_kg : +j.amount_sell;
   } else if (["Спецціна", "Списання", "Взяв додому"].includes(op)) {
@@ -92,7 +97,9 @@ function getJoRowValues(j, isMob) {
     commDisplay = `→ ${j.outlet_to}`;
   }
 
-  const opDisplay = op === "Передача готівки" ? "Передача коштів" : op;
+  let opDisplay = op;
+  if (op === "Передача готівки") opDisplay = "Передача коштів";
+  else if (op === "Оплата постачальнику") opDisplay = "Опл. пост.";
 
   return {
     date: fmtDate(j.op_date),
@@ -112,12 +119,11 @@ function getJoRowErrors(j, vals) {
   const op = j.op_type || "";
   if (!JO_HATCH_MAP[op]) return [];
   const hatched = JO_HATCH_MAP[op];
-  const isLinkedSubBuy = op === "Закупівля (грн)" && !!j.link_group && +j.amount_buy === 0;
   const errs = [];
   JO_COLS_DEF.forEach(c => {
     if (c.key === "comment" || hatched.includes(c.key)) return;
     if (c.key === "sum") {
-      if (!isLinkedSubBuy && vals.sumNum === 0) errs.push(c.key);
+      if (vals.sumNum === 0) errs.push(c.key);
     } else if (c.key === "goods") {
       if (vals.goodsNum === 0) errs.push(c.key);
     } else {

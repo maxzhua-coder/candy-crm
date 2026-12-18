@@ -53,7 +53,9 @@ function buildExpCategorySelectHtml(selectedCat) {
   });
 
   if (freqCats.length > 0 && otherCats.length > 0) {
-    html += `<option disabled>──────────────</option>`;
+    const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+    const divider = isMob ? "───────" : "──────────";
+    html += `<option disabled>${divider}</option>`;
   }
 
   otherCats.forEach(c => {
@@ -132,7 +134,15 @@ function openExpFormModal(targetName, rec) {
 
 async function saveExpOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (!op_date) { alert("Вкажіть дату операції!"); return; }
+  if (!op_date) {
+    openAppModal({
+      title: "Помилка",
+      titleColor: "#dc2626",
+      bodyHtml: `<p style="margin:0;">Вкажіть дату операції!</p>`,
+      buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
+    });
+    return;
+  }
 
   const trg = document.getElementById("mTarget").value;
   const cat = document.getElementById("mExpCat").value.trim();
@@ -140,53 +150,87 @@ async function saveExpOp(status) {
   const commRaw = document.getElementById("mComm").value.trim();
 
   if (!cat && !commRaw) {
-    alert("Оберіть статтю витрат або заповніть коментар!");
+    openAppModal({
+      title: "Помилка",
+      titleColor: "#dc2626",
+      bodyHtml: `<p style="margin:0;">Оберіть статтю витрат або заповніть коментар!</p>`,
+      buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
+    });
     return;
   }
 
   const respEl = document.getElementById("mResp");
   const resp = respEl ? respEl.value : (users[0] ? users[0].display_name : "");
 
-  if (users.length > 1 && respEl && !resp) {
-    if (!confirm("Ввести дані без відповідального?")) return;
-  }
+  const doSave = async () => {
+    let finalComment = "";
+    if (cat && commRaw && commRaw !== cat) finalComment = `${cat} // ${commRaw}`;
+    else if (cat) finalComment = cat;
+    else finalComment = commRaw;
 
-  let finalComment = "";
-  if (cat && commRaw && commRaw !== cat) finalComment = `${cat} // ${commRaw}`;
-  else if (cat) finalComment = cat;
-  else finalComment = commRaw;
+    const row = {
+      op_date,
+      status,
+      op_type: "Витрата",
+      outlet_from: trg,
+      outlet_to: null,
+      responsible: resp || null,
+      seller: null,
+      supplier: null,
+      expense_category: cat || null,
+      is_candy: null,
+      weight_kg: 0,
+      amount_cash: cash,
+      amount_cashless: 0,
+      amount_buy: 0,
+      amount_sell: 0,
+      amount_sell_to: 0,
+      payment_status: null,
+      salary_accrued: 0,
+      link_group: null,
+      comment: finalComment
+    };
 
-  const row = {
-    op_date,
-    status,
-    op_type: "Витрата",
-    outlet_from: trg,
-    outlet_to: null,
-    responsible: resp || null,
-    seller: null,
-    supplier: null,
-    expense_category: cat || null,
-    is_candy: null,
-    weight_kg: 0,
-    amount_cash: cash,
-    amount_cashless: 0,
-    amount_buy: 0,
-    amount_sell: 0,
-    amount_sell_to: 0,
-    payment_status: null,
-    salary_accrued: 0,
-    comment: finalComment
+    if (editingJournalId) {
+      const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
+      if (error) {
+        openAppModal({
+          title: "Помилка оновлення",
+          titleColor: "#dc2626",
+          bodyHtml: `<p style="margin:0;">${error.message}</p>`,
+          buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
+        });
+        return;
+      }
+    } else {
+      const { error } = await db.from("journal").insert(row);
+      if (error) {
+        openAppModal({
+          title: "Помилка збереження",
+          titleColor: "#dc2626",
+          bodyHtml: `<p style="margin:0;">${error.message}</p>`,
+          buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
+        });
+        return;
+      }
+    }
+
+    editingJournalId = null;
+    closeAppModal();
+    loadAll();
   };
 
-  if (editingJournalId) {
-    const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) { alert("Помилка оновлення: " + error.message); return; }
-  } else {
-    const { error } = await db.from("journal").insert(row);
-    if (error) { alert("Помилка збереження: " + error.message); return; }
+  if (users.length > 1 && respEl && !resp) {
+    openConfirmModal({
+      title: "Увага",
+      message: "Ввести дані без відповідального?",
+      okText: "Так",
+      cancelText: "Відміна",
+      danger: false,
+      onConfirm: doSave
+    });
+    return;
   }
 
-  editingJournalId = null;
-  closeAppModal();
-  loadAll();
+  await doSave();
 }

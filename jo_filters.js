@@ -1,11 +1,20 @@
 let joFilters = { dateFrom: "", dateTo: "", exactDate: "", cols: {} };
+let opMoreOpen = false;
+
+function toggleMoreOpsMenu() {
+  opMoreOpen = !opMoreOpen;
+  const box = document.getElementById("opMoreBox");
+  const btn = document.getElementById("opMoreBtn");
+  if (box) box.classList.toggle("hidden", !opMoreOpen);
+  if (btn) btn.innerText = opMoreOpen ? "Ще ▴" : "Ще ▾";
+}
 
 function getJoRawFilterVal(j, key) {
   let v = "";
   if (key === "op") v = j.op_type || "";
   else if (key === "tt1") v = (j.op_type === "Передача готівки" || j.op_type === "Передача коштів") ? "" : (j.outlet_from || j.outlet_to || "");
   else if (key === "tt2") v = (j.op_type === "Передача готівки" || j.op_type === "Передача коштів") ? "" : (j.outlet_to || "");
-  else if (key === "resp") v = (j.op_type === "Закупівля") ? (j.responsible || "Борг") : (j.responsible || j.outlet_from || "");
+  else if (key === "resp") v = (["Закупівля", "Закупівля (кг)", "Закупівля (грн)"].includes(j.op_type)) ? (j.responsible || "Борг") : (j.responsible || j.outlet_from || "");
   else if (key === "seller") v = j.seller || "";
   else if (key === "supplier") v = j.supplier || "";
   else if (key === "comment") v = j.comment || "";
@@ -52,16 +61,40 @@ document.addEventListener("click", (e) => {
 });
 
 function getOpButtonsHtml() {
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  if (!isMob) {
+    return `
+      <div class="btn-bar">
+        <button type="button" class="btn btn-blue" onclick="openModal('kasa')">Каса дня</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('buy')">Закупівля</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('exp')">Витрата</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('move')">Переміщення</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('salary')">Виплата ЗП</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('transfer')">Передача коштів</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('advance')">Платіж постачальнику</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('withdraw')">Виведення коштів</button>
+      </div>`;
+  }
+
+  const moveLabel = window.innerWidth < 365 ? "Переміщ." : "Переміщення";
+  const moreArrow = opMoreOpen ? "Ще ▴" : "Ще ▾";
+  const moreHiddenCls = opMoreOpen ? "" : "hidden";
+
   return `
-    <div class="btn-bar">
-      <button class="btn btn-blue" onclick="openModal('kasa')">Каса дня</button>
-      <button class="btn btn-blue" onclick="openModal('buy')">Закупівля</button>
-      <button class="btn btn-blue" onclick="openModal('move')">Переміщення</button>
-      <button class="btn btn-blue" onclick="openModal('exp')">Витрата</button>
-      <button class="btn btn-blue" onclick="openModal('salary')">Виплата ЗП</button>
-      <button class="btn btn-gray" onclick="openModal('transfer')">Передача коштів</button>
-      <button class="btn btn-gray" onclick="openModal('advance')">Аванс постачальнику</button>
-      <button class="btn btn-gray" onclick="openModal('withdraw')">Виведення коштів</button>
+    <div class="op-bar-mob">
+      <div class="op-row-main">
+        <button type="button" class="btn btn-blue op-btn-main" onclick="openModal('kasa')">Каса</button>
+        <button type="button" class="btn btn-blue op-btn-main" onclick="openModal('move')">${moveLabel}</button>
+        <button type="button" class="btn btn-blue op-btn-main" onclick="openModal('exp')">Витрати</button>
+        <button type="button" id="opMoreBtn" class="btn btn-blue op-btn-more" onclick="toggleMoreOpsMenu()">${moreArrow}</button>
+      </div>
+      <div id="opMoreBox" class="op-more-grid ${moreHiddenCls}">
+        <button type="button" class="btn btn-blue" onclick="openModal('buy')">Закупівля</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('salary')">Виплата ЗП</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('transfer')">Передача коштів</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('advance')">Опл. пост.</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('withdraw')">Виведення коштів</button>
+      </div>
     </div>`;
 }
 

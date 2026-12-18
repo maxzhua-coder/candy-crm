@@ -66,7 +66,7 @@ function openEditOpModal(id) {
     openTransferModal(rec);
     return;
   }
-  if (op === "Аванс під товар") {
+  if (op === "Опл. пост." || op === "Оплата постачальнику") {
     openAdvanceFormModal(rec.supplier || "", rec);
     return;
   }
@@ -135,7 +135,7 @@ function openModal(type, rec) {
     { v: "Списання", l: "Списання товару (брак/просрочка)" },
     { v: "Взяв додому", l: "Взяв партнер додому (товар)" },
     { v: "Передача готівки", l: "Передача готівки між партнерами" },
-    { v: "Аванс під товар", l: "Аванс під товар (гроші в борг)" },
+    { v: "Опл. пост.", l: "Платіж постачальнику" },
     { v: "Виведення коштів", l: "Виведення коштів" },
     { v: "Стартовий залишок грошей", l: "Стартовий залишок грошей" },
     { v: "Стартовий залишок товару", l: "Стартовий залишок товару" }
@@ -152,7 +152,7 @@ function openModal(type, rec) {
       val2 = (+rec.weight_kg > 0 && +rec.amount_cash > 0) ? +(+rec.amount_cash / +rec.weight_kg).toFixed(2) : 0;
     } else if (curSpec === "Передача готівки") {
       defFrom = rec.outlet_from || ""; defTo = rec.outlet_to || ""; val1 = rec.amount_cash || 0;
-    } else if (curSpec === "Аванс під товар") {
+    } else if (curSpec === "Опл. пост." || curSpec === "Оплата постачальнику") {
       defFrom = rec.responsible || ""; defTo = rec.supplier || ""; val1 = rec.amount_cash || 0;
     } else if (["Виведення коштів", "Виведення прибутку", "Стартовий залишок грошей"].includes(curSpec)) {
       defFrom = rec.responsible || ""; val1 = rec.amount_cash || 0;
@@ -203,6 +203,7 @@ async function saveOp(type, status) {
     amount_cash: 0, amount_cashless: 0,
     amount_buy: 0, amount_sell: 0, amount_sell_to: 0,
     payment_status: null, salary_accrued: 0,
+    link_group: null,
     comment: document.getElementById("mComm") ? document.getElementById("mComm").value.trim() : ""
   };
 
@@ -221,7 +222,7 @@ async function saveOp(type, status) {
       row = { ...row, op_type: st, outlet_from: f, responsible: t || null, weight_kg: c, amount_sell: baseS, amount_buy: +(baseS / getCoef(f)).toFixed(2) };
     } else if (st === "Передача готівки") {
       row = { ...row, op_type: st, outlet_from: f, outlet_to: t, amount_cash: c };
-    } else if (st === "Аванс під товар") {
+    } else if (st === "Опл. пост.") {
       row = { ...row, op_type: st, responsible: f || null, supplier: t, amount_cash: c };
     } else if (["Виведення коштів", "Виведення прибутку", "Стартовий залишок грошей"].includes(st)) {
       row = { ...row, op_type: st, responsible: f || null, amount_cash: c };

@@ -3,33 +3,7 @@ function renderDashboard() {
   const drafts = journal.filter(j => j.status === "draft").length;
   document.getElementById("draftBadge").innerText = drafts > 0 ? `(${drafts})` : "";
   const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
-  const payOps = ["Аванс під товар", "Оплата постачальнику"];
-
-  const advGroups = new Map();
-  posted.forEach(j => {
-    if (j.link_group && payOps.includes(j.op_type)) {
-      const cur = advGroups.get(j.link_group) || { advTotal: 0, invoices: [] };
-      cur.advTotal += (+j.amount_cash || 0);
-      advGroups.set(j.link_group, cur);
-    }
-  });
-  posted.forEach(j => {
-    if (j.link_group && advGroups.has(j.link_group) && buyOps.includes(j.op_type)) {
-      advGroups.get(j.link_group).invoices.push(j);
-    }
-  });
-
-  const invAdvCovered = new Map();
-  advGroups.forEach(grp => {
-    let pool = +grp.advTotal.toFixed(2);
-    const sortedInvs = grp.invoices.slice().sort((a, b) => (a.op_date || "").localeCompare(b.op_date || "") || (a.id - b.id));
-    sortedInvs.forEach(inv => {
-      const amt = +(+inv.amount_buy || 0).toFixed(2);
-      const cov = +Math.min(amt, pool).toFixed(2);
-      pool = +(pool - cov).toFixed(2);
-      invAdvCovered.set(inv.id, cov);
-    });
-  });
+  const payOps = ["Опл. пост.", "Оплата постачальнику"];
 
   let totalCash = 0, cashHtml = "";
   users.forEach(u => {
@@ -42,13 +16,11 @@ function renderDashboard() {
       if (j.outlet_to === p && j.op_type === "Передача готівки") {
         c += +j.amount_cash;
       }
-      if (j.responsible === p && ["Витрата", "Виплата ЗП", "Виведення прибутку", "Виведення коштів", "Аванс під товар", "Оплата постачальнику"].includes(j.op_type)) {
+      if (j.responsible === p && ["Витрата", "Виплата ЗП", "Виведення прибутку", "Виведення коштів", ...payOps].includes(j.op_type)) {
         c -= +j.amount_cash;
       }
       if (j.responsible === p && buyOps.includes(j.op_type)) {
-        const covered = invAdvCovered.get(j.id) || 0;
-        const netPaid = Math.max(0, (+j.amount_buy || 0) - covered);
-        c -= netPaid;
+        c -= (+j.amount_buy || 0);
       }
       if (j.outlet_from === p && j.op_type === "Передача готівки") {
         c -= +j.amount_cash;
