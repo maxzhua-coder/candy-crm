@@ -1,6 +1,6 @@
 function openKasaSelectOutletModal() {
   if (!outlets.length) {
-    alert("Спочатку додайте хоча б одну торгову точку в Довідниках!");
+    showAlertModal("Спочатку додайте хоча б одну торгову точку в Довідниках!", "Немає торгових точок");
     return;
   }
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
@@ -9,7 +9,7 @@ function openKasaSelectOutletModal() {
     : "width:100%; padding:9px 12px; font-size:14px; font-weight:600; text-align:center;";
 
   const ttBtns = outlets.map(o => {
-    const safeName = o.name.replace(/'/g, "\\'");
+    const safeName = o.name.replace(/'/g, "\'");
     return `<button type="button" class="btn btn-blue" style="${btnStyle}" onclick="openKasaFormModal('${safeName}')">${o.name}</button>`;
   }).join("");
 
@@ -120,7 +120,7 @@ function openKasaFormModal(ttName, rec) {
 
 async function saveKasaOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (!op_date) { alert("Вкажіть дату операції!"); return; }
+  if (!op_date) { showAlertModal("Вкажіть дату операції!"); return; }
 
   const tt = document.getElementById("mTt").value;
   const ttObj = allOutlets.find(o => o.name === tt) || {};
@@ -138,22 +138,49 @@ async function saveKasaOp(status) {
   const commEl = document.getElementById("mComm");
   const comm = commEl ? commEl.value.trim() : "";
 
-  if (users.length > 1 && respEl && !resp && (cash > 0 || fee > 0 || cashless === 0)) {
-    if (!confirm("Ввести дані без відповідально?")) return;
-  }
+  const doSave = async () => {
+    const totalRev = cash + cashless;
+    const zp = calcSellerShiftZp(seller, op_date, totalRev);
+    const coef = getCoef(tt);
 
-  const totalRev = cash + cashless;
-  const zp = calcSellerShiftZp(seller, op_date, totalRev);
-  const coef = getCoef(tt);
+    if (editingJournalId) {
+      const editOpType = document.getElementById("mEditOpType").value || "Каса";
+      const isCl = editOpType === "Каса б/г";
+      const rev = isCl ? cashless : cash;
+      const row = {
+        op_date,
+        status,
+        op_type: editOpType,
+        outlet_from: tt,
+        outlet_to: null,
+        responsible: resp || null,
+        seller: seller || null,
+        supplier: null,
+        expense_category: null,
+        is_candy: null,
+        weight_kg: 0,
+        amount_cash: isCl ? 0 : cash,
+        amount_cashless: isCl ? cashless : 0,
+        amount_buy: +(rev / coef).toFixed(2),
+        amount_sell: 0,
+        amount_sell_to: 0,
+        payment_status: null,
+        salary_accrued: zp,
+        link_group: null,
+        comment: comm
+      };
+      const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
+      if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
+      editingJournalId = null;
+      closeAppModal();
+      loadAll();
+      return;
+    }
 
-  if (editingJournalId) {
-    const editOpType = document.getElementById("mEditOpType").value || "Каса";
-    const isCl = editOpType === "Каса б/г";
-    const rev = isCl ? cashless : cash;
-    const row = {
+    const rowsToInsert = [];
+    const baseRow = {
       op_date,
       status,
-      op_type: editOpType,
       outlet_from: tt,
       outlet_to: null,
       responsible: resp || null,
@@ -162,105 +189,92 @@ async function saveKasaOp(status) {
       expense_category: null,
       is_candy: null,
       weight_kg: 0,
-      amount_cash: isCl ? 0 : cash,
-      amount_cashless: isCl ? cashless : 0,
-      amount_buy: +(rev / coef).toFixed(2),
+      amount_cash: 0,
+      amount_cashless: 0,
+      amount_buy: 0,
       amount_sell: 0,
       amount_sell_to: 0,
       payment_status: null,
-      salary_accrued: zp,
-      comment: comm
+      salary_accrued: 0,
+      link_group: null,
+      comment: ""
     };
-    const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) { alert("Помилка оновлення: " + error.message); return; }
-    editingJournalId = null;
+
+    if (cash > 0 || cashless === 0) {
+      rowsToInsert.push({
+        ...baseRow,
+        op_type: "Каса",
+        amount_cash: cash,
+        amount_buy: +(cash / coef).toFixed(2),
+        salary_accrued: zp,
+        comment: ""
+      });
+    }
+
+    if (cashless > 0) {
+      const clOwner = termResp || resp || null;
+      rowsToInsert.push({
+        ...baseRow,
+        op_type: "Каса б/г",
+        responsible: clOwner,
+        amount_cashless: cashless,
+        amount_buy: +(cashless / coef).toFixed(2),
+        salary_accrued: cash > 0 ? 0 : zp,
+        comment: ""
+      });
+
+      if (feePct > 0) {
+        const bankFee = +(cashless * feePct / 100).toFixed(2);
+        if (bankFee > 0) {
+          const cats = Array.isArray(expenseCategories) ? expenseCategories : [];
+          const bankCat = cats.find(c => !!c.is_cashless_fee)
+            || cats.find(c => /банк|еквайр|термінал|коміс/i.test(c.name))
+            || null;
+          const catName = bankCat ? bankCat.name : null;
+
+          rowsToInsert.push({
+            ...baseRow,
+            op_type: "Витрата",
+            responsible: clOwner,
+            seller: null,
+            expense_category: catName,
+            amount_cash: bankFee,
+            comment: catName || "Комісія банку"
+          });
+        }
+      }
+    }
+
+    if (fee > 0) {
+      const hasPlaceCat = Array.isArray(expenseCategories) && expenseCategories.some(c => c.name === "Місце");
+      rowsToInsert.push({
+        ...baseRow,
+        op_type: "Витрата",
+        seller: null,
+        expense_category: hasPlaceCat ? "Місце" : null,
+        amount_cash: fee,
+        comment: "Місце"
+      });
+    }
+
+    const { error } = await db.from("journal").insert(rowsToInsert);
+    if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
+
     closeAppModal();
     loadAll();
+  };
+
+  if (users.length > 1 && respEl && !resp && (cash > 0 || fee > 0 || cashless === 0)) {
+    openConfirmModal({
+      title: "Увага",
+      message: "Ввести дані без відповідально?",
+      okText: "Так",
+      cancelText: "Відміна",
+      danger: false,
+      onConfirm: doSave
+    });
     return;
   }
 
-  const rowsToInsert = [];
-  const baseRow = {
-    op_date,
-    status,
-    outlet_from: tt,
-    outlet_to: null,
-    responsible: resp || null,
-    seller: seller || null,
-    supplier: null,
-    expense_category: null,
-    is_candy: null,
-    weight_kg: 0,
-    amount_cash: 0,
-    amount_cashless: 0,
-    amount_buy: 0,
-    amount_sell: 0,
-    amount_sell_to: 0,
-    payment_status: null,
-    salary_accrued: 0,
-    comment: ""
-  };
-
-  if (cash > 0 || cashless === 0) {
-    rowsToInsert.push({
-      ...baseRow,
-      op_type: "Каса",
-      amount_cash: cash,
-      amount_buy: +(cash / coef).toFixed(2),
-      salary_accrued: zp,
-      comment: ""
-    });
-  }
-
-  if (cashless > 0) {
-    const clOwner = termResp || resp || null;
-    rowsToInsert.push({
-      ...baseRow,
-      op_type: "Каса б/г",
-      responsible: clOwner,
-      amount_cashless: cashless,
-      amount_buy: +(cashless / coef).toFixed(2),
-      salary_accrued: cash > 0 ? 0 : zp,
-      comment: ""
-    });
-
-    if (feePct > 0) {
-      const bankFee = +(cashless * feePct / 100).toFixed(2);
-      if (bankFee > 0) {
-        const cats = Array.isArray(expenseCategories) ? expenseCategories : [];
-        const bankCat = cats.find(c => !!c.is_cashless_fee)
-          || cats.find(c => /банк|еквайр|термінал|коміс/i.test(c.name))
-          || null;
-        const catName = bankCat ? bankCat.name : null;
-
-        rowsToInsert.push({
-          ...baseRow,
-          op_type: "Витрата",
-          responsible: clOwner,
-          seller: null,
-          expense_category: catName,
-          amount_cash: bankFee,
-          comment: catName || "Комісія банку"
-        });
-      }
-    }
-  }
-
-  if (fee > 0) {
-    const hasPlaceCat = Array.isArray(expenseCategories) && expenseCategories.some(c => c.name === "Місце");
-    rowsToInsert.push({
-      ...baseRow,
-      op_type: "Витрата",
-      seller: null,
-      expense_category: hasPlaceCat ? "Місце" : null,
-      amount_cash: fee,
-      comment: "Місце"
-    });
-  }
-
-  const { error } = await db.from("journal").insert(rowsToInsert);
-  if (error) { alert("Помилка збереження: " + error.message); return; }
-
-  closeAppModal();
-  loadAll();
+  await doSave();
 }

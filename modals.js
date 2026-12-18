@@ -66,12 +66,20 @@ function openEditOpModal(id) {
     openTransferModal(rec);
     return;
   }
-  if (op === "Опл. пост." || op === "Оплата постачальнику") {
+  if (op === "Опл. пост." || op === "Аванс під товар" || op === "Оплата постачальнику") {
     openAdvanceFormModal(rec.supplier || "", rec);
     return;
   }
   if (op === "Виведення коштів" || op === "Виведення прибутку") {
     openWithdrawModal(rec);
+    return;
+  }
+  if (op === "Спецціна") {
+    openSpecPriceFormModal(rec.outlet_from || "", rec);
+    return;
+  }
+  if (op === "Списання" || op === "Списання (грн)") {
+    openWriteoffFormModal(rec.outlet_from || "", rec);
     return;
   }
   openModal("spec", rec);
@@ -123,6 +131,16 @@ function openModal(type, rec) {
     openWithdrawModal(rec);
     return;
   }
+  if (type === "specprice") {
+    if (rec) openSpecPriceFormModal(rec.outlet_from || "", rec);
+    else openSpecSelectOutletModal("specprice");
+    return;
+  }
+  if (type === "writeoff") {
+    if (rec) openWriteoffFormModal(rec.outlet_from || "", rec);
+    else openSpecSelectOutletModal("writeoff");
+    return;
+  }
 
   editingJournalId = rec ? rec.id : null;
   const today = new Date().toISOString().slice(0, 10);
@@ -152,7 +170,7 @@ function openModal(type, rec) {
       val2 = (+rec.weight_kg > 0 && +rec.amount_cash > 0) ? +(+rec.amount_cash / +rec.weight_kg).toFixed(2) : 0;
     } else if (curSpec === "Передача готівки") {
       defFrom = rec.outlet_from || ""; defTo = rec.outlet_to || ""; val1 = rec.amount_cash || 0;
-    } else if (curSpec === "Опл. пост." || curSpec === "Оплата постачальнику") {
+    } else if (curSpec === "Опл. пост." || curSpec === "Аванс під товар") {
       defFrom = rec.responsible || ""; defTo = rec.supplier || ""; val1 = rec.amount_cash || 0;
     } else if (["Виведення коштів", "Виведення прибутку", "Стартовий залишок грошей"].includes(curSpec)) {
       defFrom = rec.responsible || ""; val1 = rec.amount_cash || 0;
@@ -190,9 +208,11 @@ async function saveOp(type, status) {
   if (type === "transfer") { await saveTransferOp(status); return; }
   if (type === "advance") { await saveAdvanceOp(status); return; }
   if (type === "withdraw") { await saveWithdrawOp(status); return; }
+  if (type === "specprice") { await saveSpecPriceOp(status); return; }
+  if (type === "writeoff") { await saveWriteoffOp(status); return; }
 
   const op_date = document.getElementById("mDate").value;
-  if (!op_date) { alert("Вкажіть дату операції!"); return; }
+  if (!op_date) { showAlertModal("Вкажіть дату операції!"); return; }
 
   let row = {
     op_date, status,
@@ -233,10 +253,10 @@ async function saveOp(type, status) {
 
   if (editingJournalId) {
     const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) { alert("Помилка оновлення: " + error.message); return; }
+    if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
   } else {
     const { error } = await db.from("journal").insert(row);
-    if (error) { alert("Помилка збереження: " + error.message); return; }
+    if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
   }
 
   editingJournalId = null;

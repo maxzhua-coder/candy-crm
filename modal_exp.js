@@ -5,7 +5,7 @@ function openExpSelectOutletModal() {
     : "width:100%; padding:9px 12px; font-size:14px; font-weight:600; text-align:center;";
 
   const ttBtns = outlets.map(o => {
-    const safeName = o.name.replace(/'/g, "\\'");
+    const safeName = o.name.replace(/'/g, "\'");
     return `<button type="button" class="btn btn-blue" style="${btnStyle}" onclick="openExpFormModal('${safeName}')">${o.name}</button>`;
   }).join("");
 
@@ -31,6 +31,7 @@ function makeExpRowInline(label, controlHtml, extraClass) {
 }
 
 function buildExpCategorySelectHtml(selectedCat) {
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   const allCats = (typeof expenseCategories !== "undefined" && Array.isArray(expenseCategories))
     ? expenseCategories.slice()
     : [];
@@ -53,9 +54,8 @@ function buildExpCategorySelectHtml(selectedCat) {
   });
 
   if (freqCats.length > 0 && otherCats.length > 0) {
-    const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
-    const divider = isMob ? "───────" : "──────────";
-    html += `<option disabled>${divider}</option>`;
+    const sepLine = isMob ? "───────" : "──────────";
+    html += `<option disabled>${sepLine}</option>`;
   }
 
   otherCats.forEach(c => {
@@ -135,12 +135,7 @@ function openExpFormModal(targetName, rec) {
 async function saveExpOp(status) {
   const op_date = document.getElementById("mDate").value;
   if (!op_date) {
-    openAppModal({
-      title: "Помилка",
-      titleColor: "#dc2626",
-      bodyHtml: `<p style="margin:0;">Вкажіть дату операції!</p>`,
-      buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-    });
+    showAlertModal("Вкажіть дату операції!");
     return;
   }
 
@@ -150,12 +145,7 @@ async function saveExpOp(status) {
   const commRaw = document.getElementById("mComm").value.trim();
 
   if (!cat && !commRaw) {
-    openAppModal({
-      title: "Помилка",
-      titleColor: "#dc2626",
-      bodyHtml: `<p style="margin:0;">Оберіть статтю витрат або заповніть коментар!</p>`,
-      buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-    });
+    showAlertModal("Оберіть статтю витрат або заповніть коментар!");
     return;
   }
 
@@ -193,26 +183,10 @@ async function saveExpOp(status) {
 
     if (editingJournalId) {
       const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-      if (error) {
-        openAppModal({
-          title: "Помилка оновлення",
-          titleColor: "#dc2626",
-          bodyHtml: `<p style="margin:0;">${error.message}</p>`,
-          buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-        });
-        return;
-      }
+      if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
     } else {
       const { error } = await db.from("journal").insert(row);
-      if (error) {
-        openAppModal({
-          title: "Помилка збереження",
-          titleColor: "#dc2626",
-          bodyHtml: `<p style="margin:0;">${error.message}</p>`,
-          buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-        });
-        return;
-      }
+      if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
     }
 
     editingJournalId = null;

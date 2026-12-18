@@ -525,19 +525,28 @@ function deleteExpGroupDraft(groupName) {
       if (journal.some(j => j.expense_category === orig.name)) hasOps = true;
     }
   });
-  if (hasOps) { if (!confirm(`По статтях групи "${groupName}" є операції в журналі. Перенести всю групу в архів (UD_)?`)) return; }
-  else { if (!confirm(`Видалити групу "${groupName}" разом з усіма статтями (${grpItems.length} шт.)?`)) return; }
-  grpItems.forEach(item => {
-    if (item._isNew) { item._toHardDelete = true; }
-    else {
-      const orig = (fullExpensesCache || []).find(o => o.id === item.id) || item;
-      if (journal.some(j => j.expense_category === orig.name)) item.is_active = false;
-      else item._toHardDelete = true;
+  openConfirmModal({
+    title: hasOps ? "Перенести в архів?" : "Видалення групи",
+    message: hasOps
+      ? `По статтях групи "${groupName}" є операції в журналі. Перенести всю групу в архів (UD_)?`
+      : `Видалити групу "${groupName}" разом з усіма статтями (${grpItems.length} шт.)?`,
+    okText: hasOps ? "В архів" : "Видалити",
+    cancelText: "Відміна",
+    danger: !hasOps,
+    onConfirm: () => {
+      grpItems.forEach(item => {
+        if (item._isNew) { item._toHardDelete = true; }
+        else {
+          const orig = (fullExpensesCache || []).find(o => o.id === item.id) || item;
+          if (journal.some(j => j.expense_category === orig.name)) item.is_active = false;
+          else item._toHardDelete = true;
+        }
+      });
+      draftExpenses = draftExpenses.filter(c => !(c._isNew && c._toHardDelete));
+      draftExtraGroups = draftExtraGroups.filter(g => g !== groupName);
+      renderSettings();
     }
   });
-  draftExpenses = draftExpenses.filter(c => !(c._isNew && c._toHardDelete));
-  draftExtraGroups = draftExtraGroups.filter(g => g !== groupName);
-  renderSettings();
 }
 
 function deleteExpenseDraft(id) {
@@ -545,9 +554,19 @@ function deleteExpenseDraft(id) {
   if (!item) return;
   if (item._isNew) { draftExpenses = draftExpenses.filter(c => String(c.id) !== String(id)); renderSettings(); return; }
   const orig = (fullExpensesCache || []).find(o => o.id === item.id) || item;
-  if (journal.some(j => j.expense_category === orig.name)) {
-    if (confirm(`По "${item.name}" є операції. Перенести в архів (UD_)?`)) { item.is_active = false; renderSettings(); }
-  } else if (confirm(`Видалити "${item.name}"?`)) { item._toHardDelete = true; renderSettings(); }
+  const hasOps = journal.some(j => j.expense_category === orig.name);
+  openConfirmModal({
+    title: hasOps ? "Перенести в архів?" : "Видалення статті",
+    message: hasOps ? `По "${item.name}" є операції. Перенести в архів (UD_)?` : `Видалити "${item.name}"?`,
+    okText: hasOps ? "В архів" : "Видалити",
+    cancelText: "Відміна",
+    danger: !hasOps,
+    onConfirm: () => {
+      if (hasOps) item.is_active = false;
+      else item._toHardDelete = true;
+      renderSettings();
+    }
+  });
 }
 
 function restoreExpenseDraft(id) {
@@ -559,13 +578,29 @@ function hardDeleteExpenseDraft(id) {
   const item = draftExpenses.find(c => String(c.id) === String(id));
   if (!item) return;
   const orig = (fullExpensesCache || []).find(o => o.id === item.id) || item;
-  if (journal.some(j => j.expense_category === orig.name)) { alert(`Неможливо знищити "${item.name}", оскільки в журналі є операції!`); return; }
-  if (confirm("Знищити запис назавжди?")) { item._toHardDelete = true; renderSettings(); }
+  if (journal.some(j => j.expense_category === orig.name)) {
+    showAlertModal(`Неможливо знищити "${item.name}", оскільки в журналі є операції!`, "Помилка");
+    return;
+  }
+  openConfirmModal({
+    title: "Знищення запису",
+    message: "Знищити запис назавжди?",
+    okText: "Знищити",
+    cancelText: "Відміна",
+    danger: true,
+    onConfirm: () => {
+      item._toHardDelete = true;
+      renderSettings();
+    }
+  });
 }
 
 async function saveAllExpenses() {
   for (const c of draftExpenses) {
-    if (!c._toHardDelete && (!(c.group_name || "").trim() || !c.name.trim())) { alert("Назва групи та статті не можуть бути порожніми!"); return; }
+    if (!c._toHardDelete && (!(c.group_name || "").trim() || !c.name.trim())) {
+      showAlertModal("Назва групи та статті не можуть бути порожніми!");
+      return;
+    }
   }
   for (const c of draftExpenses) {
     const newGroup = (c.group_name || "Інші витрати").trim(), newName = c.name.trim();
@@ -573,7 +608,7 @@ async function saveAllExpenses() {
     if (c._isNew) {
       if (!c._toHardDelete) {
         const { error } = await db.from("expense_categories").insert({ group_name: newGroup, name: newName, is_active: true, is_frequent: isFreq, is_cashless_fee: isFee });
-        if (error) { alert(`Помилка для "${newName}": така назва вже існує!`); return; }
+        if (error) { showAlertModal(`Помилка для "${newName}": така назва вже існує!`); return; }
       }
       continue;
     }
@@ -582,7 +617,7 @@ async function saveAllExpenses() {
     const origGroup = (orig && orig.group_name ? orig.group_name : "Інші витрати").trim(), newActive = c.is_active !== false;
     if (orig && (orig.name !== newName || origGroup !== newGroup || !!orig.is_frequent !== isFreq || !!orig.is_cashless_fee !== isFee || (orig.is_active !== false) !== newActive)) {
       const { error } = await db.from("expense_categories").update({ group_name: newGroup, name: newName, is_active: newActive, is_frequent: isFreq, is_cashless_fee: isFee }).eq("id", c.id);
-      if (error) { alert(`Помилка для "${newName}": така назва вже існує!`); return; }
+      if (error) { showAlertModal(`Помилка для "${newName}": така назва вже існує!`); return; }
       if (orig.name !== newName && journal.some(j => j.expense_category === orig.name)) await db.from("journal").update({ expense_category: newName }).eq("expense_category", orig.name);
     }
   }

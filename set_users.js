@@ -162,15 +162,18 @@ function deleteUserDraft(id) {
   }
   const orig = allUsers.find(o => o.id === item.id) || item;
   const hasOps = journal.some(j => j.responsible === orig.display_name || j.outlet_from === orig.display_name || j.outlet_to === orig.display_name);
-  if (hasOps) {
-    if (confirm(`По "${item.display_name}" є операції. Перенести в архів (UD_)?`)) {
-      item.is_active = false;
+  openConfirmModal({
+    title: hasOps ? "Перенести в архів?" : "Видалення користувача",
+    message: hasOps ? `По "${item.display_name}" є операції. Перенести в архів (UD_)?` : `Видалити "${item.display_name}"?`,
+    okText: hasOps ? "В архів" : "Видалити",
+    cancelText: "Відміна",
+    danger: !hasOps,
+    onConfirm: () => {
+      if (hasOps) item.is_active = false;
+      else item._toHardDelete = true;
       renderSettings();
     }
-  } else if (confirm(`Видалити "${item.display_name}"?`)) {
-    item._toHardDelete = true;
-    renderSettings();
-  }
+  });
 }
 
 function restoreUserDraft(id) {
@@ -185,20 +188,27 @@ function hardDeleteUserDraft(id) {
   if (!item) return;
   const orig = allUsers.find(o => o.id === item.id) || item;
   if (journal.some(j => j.responsible === orig.display_name || j.outlet_from === orig.display_name || j.outlet_to === orig.display_name)) {
-    alert(`Неможливо знищити "${item.display_name}", оскільки в журналі є операції!`);
+    showAlertModal(`Неможливо знищити "${item.display_name}", оскільки в журналі є операції!`, "Помилка");
     return;
   }
-  if (confirm("Знищити запис назавжди?")) {
-    item._toHardDelete = true;
-    renderSettings();
-  }
+  openConfirmModal({
+    title: "Знищення запису",
+    message: "Знищити запис назавжди?",
+    okText: "Знищити",
+    cancelText: "Відміна",
+    danger: true,
+    onConfirm: () => {
+      item._toHardDelete = true;
+      renderSettings();
+    }
+  });
 }
 
 async function saveAllUsers() {
   syncUsersDraftInputs();
   for (const u of draftUsers) {
     if (!u._toHardDelete && (!u.display_name.trim() || !u.username.trim())) {
-      alert("Ім'я та логін користувача не можуть бути порожніми!");
+      showAlertModal("Ім'я та логін користувача не можуть бути порожніми!");
       return;
     }
   }
@@ -215,7 +225,7 @@ async function saveAllUsers() {
           role: u.role,
           is_active: true
         });
-        if (error) { alert(`Помилка для ${u.display_name}: такий логін вже існує!`); return; }
+        if (error) { showAlertModal(`Помилка для ${u.display_name}: такий логін вже існує!`); return; }
       }
       continue;
     }
@@ -236,7 +246,7 @@ async function saveAllUsers() {
         role: u.role,
         is_active: u.is_active
       }).eq("id", u.id);
-      if (error) { alert(`Помилка для ${newName}: логін зайнятий!`); return; }
+      if (error) { showAlertModal(`Помилка для ${newName}: логін зайнятий!`); return; }
     }
   }
 

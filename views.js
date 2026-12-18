@@ -13,6 +13,9 @@ function renderJournal(keepDropOpen) {
         commentCellStyle: "white-space:normal; word-break:break-word;"
       };
 
+  const sortOrder = (joFilters && joFilters.sortOrder) || "asc";
+  const sortBtnText = sortOrder === "desc" ? "↓ Спочатку нові" : "↑ Спочатку старі";
+
   const rows = journal
     .filter(j => {
       if (st === "errors") { if (getJoRowErrors(j, getJoRowValues(j, false)).length === 0) return false; }
@@ -27,7 +30,10 @@ function renderJournal(keepDropOpen) {
       return true;
     })
     .slice()
-    .sort((a, b) => (a.op_date || "").localeCompare(b.op_date || "") || (a.id - b.id));
+    .sort((a, b) => {
+      const cmp = (a.op_date || "").localeCompare(b.op_date || "") || (a.id - b.id);
+      return sortOrder === "desc" ? -cmp : cmp;
+    });
 
   const visCols = getJoVisibleCols();
   const isAdmin = curUser && curUser.role === "admin";
@@ -111,6 +117,7 @@ function renderJournal(keepDropOpen) {
         <option value="deleted" ${st==='deleted'?'selected':''}>Видалені (Червоні)</option>
         <option value="errors" ${st==='errors'?'selected':''}>З помилками</option>
       </select>
+      <button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:13px;" onclick="toggleJoSortOrder()">${sortBtnText}</button>
       <div id="joColsWrap" style="position:relative; display:inline-block;">
         <button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:13px;" onclick="toggleJoColsMenu(event)">Стовпці ▾</button>
         <div id="joColsDrop" class="${keepDropOpen ? '' : 'hidden'}" style="position:absolute; top:100%; left:0; margin-top:4px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:6px 4px; box-shadow:0 4px 12px rgba(0,0,0,0.12); z-index:50; min-width:185px;">${colsChecks}</div>

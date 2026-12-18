@@ -146,7 +146,10 @@ function addOutletToDraft() {
 
 function openAddPriceModal() {
   syncPricesDraftInputs();
-  if (!outlets.length) return alert("Спочатку додайте хоча б одну торгову точку!");
+  if (!outlets.length) {
+    showAlertModal("Спочатку додайте хоча б одну торгову точку!", "Немає торгових точок");
+    return;
+  }
   const ttOpts = outlets.map(o => `<option value="${o.id}">${o.name}</option>`).join("");
   const today = new Date().toISOString().slice(0, 10);
   openAppModal({
@@ -300,16 +303,22 @@ function deleteOutletDraft(id) {
   }
   const orig = allOutlets.find(x => x.id === item.id) || item;
   const hasOps = journal.some(j => j.outlet_from === orig.name || j.outlet_to === orig.name);
-  if (hasOps) {
-    if (confirm(`По точці "${item.name}" є операції. Перенести в архів (UD_)?`)) {
-      item.is_active = false;
-      item.default_seller = null;
+  openConfirmModal({
+    title: hasOps ? "Перенести в архів?" : "Видалення точки",
+    message: hasOps ? `По точці "${item.name}" є операції. Перенести в архів (UD_)?` : `Видалити точку "${item.name}"?`,
+    okText: hasOps ? "В архів" : "Видалити",
+    cancelText: "Відміна",
+    danger: !hasOps,
+    onConfirm: () => {
+      if (hasOps) {
+        item.is_active = false;
+        item.default_seller = null;
+      } else {
+        item._toHardDelete = true;
+      }
       renderSettings();
     }
-  } else if (confirm(`Видалити точку "${item.name}"?`)) {
-    item._toHardDelete = true;
-    renderSettings();
-  }
+  });
 }
 
 function restoreOutletDraft(id) {
@@ -324,20 +333,27 @@ function hardDeleteOutletDraft(id) {
   if (!item) return;
   const orig = allOutlets.find(x => x.id === item.id) || item;
   if (journal.some(j => j.outlet_from === orig.name || j.outlet_to === orig.name)) {
-    alert(`Неможливо знищити "${item.name}", оскільки в журналі є операції!`);
+    showAlertModal(`Неможливо знищити "${item.name}", оскільки в журналі є операції!`, "Помилка");
     return;
   }
-  if (confirm("Знищити точку назавжди?")) {
-    item._toHardDelete = true;
-    renderSettings();
-  }
+  openConfirmModal({
+    title: "Знищення точки",
+    message: "Знищити точку назавжди?",
+    okText: "Знищити",
+    cancelText: "Відміна",
+    danger: true,
+    onConfirm: () => {
+      item._toHardDelete = true;
+      renderSettings();
+    }
+  });
 }
 
 async function saveAllOutlets() {
   syncOutletsDraftInputs();
   for (const o of draftOutlets) {
     if (!o._toHardDelete && !o.name.trim()) {
-      alert("Назва торгової точки не може бути порожньою!");
+      showAlertModal("Назва торгової точки не може бути порожньою!");
       return;
     }
   }
@@ -360,7 +376,7 @@ async function saveAllOutlets() {
           daily_fee: +o.daily_fee || 0,
           is_active: true
         });
-        if (error) { alert(`Помилка для "${o.name}": така точка вже існує!`); return; }
+        if (error) { showAlertModal(`Помилка для "${o.name}": така точка вже існує!`); return; }
       }
       continue;
     }
@@ -386,7 +402,7 @@ async function saveAllOutlets() {
         daily_fee: +o.daily_fee || 0,
         is_active: o.is_active
       }).eq("id", o.id);
-      if (error) { alert(`Помилка для "${newName}": така назва вже існує!`); return; }
+      if (error) { showAlertModal(`Помилка для "${newName}": така назва вже існує!`); return; }
     }
   }
 
@@ -399,18 +415,25 @@ function deletePriceDraft(id) {
   syncPricesDraftInputs();
   const item = draftPrices.find(p => String(p.id) === String(id));
   if (!item) return;
-  if (confirm("Видалити цей запис ціни?")) {
-    if (item._isNew) draftPrices = draftPrices.filter(p => String(p.id) !== String(id));
-    else item._toHardDelete = true;
-    renderSettings();
-  }
+  openConfirmModal({
+    title: "Видалення ціни",
+    message: "Видалити цей запис ціни?",
+    okText: "Видалити",
+    cancelText: "Відміна",
+    danger: true,
+    onConfirm: () => {
+      if (item._isNew) draftPrices = draftPrices.filter(p => String(p.id) !== String(id));
+      else item._toHardDelete = true;
+      renderSettings();
+    }
+  });
 }
 
 async function saveAllPrices() {
   syncPricesDraftInputs();
   for (const p of draftPrices) {
     if (!p._toHardDelete && (!p.effective_date || +p.price <= 0)) {
-      alert("Перевірте дату та ціну (вона має бути більшою за 0)!");
+      showAlertModal("Перевірте дату та ціну (вона має бути більшою за 0)!");
       return;
     }
   }

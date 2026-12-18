@@ -115,7 +115,10 @@ function addSellerToDraft() {
 
 function openAddRateModal() {
   syncRatesDraftInputs();
-  if (!sellers.length) return alert("Спочатку додайте хоча б одного продавця!");
+  if (!sellers.length) {
+    showAlertModal("Спочатку додайте хоча б одного продавця!", "Немає продавців");
+    return;
+  }
   const sOpts = sellers.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
   const today = new Date().toISOString().slice(0, 10);
   openAppModal({
@@ -269,17 +272,19 @@ function deleteSellerDraft(id) {
   }
   const orig = allSellers.find(x => x.id === item.id) || item;
   const hasOps = journal.some(j => j.seller === orig.name);
-  if (hasOps) {
-    if (confirm(`По продавцю "${item.name}" є зміни в журналі. Перенести в архів (UD_)?`)) {
-      item.is_active = false;
+  openConfirmModal({
+    title: hasOps ? "Перенести в архів?" : "Видалення продавця",
+    message: hasOps ? `По продавцю "${item.name}" є зміни в журналі. Перенести в архів (UD_)?` : `Видалити продавця "${item.name}"?`,
+    okText: hasOps ? "В архів" : "Видалити",
+    cancelText: "Відміна",
+    danger: !hasOps,
+    onConfirm: () => {
+      if (hasOps) item.is_active = false;
+      else item._toHardDelete = true;
       item._linkedTtId = null;
       renderSettings();
     }
-  } else if (confirm(`Видалити продавця "${item.name}"?`)) {
-    item._toHardDelete = true;
-    item._linkedTtId = null;
-    renderSettings();
-  }
+  });
 }
 
 function restoreSellerDraft(id) {
@@ -294,20 +299,27 @@ function hardDeleteSellerDraft(id) {
   if (!item) return;
   const orig = allSellers.find(x => x.id === item.id) || item;
   if (journal.some(j => j.seller === orig.name)) {
-    alert(`Неможливо знищити "${item.name}", оскільки в журналі є операції!`);
+    showAlertModal(`Неможливо знищити "${item.name}", оскільки в журналі є операції!`, "Помилка");
     return;
   }
-  if (confirm("Знищити запис назавжди?")) {
-    item._toHardDelete = true;
-    renderSettings();
-  }
+  openConfirmModal({
+    title: "Знищення запису",
+    message: "Знищити запис назавжди?",
+    okText: "Знищити",
+    cancelText: "Відміна",
+    danger: true,
+    onConfirm: () => {
+      item._toHardDelete = true;
+      renderSettings();
+    }
+  });
 }
 
 async function saveAllSellers() {
   syncSellersDraftInputs();
   for (const s of draftSellers) {
     if (!s._toHardDelete && !s.name.trim()) {
-      alert("Ім'я продавця не може бути порожнім!");
+      showAlertModal("Ім'я продавця не може бути порожнім!");
       return;
     }
   }
@@ -317,7 +329,7 @@ async function saveAllSellers() {
       if (!s._toHardDelete) {
         const newName = s.name.trim();
         const { error } = await db.from("sellers").insert({ name: newName, is_active: true });
-        if (error) { alert(`Помилка для "${newName}": такий продавець вже існує!`); return; }
+        if (error) { showAlertModal(`Помилка для "${newName}": такий продавець вже існує!`); return; }
         if (s._linkedTtId) {
           await db.from("outlets").update({ default_seller: null }).eq("default_seller", newName);
           await db.from("outlets").update({ default_seller: newName }).eq("id", s._linkedTtId);
@@ -335,7 +347,7 @@ async function saveAllSellers() {
     const newTtId = s.is_active ? (s._linkedTtId || null) : null;
     if (orig && (orig.name !== newName || orig.is_active !== s.is_active || (s._origLinkedTtId || null) !== newTtId)) {
       const { error } = await db.from("sellers").update({ name: newName, is_active: s.is_active }).eq("id", s.id);
-      if (error) { alert(`Помилка для "${newName}": така назва вже існує!`); return; }
+      if (error) { showAlertModal(`Помилка для "${newName}": така назва вже існує!`); return; }
       await db.from("outlets").update({ default_seller: null }).eq("default_seller", orig.name);
       if (newTtId) await db.from("outlets").update({ default_seller: newName }).eq("id", newTtId);
     }
@@ -350,18 +362,25 @@ function deleteRateDraft(id) {
   syncRatesDraftInputs();
   const item = draftRates.find(r => String(r.id) === String(id));
   if (!item) return;
-  if (confirm("Видалити цей запис мотивації?")) {
-    if (item._isNew) draftRates = draftRates.filter(r => String(r.id) !== String(id));
-    else item._toHardDelete = true;
-    renderSettings();
-  }
+  openConfirmModal({
+    title: "Видалення мотивації",
+    message: "Видалити цей запис мотивації?",
+    okText: "Видалити",
+    cancelText: "Відміна",
+    danger: true,
+    onConfirm: () => {
+      if (item._isNew) draftRates = draftRates.filter(r => String(r.id) !== String(id));
+      else item._toHardDelete = true;
+      renderSettings();
+    }
+  });
 }
 
 async function saveAllRates() {
   syncRatesDraftInputs();
   for (const r of draftRates) {
     if (!r._toHardDelete && (!r.effective_date || !r.seller_id)) {
-      alert("Заповніть дату та продавця у всіх рядках мотивації!");
+      showAlertModal("Заповніть дату та продавця у всіх рядках мотивації!");
       return;
     }
   }

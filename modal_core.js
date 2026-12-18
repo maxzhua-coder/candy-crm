@@ -108,7 +108,46 @@ function openAppModal(opts) {
   }
 }
 
-function openSubCalcModal(targetInputId, titleText) {
+function showAlertModal(message, titleText, onOk) {
+  let alertBg = document.getElementById('appAlertBg');
+  if (!alertBg) {
+    alertBg = document.createElement('div');
+    alertBg.id = 'appAlertBg';
+    alertBg.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:400; align-items:center; justify-content:center; padding:12px;';
+    document.body.appendChild(alertBg);
+  }
+
+  const isMob = isMobileDevice();
+  const boxWidth = isMob ? 'calc(100vw - 24px)' : '360px';
+  const actBtnStyle = isMob ? 'width:100%; padding:13px; font-size:16px;' : 'padding:8px 20px; font-size:14px;';
+
+  alertBg.innerHTML = `
+    <div style="background:#fff; border-radius:12px; width:${boxWidth}; max-width:400px; padding:${isMob ? '18px' : '20px'}; box-shadow:0 12px 30px rgba(0,0,0,0.28); box-sizing:border-box;">
+      <h3 style="margin-top:0; margin-bottom:10px; font-size:${isMob ? '19px' : '17px'}; color:#dc2626;">${titleText || 'Увага'}</h3>
+      <p style="margin:0 0 16px 0; font-size:15px; line-height:1.45; color:#1e293b;">${message || ''}</p>
+      <div style="display:flex; justify-content:flex-end;">
+        <button type="button" id="appAlertOkBtn" class="btn btn-gray" style="${actBtnStyle}">ОК</button>
+      </div>
+    </div>
+  `;
+
+  alertBg.style.display = 'flex';
+  const okBtn = document.getElementById('appAlertOkBtn');
+  if (okBtn) {
+    okBtn.onclick = () => {
+      closeAlertModal();
+      if (typeof onOk === 'function') onOk();
+    };
+    setTimeout(() => okBtn.focus(), 20);
+  }
+}
+
+function closeAlertModal() {
+  const alertBg = document.getElementById('appAlertBg');
+  if (alertBg) alertBg.style.display = 'none';
+}
+
+function openSubCalcModal(targetInputId, titleText, onApply) {
   let subBg = document.getElementById('subCalcBg');
   if (!subBg) {
     subBg = document.createElement('div');
@@ -165,6 +204,7 @@ function openSubCalcModal(targetInputId, titleText) {
       targetInp.value = res > 0 ? String(res).replace('.', ',') : '';
     }
     closeSubCalcModal();
+    if (typeof onApply === 'function') onApply();
   };
   document.getElementById('subCalcCancelBtn').onclick = closeSubCalcModal;
 }
@@ -195,40 +235,58 @@ function closeSubCalcModal() {
   const subBg = document.getElementById('subCalcBg');
   if (subBg) subBg.style.display = 'none';
 }
+
 function openConfirmModal(opts) {
   const isDanger = opts.danger !== false;
-  openAppModal({
-    title: opts.title || 'Підтвердження дії',
-    titleColor: isDanger ? '#dc2626' : '',
-    bodyHtml: `<p style="margin:0; font-size:15px; line-height:1.45; color:#1e293b;">${opts.message || ''}</p>`,
-    buttons: [
-      {
-        text: opts.okText || 'Так',
-        type: isDanger ? 'red' : 'green',
-        primary: true,
-        onClick: async () => {
-          closeAppModal();
-          if (typeof opts.onConfirm === 'function') {
-            await opts.onConfirm();
-          }
-        }
-      },
-      {
-        text: opts.cancelText || 'Відміна',
-        type: 'gray',
-        onClick: () => {
-          closeAppModal();
-          if (typeof opts.onCancel === 'function') {
-            opts.onCancel();
-          }
-        }
-      }
-    ]
-  });
+  let confBg = document.getElementById('appConfirmBg');
+  if (!confBg) {
+    confBg = document.createElement('div');
+    confBg.id = 'appConfirmBg';
+    confBg.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:380; align-items:center; justify-content:center; padding:12px;';
+    document.body.appendChild(confBg);
+  }
+
+  const isMob = isMobileDevice();
+  const boxWidth = isMob ? 'calc(100vw - 24px)' : '380px';
+  const btnStyle = isMob ? 'flex:1; padding:13px; font-size:16px;' : 'padding:8px 16px; font-size:14px;';
+  const okCls = isDanger ? 'btn btn-red' : 'btn btn-green';
+  const titleColor = isDanger ? '#dc2626' : '#0f172a';
+
+  confBg.innerHTML = `
+    <div style="background:#fff; border-radius:12px; width:${boxWidth}; max-width:420px; padding:${isMob ? '18px' : '20px'}; box-shadow:0 12px 30px rgba(0,0,0,0.28); box-sizing:border-box;">
+      <h3 style="margin-top:0; margin-bottom:10px; font-size:${isMob ? '19px' : '17px'}; color:${titleColor};">${opts.title || 'Підтвердження дії'}</h3>
+      <p style="margin:0 0 16px 0; font-size:15px; line-height:1.45; color:#1e293b;">${opts.message || ''}</p>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button type="button" id="appConfOkBtn" class="${okCls}" style="${btnStyle}">${opts.okText || 'Так'}</button>
+        <button type="button" id="appConfCancelBtn" class="btn btn-gray" style="${btnStyle}">${opts.cancelText || 'Відміна'}</button>
+      </div>
+    </div>
+  `;
+
+  confBg.style.display = 'flex';
+  document.getElementById('appConfOkBtn').onclick = async () => {
+    closeConfirmModal();
+    if (typeof opts.onConfirm === 'function') {
+      await opts.onConfirm();
+    }
+  };
+  document.getElementById('appConfCancelBtn').onclick = () => {
+    closeConfirmModal();
+    if (typeof opts.onCancel === 'function') {
+      opts.onCancel();
+    }
+  };
+}
+
+function closeConfirmModal() {
+  const confBg = document.getElementById('appConfirmBg');
+  if (confBg) confBg.style.display = 'none';
 }
 
 function closeAppModal() {
   closeSubCalcModal();
+  closeConfirmModal();
+  closeAlertModal();
   const bg = document.getElementById('modalBg');
   if (bg) {
     bg.classList.remove('open');
@@ -327,6 +385,30 @@ function triggerModalCancel(container) {
 }
 
 document.addEventListener('keydown', (e) => {
+  const alertBg = document.getElementById('appAlertBg');
+  if (alertBg && alertBg.style.display === 'flex') {
+    if (e.key === 'Escape' || e.key === 'Enter') {
+      e.preventDefault();
+      const okBtn = document.getElementById('appAlertOkBtn');
+      if (okBtn) okBtn.click();
+    }
+    return;
+  }
+
+  const confBg = document.getElementById('appConfirmBg');
+  if (confBg && confBg.style.display === 'flex') {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      const cBtn = document.getElementById('appConfCancelBtn');
+      if (cBtn) cBtn.click();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const okBtn = document.getElementById('appConfOkBtn');
+      if (okBtn) okBtn.click();
+    }
+    return;
+  }
+
   const subBg = document.getElementById('subCalcBg');
   if (subBg && subBg.style.display === 'flex') {
     if (e.key === 'Escape') {

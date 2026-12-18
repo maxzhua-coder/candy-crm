@@ -88,7 +88,7 @@ function updateMoveButtonsUI() {
 
 function openMoveModal(rec) {
   if (!outlets || outlets.length < 2) {
-    alert("Для переміщення потрібно щонайменше 2 активні торгові точки!");
+    showAlertModal("Для переміщення потрібно щонайменше 2 активні торгові точки!", "Недостатньо точок");
     return;
   }
 
@@ -109,12 +109,12 @@ function openMoveModal(rec) {
   };
 
   const fromBtns = outlets.map(o => {
-    const safe = o.name.replace(/'/g, "\\'");
+    const safe = o.name.replace(/'/g, "\'");
     return `<button type="button" class="mv-btn-from" data-tt="${escAttr(o.name)}" onclick="selectMoveOutlet('from','${safe}')">${o.name}</button>`;
   }).join("");
 
   const toBtns = outlets.map(o => {
-    const safe = o.name.replace(/'/g, "\\'");
+    const safe = o.name.replace(/'/g, "\'");
     return `<button type="button" class="mv-btn-to" data-tt="${escAttr(o.name)}" onclick="selectMoveOutlet('to','${safe}')">${o.name}</button>`;
   }).join("");
 
@@ -175,72 +175,86 @@ function openMoveModal(rec) {
 
 async function saveMoveOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (!op_date) { alert("Вкажіть дату операції!"); return; }
+  if (!op_date) { showAlertModal("Вкажіть дату операції!"); return; }
 
   const fName = moveState.from;
   const tName = moveState.to;
   if (!fName || !tName) {
-    alert("Оберіть торгову точку «Звідки» та торгову точку «Куди»!");
+    showAlertModal("Оберіть торгову точку «Звідки» та торгову точку «Куди»!");
     return;
   }
   if (fName === tName) {
-    alert("Торгові точки «Звідки» та «Куди» мають бути різними!");
+    showAlertModal("Торгові точки «Звідки» та «Куди» мають бути різними!");
     return;
   }
 
   const valInp = document.getElementById("mMoveVal");
   const val = evalMoveExpr(valInp ? valInp.value : "");
   if (val <= 0) {
-    alert("Введіть коректну кількість або суму (більшу за 0)!");
-    if (valInp) valInp.focus();
+    showAlertModal("Введіть коректну кількість або суму (більшу за 0)!", "Увага", () => {
+      if (valInp) valInp.focus();
+    });
     return;
   }
 
   const respEl = document.getElementById("mResp");
   const resp = respEl ? respEl.value : (users[0] ? users[0].display_name : "");
-  if (users.length > 1 && respEl && !resp) {
-    if (!confirm("Ввести дані без відповідального?")) return;
-  }
-
   const commEl = document.getElementById("mComm");
   const comm = commEl ? commEl.value.trim() : "";
 
-  const isKg = moveState.unit === "kg";
-  const opType = isKg ? "Переміщення" : "Переміщення (грн)";
-  const sFrom = isKg ? +(val * getOutletPrice(fName, op_date)).toFixed(2) : val;
-  const sTo = isKg ? +(val * getOutletPrice(tName, op_date)).toFixed(2) : val;
+  const doSave = async () => {
+    const isKg = moveState.unit === "kg";
+    const opType = isKg ? "Переміщення" : "Переміщення (грн)";
+    const sFrom = isKg ? +(val * getOutletPrice(fName, op_date)).toFixed(2) : val;
+    const sTo = isKg ? +(val * getOutletPrice(tName, op_date)).toFixed(2) : val;
 
-  const row = {
-    op_date,
-    status,
-    op_type: opType,
-    outlet_from: fName,
-    outlet_to: tName,
-    responsible: resp || null,
-    seller: null,
-    supplier: null,
-    expense_category: null,
-    is_candy: isKg,
-    weight_kg: isKg ? val : 0,
-    amount_cash: 0,
-    amount_cashless: 0,
-    amount_buy: +(sFrom / getCoef(fName)).toFixed(2),
-    amount_sell: sFrom,
-    amount_sell_to: sTo,
-    payment_status: null,
-    salary_accrued: 0,
-    comment: comm
+    const row = {
+      op_date,
+      status,
+      op_type: opType,
+      outlet_from: fName,
+      outlet_to: tName,
+      responsible: resp || null,
+      seller: null,
+      supplier: null,
+      expense_category: null,
+      is_candy: isKg,
+      weight_kg: isKg ? val : 0,
+      amount_cash: 0,
+      amount_cashless: 0,
+      amount_buy: +(sFrom / getCoef(fName)).toFixed(2),
+      amount_sell: sFrom,
+      amount_sell_to: sTo,
+      payment_status: null,
+      salary_accrued: 0,
+      link_group: null,
+      comment: comm
+    };
+
+    if (editingJournalId) {
+      const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
+      if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
+    } else {
+      const { error } = await db.from("journal").insert(row);
+      if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
+    }
+
+    editingJournalId = null;
+    closeAppModal();
+    loadAll();
   };
 
-  if (editingJournalId) {
-    const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) { alert("Помилка оновлення: " + error.message); return; }
-  } else {
-    const { error } = await db.from("journal").insert(row);
-    if (error) { alert("Помилка збереження: " + error.message); return; }
+  if (users.length > 1 && respEl && !resp) {
+    openConfirmModal({
+      title: "Увага",
+      message: "Ввести дані без відповідального?",
+      okText: "Так",
+      cancelText: "Відміна",
+      danger: false,
+      onConfirm: doSave
+    });
+    return;
   }
 
-  editingJournalId = null;
-  closeAppModal();
-  loadAll();
+  await doSave();
 }

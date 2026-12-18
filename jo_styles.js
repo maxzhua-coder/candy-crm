@@ -7,7 +7,7 @@ const JO_COLS_DEF = [
   { key: "sum", label: "Сума (грн)", title: "Сума<br>грн", filterType: "none" },
   { key: "seller", label: "Продавець", title: "Продавець", filterType: "list" },
   { key: "supplier", label: "Постачальник", title: "Постачальник", filterType: "list" },
-  { key: "goods", label: "Прихід (кг/грн)", title: "Прихід<br>кг/грн", filterType: "none" },
+  { key: "goods", label: "Прихід (кг/грн)", title: "Прихід<br>грн", filterType: "none" },
   { key: "comment", label: "Коментар", title: "Коментар", filterType: "list" }
 ];
 
@@ -24,9 +24,13 @@ const JO_HATCH_MAP = {
   "Передача готівки": ["tt1", "tt2", "seller", "supplier", "goods"],
   "Передача коштів": ["tt1", "tt2", "seller", "supplier", "goods"],
   "Опл. пост.": ["tt1", "tt2", "seller", "goods"],
+  "Аванс під товар": ["tt1", "tt2", "seller", "goods"],
   "Оплата постачальнику": ["tt1", "tt2", "seller", "goods"],
   "Виведення коштів": ["tt1", "tt2", "seller", "supplier", "goods"],
-  "Виведення прибутку": ["tt1", "tt2", "seller", "supplier", "goods"]
+  "Виведення прибутку": ["tt1", "tt2", "seller", "supplier", "goods"],
+  "Спецціна": ["tt2", "seller", "supplier"],
+  "Списання": ["tt2", "sum", "seller", "supplier"],
+  "Списання (грн)": ["tt2", "sum", "seller", "supplier"]
 };
 
 const JO_CELL_BORDER = "border:1px solid #000;";
@@ -70,22 +74,25 @@ function getJoRowValues(j, isMob) {
   const op = j.op_type || "";
   const isBuyOp = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"].includes(op);
   const isTransferOp = ["Передача готівки", "Передача коштів"].includes(op);
+  const isSupplierPayOp = ["Опл. пост.", "Аванс під товар", "Оплата постачальнику"].includes(op);
+  const isNoTtOp = isTransferOp || isSupplierPayOp || ["Виведення коштів", "Виведення прибутку", "Виплата ЗП"].includes(op);
   let sumNum = 0, goodsNum = 0;
 
   if (["Каса", "Каса б/г", "Спецціна", "Повернення боргу", "Стартовий залишок грошей"].includes(op)) sumNum = +j.amount_cash + +j.amount_cashless;
-  else if (["Витрата", "Виплата ЗП", "Виведення коштів", "Виведення прибутку", "Опл. пост.", "Оплата постачальнику"].includes(op) || isTransferOp) sumNum = -Math.abs(+j.amount_cash);
+  else if (["Витрата", "Виплата ЗП", "Виведення коштів", "Виведення прибутку"].includes(op) || isTransferOp || isSupplierPayOp) sumNum = -Math.abs(+j.amount_cash);
   else if (isBuyOp) sumNum = -Math.abs(+j.amount_buy);
 
   if (isBuyOp || op === "Стартовий залишок товару") {
     goodsNum = +j.amount_sell > 0 ? +j.amount_sell : (+j.weight_kg > 0 ? +j.weight_kg : +j.amount_buy);
   } else if (op === "Переміщення" || op === "Переміщення (грн)") {
-    goodsNum = +j.weight_kg > 0 ? +j.weight_kg : +j.amount_sell;
-  } else if (["Спецціна", "Списання", "Взяв додому"].includes(op)) {
-    goodsNum = +j.weight_kg > 0 ? -Math.abs(+j.weight_kg) : -Math.abs(+j.amount_sell);
+    goodsNum = +j.amount_sell > 0 ? +j.amount_sell : +j.weight_kg;
+  } else if (["Спецціна", "Списання", "Списання (грн)", "Взяв додому"].includes(op)) {
+    const valUah = +j.amount_sell > 0 ? +j.amount_sell : +j.weight_kg;
+    goodsNum = -Math.abs(valUah);
   }
 
-  const rawTt1 = isTransferOp ? "" : (j.outlet_from || j.outlet_to || "");
-  const rawTt2 = isTransferOp ? "" : (j.outlet_to || "");
+  const rawTt1 = isNoTtOp ? "" : (j.outlet_from || j.outlet_to || "");
+  const rawTt2 = (op === "Переміщення" || op === "Переміщення (грн)") ? (j.outlet_to || "") : "";
   const rawResp = isBuyOp ? (j.responsible || "Борг") : (j.responsible || (isTransferOp ? j.outlet_from : "") || "");
 
   const tt1Info = getJoEntityInfo(rawTt1, "tt", isMob);
@@ -99,7 +106,7 @@ function getJoRowValues(j, isMob) {
 
   let opDisplay = op;
   if (op === "Передача готівки") opDisplay = "Передача коштів";
-  else if (op === "Оплата постачальнику") opDisplay = "Опл. пост.";
+  else if (isSupplierPayOp) opDisplay = "Опл. пост.";
 
   return {
     date: fmtDate(j.op_date),

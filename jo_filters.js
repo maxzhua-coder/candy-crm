@@ -1,15 +1,29 @@
-let joFilters = { dateFrom: "", dateTo: "", exactDate: "", cols: {} };
-let joMoreOpsOpen = false;
+let joFilters = { dateFrom: "", dateTo: "", exactDate: "", sortOrder: "asc", cols: {} };
+
+function toggleJoSortOrder() {
+  joFilters.sortOrder = joFilters.sortOrder === "desc" ? "asc" : "desc";
+  renderJournal();
+}
 
 function getJoRawFilterVal(j, key) {
   let v = "";
-  if (key === "op") v = j.op_type || "";
-  else if (key === "tt1") v = (j.op_type === "Передача готівки" || j.op_type === "Передача коштів") ? "" : (j.outlet_from || j.outlet_to || "");
-  else if (key === "tt2") v = (j.op_type === "Передача готівки" || j.op_type === "Передача коштів") ? "" : (j.outlet_to || "");
-  else if (key === "resp") v = (j.op_type === "Закупівля") ? (j.responsible || "Борг") : (j.responsible || j.outlet_from || "");
-  else if (key === "seller") v = j.seller || "";
-  else if (key === "supplier") v = j.supplier || "";
-  else if (key === "comment") v = j.comment || "";
+  if (key === "op") {
+    v = (j.op_type === "Аванс під товар" || j.op_type === "Оплата постачальнику") ? "Опл. пост." : (j.op_type || "");
+  } else if (key === "tt1") {
+    v = ["Передача готівки", "Передача коштів", "Опл. пост.", "Аванс під товар", "Оплата постачальнику", "Виведення коштів", "Виведення прибутку", "Виплата ЗП"].includes(j.op_type)
+      ? ""
+      : (j.outlet_from || j.outlet_to || "");
+  } else if (key === "tt2") {
+    v = (j.op_type === "Переміщення" || j.op_type === "Переміщення (грн)") ? (j.outlet_to || "") : "";
+  } else if (key === "resp") {
+    v = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"].includes(j.op_type) ? (j.responsible || "Борг") : (j.responsible || j.outlet_from || "");
+  } else if (key === "seller") {
+    v = j.seller || "";
+  } else if (key === "supplier") {
+    v = j.supplier || "";
+  } else if (key === "comment") {
+    v = j.comment || "";
+  }
   return v.trim() === "" ? "(Порожньо)" : v.trim();
 }
 
@@ -45,23 +59,25 @@ function toggleJoColsMenu(e) {
   if (menu) menu.classList.toggle("hidden");
 }
 
+function toggleMobileMoreOps(e) {
+  if (e) e.stopPropagation();
+  const box = document.getElementById("opMoreMob");
+  const btn = document.getElementById("btnMoreMob");
+  if (!box) return;
+  const willOpen = box.classList.contains("hidden");
+  box.classList.toggle("hidden", !willOpen);
+  if (btn) {
+    btn.classList.toggle("is-open", willOpen);
+    btn.innerText = willOpen ? "Ще ▴" : "Ще ▾";
+  }
+}
+
 document.addEventListener("click", (e) => {
   const menu = document.getElementById("joColsDrop");
   if (menu && !menu.classList.contains("hidden") && !e.target.closest("#joColsWrap")) {
     menu.classList.add("hidden");
   }
 });
-
-function toggleMobileMoreOps(btn) {
-  joMoreOpsOpen = !joMoreOpsOpen;
-  document.querySelectorAll(".op-more-grid").forEach(el => {
-    el.classList.toggle("hidden", !joMoreOpsOpen);
-  });
-  document.querySelectorAll(".op-btn-more").forEach(b => {
-    b.innerText = joMoreOpsOpen ? "Ще ▴" : "Ще ▾";
-    b.classList.toggle("is-open", joMoreOpsOpen);
-  });
-}
 
 function getOpButtonsHtml() {
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
@@ -70,31 +86,33 @@ function getOpButtonsHtml() {
       <div class="btn-bar">
         <button class="btn btn-blue" onclick="openModal('kasa')">Каса дня</button>
         <button class="btn btn-blue" onclick="openModal('buy')">Закупівля</button>
-        <button class="btn btn-blue" onclick="openModal('exp')">Витрата</button>
         <button class="btn btn-blue" onclick="openModal('move')">Переміщення</button>
+        <button class="btn btn-blue" onclick="openModal('exp')">Витрата</button>
         <button class="btn btn-blue" onclick="openModal('salary')">Виплата ЗП</button>
         <button class="btn btn-blue" onclick="openModal('transfer')">Передача коштів</button>
         <button class="btn btn-blue" onclick="openModal('advance')">Платіж постачальнику</button>
         <button class="btn btn-blue" onclick="openModal('withdraw')">Виведення коштів</button>
+        <button class="btn btn-blue" onclick="openModal('specprice')">Спецціна</button>
+        <button class="btn btn-blue" onclick="openModal('writeoff')">Списання</button>
       </div>`;
   }
 
-  const moveLabel = window.innerWidth < 365 ? "Переміщ." : "Переміщення";
-  const moreCls = joMoreOpsOpen ? "btn btn-blue op-btn-more is-open" : "btn btn-blue op-btn-more";
   return `
     <div class="op-bar-mob">
       <div class="op-row-main">
-        <button type="button" class="btn btn-blue op-btn-main" onclick="openModal('kasa')">Каса</button>
-        <button type="button" class="btn btn-blue op-btn-main" onclick="openModal('move')">${moveLabel}</button>
-        <button type="button" class="btn btn-blue op-btn-main" onclick="openModal('exp')">Витрати</button>
-        <button type="button" class="${moreCls}" onclick="toggleMobileMoreOps(this)">${joMoreOpsOpen ? "Ще ▴" : "Ще ▾"}</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('kasa')">Каса</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('move')">Переміщення</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('exp')">Витрати</button>
+        <button type="button" id="btnMoreMob" class="btn btn-blue" onclick="toggleMobileMoreOps(event)">Ще ▾</button>
       </div>
-      <div class="op-more-grid ${joMoreOpsOpen ? "" : "hidden"}">
+      <div id="opMoreMob" class="op-more-grid hidden">
         <button type="button" class="btn btn-blue" onclick="openModal('buy')">Закупівля</button>
         <button type="button" class="btn btn-blue" onclick="openModal('salary')">Виплата ЗП</button>
         <button type="button" class="btn btn-blue" onclick="openModal('transfer')">Передача коштів</button>
         <button type="button" class="btn btn-blue" onclick="openModal('advance')">Опл. пост.</button>
-        <button type="button" class="btn btn-blue" onclick="openModal('withdraw')">Виведення коштів</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('specprice')">Спецціна</button>
+        <button type="button" class="btn btn-blue" onclick="openModal('writeoff')">Списання</button>
+        <button type="button" class="btn btn-blue op-span-2" onclick="openModal('withdraw')">Виведення коштів</button>
       </div>
     </div>`;
 }
@@ -173,7 +191,8 @@ function syncJoFilterMasterCbs() {
 }
 
 function resetAllJoFilters() {
-  joFilters = { dateFrom: "", dateTo: "", exactDate: "", cols: {} };
+  const prevSort = joFilters.sortOrder || "asc";
+  joFilters = { dateFrom: "", dateTo: "", exactDate: "", sortOrder: prevSort, cols: {} };
   const stEl = document.getElementById("fStatus");
   if (stEl) stEl.value = "all";
   renderJournal();

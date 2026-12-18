@@ -101,12 +101,7 @@ function onTransferFromChange() {
 async function saveTransferOp(status) {
   const op_date = document.getElementById("mDate").value;
   if (!op_date) {
-    openAppModal({
-      title: "Помилка",
-      titleColor: "#dc2626",
-      bodyHtml: `<p style="margin:0;">Вкажіть дату операції!</p>`,
-      buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-    });
+    showAlertModal("Вкажіть дату операції!");
     return;
   }
 
@@ -115,22 +110,12 @@ async function saveTransferOp(status) {
   const cash = parseNum(document.getElementById("mCash").value);
 
   if (!fromUser || !toUser || fromUser === toUser) {
-    openAppModal({
-      title: "Помилка",
-      titleColor: "#dc2626",
-      bodyHtml: `<p style="margin:0;">Оберіть різних користувачів у полях «Хто передав» та «Кому передав»!</p>`,
-      buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-    });
+    showAlertModal("Оберіть різних користувачів у полях «Хто передав» та «Кому передав»!");
     return;
   }
 
   if (cash <= 0) {
-    openAppModal({
-      title: "Помилка",
-      titleColor: "#dc2626",
-      bodyHtml: `<p style="margin:0;">Введіть суму передачі (більшу за 0)!</p>`,
-      buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-    });
+    showAlertModal("Введіть суму передачі (більшу за 0)!");
     return;
   }
 
@@ -163,26 +148,10 @@ async function saveTransferOp(status) {
 
   if (editingJournalId) {
     const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) {
-      openAppModal({
-        title: "Помилка оновлення",
-        titleColor: "#dc2626",
-        bodyHtml: `<p style="margin:0;">${error.message}</p>`,
-        buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-      });
-      return;
-    }
+    if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
   } else {
     const { error } = await db.from("journal").insert(row);
-    if (error) {
-      openAppModal({
-        title: "Помилка збереження",
-        titleColor: "#dc2626",
-        bodyHtml: `<p style="margin:0;">${error.message}</p>`,
-        buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-      });
-      return;
-    }
+    if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
   }
 
   editingJournalId = null;
@@ -192,12 +161,7 @@ async function saveTransferOp(status) {
 
 function openAdvanceSelectSupplierModal() {
   if (!suppliers || !suppliers.length) {
-    openAppModal({
-      title: "Немає постачальників",
-      titleColor: "#dc2626",
-      bodyHtml: `<p style="margin:0; font-size:15px;">Спочатку додайте хоча б одного постачальника в Довідниках!</p>`,
-      buttons: [{ text: "Зрозуміло", type: "gray", primary: true, onClick: closeAppModal }]
-    });
+    showAlertModal("Спочатку додайте хоча б одного постачальника в Довідниках!", "Немає постачальників");
     return;
   }
 
@@ -208,7 +172,7 @@ function openAdvanceSelectSupplierModal() {
 
   const sortedSups = suppliers.slice().sort((a, b) => a.name.localeCompare(b.name, "uk"));
   const supBtns = sortedSups.map(s => {
-    const safeName = s.name.replace(/'/g, "\\'");
+    const safeName = s.name.replace(/'/g, "\'");
     return `<button type="button" class="btn btn-blue" style="${btnStyle}" onclick="openAdvanceFormModal('${safeName}')">${s.name}</button>`;
   }).join("");
 
@@ -268,12 +232,7 @@ function openAdvanceFormModal(supName, rec) {
 async function saveAdvanceOp(status) {
   const op_date = document.getElementById("mDate").value;
   if (!op_date) {
-    openAppModal({
-      title: "Помилка",
-      titleColor: "#dc2626",
-      bodyHtml: `<p style="margin:0;">Вкажіть дату операції!</p>`,
-      buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-    });
+    showAlertModal("Вкажіть дату операції!");
     return;
   }
 
@@ -284,12 +243,7 @@ async function saveAdvanceOp(status) {
   const comm = commEl ? commEl.value.trim() : "";
 
   if (cash <= 0) {
-    openAppModal({
-      title: "Помилка",
-      titleColor: "#dc2626",
-      bodyHtml: `<p style="margin:0;">Введіть суму платежу (більшу за 0)!</p>`,
-      buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-    });
+    showAlertModal("Введіть суму платежу (більшу за 0)!");
     return;
   }
 
@@ -318,26 +272,10 @@ async function saveAdvanceOp(status) {
 
   if (editingJournalId) {
     const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) {
-      openAppModal({
-        title: "Помилка оновлення",
-        titleColor: "#dc2626",
-        bodyHtml: `<p style="margin:0;">${error.message}</p>`,
-        buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-      });
-      return;
-    }
+    if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
   } else {
     const { error } = await db.from("journal").insert(row);
-    if (error) {
-      openAppModal({
-        title: "Помилка збереження",
-        titleColor: "#dc2626",
-        bodyHtml: `<p style="margin:0;">${error.message}</p>`,
-        buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-      });
-      return;
-    }
+    if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
   }
 
   editingJournalId = null;
@@ -389,12 +327,7 @@ function openWithdrawModal(rec) {
 async function saveWithdrawOp(status) {
   const op_date = document.getElementById("mDate").value;
   if (!op_date) {
-    openAppModal({
-      title: "Помилка",
-      titleColor: "#dc2626",
-      bodyHtml: `<p style="margin:0;">Вкажіть дату операції!</p>`,
-      buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-    });
+    showAlertModal("Вкажіть дату операції!");
     return;
   }
 
@@ -404,12 +337,7 @@ async function saveWithdrawOp(status) {
   const comm = commEl ? commEl.value.trim() : "";
 
   if (cash <= 0) {
-    openAppModal({
-      title: "Помилка",
-      titleColor: "#dc2626",
-      bodyHtml: `<p style="margin:0;">Введіть суму виведення (більшу за 0)!</p>`,
-      buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-    });
+    showAlertModal("Введіть суму виведення (більшу за 0)!");
     return;
   }
 
@@ -438,26 +366,10 @@ async function saveWithdrawOp(status) {
 
   if (editingJournalId) {
     const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) {
-      openAppModal({
-        title: "Помилка оновлення",
-        titleColor: "#dc2626",
-        bodyHtml: `<p style="margin:0;">${error.message}</p>`,
-        buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-      });
-      return;
-    }
+    if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
   } else {
     const { error } = await db.from("journal").insert(row);
-    if (error) {
-      openAppModal({
-        title: "Помилка збереження",
-        titleColor: "#dc2626",
-        bodyHtml: `<p style="margin:0;">${error.message}</p>`,
-        buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-      });
-      return;
-    }
+    if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
   }
 
   editingJournalId = null;

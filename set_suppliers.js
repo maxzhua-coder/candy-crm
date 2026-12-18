@@ -98,7 +98,7 @@ function renderSuppliersTab() {
   } else {
     rows = visible.map(s => {
       const active = s.is_active !== false;
-      const safeName = s.name.replace(/'/g, "\\'");
+      const safeName = s.name.replace(/'/g, "\'");
       if (!active) {
         return `<tr style="color:#94a3b8; background:#f8fafc;"><td>UD_${s.name}</td>
           <td><button class="btn btn-blue" style="padding:4px 8px" onclick="restoreSupplierDraft('${s.id}')">Відновити</button> <button class="btn btn-red" style="padding:4px 8px" onclick="hardDeleteSupplierDraft('${s.id}', '${safeName}')">Знищити</button></td></tr>`;
@@ -134,15 +134,18 @@ function deleteSupplierDraft(id, name) {
     return;
   }
   const hasOps = journal.some(j => j.supplier === item.name);
-  if (hasOps) {
-    if (confirm(`По "${item.name}" є операції. Перенести в архів (UD_)?`)) {
-      item.is_active = false;
+  openConfirmModal({
+    title: hasOps ? "Перенести в архів?" : "Видалення постачальника",
+    message: hasOps ? `По "${item.name}" є операції. Перенести в архів (UD_)?` : `Видалити "${item.name}"?`,
+    okText: hasOps ? "В архів" : "Видалити",
+    cancelText: "Відміна",
+    danger: !hasOps,
+    onConfirm: () => {
+      if (hasOps) item.is_active = false;
+      else item._toHardDelete = true;
       renderSettings();
     }
-  } else if (confirm(`Видалити "${item.name}"?`)) {
-    item._toHardDelete = true;
-    renderSettings();
-  }
+  });
 }
 
 function restoreSupplierDraft(id) {
@@ -159,20 +162,27 @@ function hardDeleteSupplierDraft(id, name) {
   const item = draftSuppliers.find(s => String(s.id) === String(id));
   if (!item) return;
   if (journal.some(j => j.supplier === item.name)) {
-    alert(`Неможливо знищити "${item.name}", оскільки в журналі є операції!`);
+    showAlertModal(`Неможливо знищити "${item.name}", оскільки в журналі є операції!`, "Помилка");
     return;
   }
-  if (confirm("Знищити запис назавжди?")) {
-    item._toHardDelete = true;
-    renderSettings();
-  }
+  openConfirmModal({
+    title: "Знищення запису",
+    message: "Знищити запис назавжди?",
+    okText: "Знищити",
+    cancelText: "Відміна",
+    danger: true,
+    onConfirm: () => {
+      item._toHardDelete = true;
+      renderSettings();
+    }
+  });
 }
 
 async function saveAllSuppliers() {
   syncDraftInputs();
   for (const s of draftSuppliers) {
     if (!s._toHardDelete && !s.name.trim()) {
-      alert("Назва постачальника не може бути порожньою!");
+      showAlertModal("Назва постачальника не може бути порожньою!");
       return;
     }
   }
@@ -181,7 +191,7 @@ async function saveAllSuppliers() {
     if (s._isNew) {
       if (!s._toHardDelete) {
         const { error } = await db.from("suppliers").insert({ name: s.name.trim(), is_active: true });
-        if (error) { alert(`Помилка для "${s.name}": така назва вже існує!`); return; }
+        if (error) { showAlertModal(`Помилка для "${s.name}": така назва вже існує!`); return; }
       }
       continue;
     }
@@ -196,7 +206,7 @@ async function saveAllSuppliers() {
     const newActive = s.is_active !== false;
     if (orig && (orig.name !== newName || (orig.is_active !== false) !== newActive)) {
       const { error } = await db.from("suppliers").update({ name: newName, is_active: newActive }).eq("id", s.id);
-      if (error) { alert(`Помилка для "${newName}": така назва вже існує!`); return; }
+      if (error) { showAlertModal(`Помилка для "${newName}": така назва вже існує!`); return; }
       if (orig.name !== newName && journal.some(j => j.supplier === orig.name)) {
         await db.from("journal").update({ supplier: newName }).eq("supplier", orig.name);
       }

@@ -1,11 +1,6 @@
 function openSalarySelectSellerModal() {
   if (!sellers || !sellers.length) {
-    openAppModal({
-      title: "Немає продавців",
-      titleColor: "#dc2626",
-      bodyHtml: `<p style="margin:0; font-size:15px;">Спочатку додайте хоча б одного активного продавця в Довідниках!</p>`,
-      buttons: [{ text: "Зрозуміло", type: "gray", primary: true, onClick: closeAppModal }]
-    });
+    showAlertModal("Спочатку додайте хоча б одного активного продавця в Довідниках!", "Немає продавців");
     return;
   }
 
@@ -16,7 +11,7 @@ function openSalarySelectSellerModal() {
 
   const sortedSellers = sellers.slice().sort((a, b) => a.name.localeCompare(b.name, "uk"));
   const sellerBtns = sortedSellers.map(s => {
-    const safeName = s.name.replace(/'/g, "\\'");
+    const safeName = s.name.replace(/'/g, "\'");
     return `<button type="button" class="btn btn-blue" style="${btnStyle}" onclick="openSalaryFormModal('${safeName}')">${s.name}</button>`;
   }).join("");
 
@@ -78,14 +73,18 @@ function openSalaryFormModal(sellerName, rec) {
 
 async function saveSalaryOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (!op_date) { alert("Вкажіть дату операції!"); return; }
+  if (!op_date) {
+    showAlertModal("Вкажіть дату операції!");
+    return;
+  }
 
   const sellerName = document.getElementById("mSeller").value;
   const cash = parseNum(document.getElementById("mCash").value);
   if (cash <= 0) {
-    alert("Введіть суму виплати (більшу за 0)!");
-    const inp = document.getElementById("mCash");
-    if (inp) inp.focus();
+    showAlertModal("Введіть суму виплати (більшу за 0)!", "Увага", () => {
+      const inp = document.getElementById("mCash");
+      if (inp) inp.focus();
+    });
     return;
   }
 
@@ -115,15 +114,16 @@ async function saveSalaryOp(status) {
       amount_sell_to: 0,
       payment_status: null,
       salary_accrued: 0,
+      link_group: null,
       comment: comm
     };
 
     if (editingJournalId) {
       const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-      if (error) { alert("Помилка оновлення: " + error.message); return; }
+      if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
     } else {
       const { error } = await db.from("journal").insert(row);
-      if (error) { alert("Помилка збереження: " + error.message); return; }
+      if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
     }
 
     editingJournalId = null;
