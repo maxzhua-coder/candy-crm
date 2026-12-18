@@ -182,7 +182,7 @@ function renderSalaryReport() {
   reports.forEach(r => { sumBal += r.balance; });
 
   const cellPad = isMob ? "padding:9px 8px; font-size:15px;" : "padding:7px 14px;";
-  const tblStyle = isMob ? "width:100%;" : "width:auto; min-width:340px;";
+  const tblStyle = isMob ? "width:100%;" : "width:auto !important; min-width:340px;";
   const payBtnStyle = isMob
     ? "padding:6px 10px; font-size:13px; white-space:nowrap;"
     : "padding:4px 10px; font-size:12px; white-space:nowrap;";
@@ -202,8 +202,8 @@ function renderSalaryReport() {
     const balArrow = isUnpaid ? "▼ " : "";
 
     return `<tr>
-      <td style="${cellPad} border:1px solid #000; cursor:pointer; ${nameCellBg}" onclick="openSalarySellerDetail('${safeName}', 'history')" title="Натисніть для повної історії"><b>${nameArrow}${r.seller.name}</b></td>
-      <td style="${cellPad} border:1px solid #000; text-align:right; font-weight:700; cursor:pointer; color:${balColor}; ${balCellBg}" onclick="openSalarySellerDetail('${safeName}', 'unpaid')" title="Натисніть, щоб переглянути невиплачені зміни">${balArrow}${formatWholeNum(r.balance)}</td>
+      <td style="${cellPad} border:1px solid #000; cursor:pointer; white-space:nowrap; ${nameCellBg}" onclick="openSalarySellerDetail('${safeName}', 'history')" title="Натисніть для повної історії"><b>${nameArrow}${r.seller.name}</b></td>
+      <td style="${cellPad} border:1px solid #000; text-align:right; font-weight:700; cursor:pointer; white-space:nowrap; color:${balColor}; ${balCellBg}" onclick="openSalarySellerDetail('${safeName}', 'unpaid')" title="Натисніть, щоб переглянути невиплачені зміни">${balArrow}${formatWholeNum(r.balance)}</td>
       <td style="${cellPad} border:1px solid #000; text-align:center; width:1%;"><button type="button" class="btn btn-green" style="${payBtnStyle}" onclick="openQuickSalaryPayout('${safeName}', ${r.balance})">Виплата</button></td>
     </tr>`;
   }).join("");
@@ -211,8 +211,8 @@ function renderSalaryReport() {
   const totalBalRound = Math.round(sumBal);
   const totalBalColor = totalBalRound > 0 ? "#dc2626" : (totalBalRound < 0 ? "#16a34a" : "#0f172a");
   const totalRow = `<tr style="background:#f1f5f9; font-weight:700;">
-    <td style="${cellPad} border:1px solid #000;">Разом</td>
-    <td style="${cellPad} border:1px solid #000; text-align:right; color:${totalBalColor};">${formatWholeNum(sumBal)}</td>
+    <td style="${cellPad} border:1px solid #000; white-space:nowrap;">Разом</td>
+    <td style="${cellPad} border:1px solid #000; text-align:right; white-space:nowrap; color:${totalBalColor};">${formatWholeNum(sumBal)}</td>
     <td style="${cellPad} border:1px solid #000;"></td>
   </tr>`;
 
@@ -239,6 +239,7 @@ function renderSalaryReport() {
         </div>`;
 
       const detCellPad = isMob ? "padding:8px 6px; font-size:13px;" : "padding:7px 10px;";
+      const detTblStyle = isMob ? "width:100%;" : "width:auto !important; min-width:580px;";
 
       if (salaryViewState.mode === "history") {
         let list = rep.eventsChrono.filter(ev => {
@@ -297,7 +298,7 @@ function renderSalaryReport() {
             </div>
             ${controlsBar}
             <div style="overflow-x:auto;">
-              <table class="tbl-compact" style="${isMob ? 'width:100%;' : 'width:auto; min-width:580px;'} border-collapse:collapse;">
+              <table class="tbl-compact" style="${detTblStyle} border-collapse:collapse;">
                 <tr>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Дата</th>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Кіоск</th>
@@ -327,6 +328,8 @@ function renderSalaryReport() {
         let sumUnpaidFiltered = 0;
         uList.forEach(sh => { sumUnpaidFiltered += sh.unpaid; });
 
+        const unpTblStyle = isMob ? "width:100%;" : "width:auto !important; min-width:520px;";
+
         const uRows = uList.length === 0
           ? `<tr><td colspan="5" style="${detCellPad} border:1px solid #000; text-align:center; color:#16a34a; font-weight:600;">Невиплачених змін немає</td></tr>`
           : uList.map(sh => {
@@ -354,7 +357,7 @@ function renderSalaryReport() {
             </div>
             ${controlsBar}
             <div style="overflow-x:auto;">
-              <table class="tbl-compact" style="${isMob ? 'width:100%;' : 'width:auto; min-width:520px;'} border-collapse:collapse;">
+              <table class="tbl-compact" style="${unpTblStyle} border-collapse:collapse;">
                 <tr>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Дата</th>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Кіоск</th>
@@ -377,7 +380,7 @@ function renderSalaryReport() {
         <table class="tbl-compact" style="${tblStyle} border-collapse:collapse;">
           <tr>
             <th style="${cellPad} border:1px solid #000; text-align:center;">Продавець</th>
-            <th style="${cellPad} border:1px solid #000; text-align:center;">Борг (грн)</th>
+            <th style="${cellPad} border:1px solid #000; text-align:center; white-space:nowrap;">Борг (грн)</th>
             <th style="${cellPad} border:1px solid #000; text-align:center; width:1%;">Дія</th>
           </tr>
           ${summaryRows}
