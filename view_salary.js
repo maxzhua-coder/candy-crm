@@ -182,7 +182,7 @@ function renderSalaryReport() {
   reports.forEach(r => { sumBal += r.balance; });
 
   const cellPad = isMob ? "padding:9px 8px; font-size:15px;" : "padding:7px 14px;";
-  const tblStyle = isMob ? "width:100%;" : "width:auto !important; min-width:340px;";
+  const tblStyle = isMob ? "width:100%;" : "width:auto !important; min-width:340px; max-width:max-content;";
   const payBtnStyle = isMob
     ? "padding:6px 10px; font-size:13px; white-space:nowrap;"
     : "padding:4px 10px; font-size:12px; white-space:nowrap;";
@@ -239,7 +239,7 @@ function renderSalaryReport() {
         </div>`;
 
       const detCellPad = isMob ? "padding:8px 6px; font-size:13px;" : "padding:7px 10px;";
-      const detTblStyle = isMob ? "width:100%;" : "width:auto !important; min-width:580px;";
+      const detTblStyle = isMob ? "width:100%;" : "width:auto !important; min-width:580px; max-width:max-content;";
 
       if (salaryViewState.mode === "history") {
         let list = rep.eventsChrono.filter(ev => {
@@ -328,7 +328,7 @@ function renderSalaryReport() {
         let sumUnpaidFiltered = 0;
         uList.forEach(sh => { sumUnpaidFiltered += sh.unpaid; });
 
-        const unpTblStyle = isMob ? "width:100%;" : "width:auto !important; min-width:520px;";
+        const unpTblStyle = isMob ? "width:100%;" : "width:auto !important; min-width:520px; max-width:max-content;";
 
         const uRows = uList.length === 0
           ? `<tr><td colspan="5" style="${detCellPad} border:1px solid #000; text-align:center; color:#16a34a; font-weight:600;">Невиплачених змін немає</td></tr>`
@@ -377,7 +377,7 @@ function renderSalaryReport() {
     <div class="card">
       <h3 style="margin-top:0; margin-bottom:10px;">Зарплата продавців</h3>
       <div style="overflow-x:auto;">
-        <table class="tbl-compact" style="${tblStyle} border-collapse:collapse;">
+        <table style="${tblStyle} border-collapse:collapse;">
           <tr>
             <th style="${cellPad} border:1px solid #000; text-align:center;">Продавець</th>
             <th style="${cellPad} border:1px solid #000; text-align:center; white-space:nowrap;">Борг (грн)</th>
