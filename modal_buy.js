@@ -120,8 +120,8 @@ function openBuyFormModal(ttName, rec) {
     : "Борг";
 
   const respList = [
-    { v: "Борг", l: "Борг" },
-    { v: "Аванс", l: "Аванс" },
+    { v: "Борг", l: "— Борг —" },
+    { v: "Аванс", l: "— Аванс —" },
     ...users.map(u => ({ v: u.display_name, l: u.display_name }))
   ];
   const pOpts = buildSelectOpts(respList, "v", "l", defResp);
@@ -255,26 +255,10 @@ async function saveBuyOp(status) {
 
   if (editingJournalId) {
     const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) {
-      openAppModal({
-        title: "Помилка оновлення",
-        titleColor: "#dc2626",
-        bodyHtml: `<p style="margin:0;">${error.message}</p>`,
-        buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-      });
-      return;
-    }
+    if (error) { alert("Помилка оновлення: " + error.message); return; }
   } else {
     const { error } = await db.from("journal").insert(row);
-    if (error) {
-      openAppModal({
-        title: "Помилка збереження",
-        titleColor: "#dc2626",
-        bodyHtml: `<p style="margin:0;">${error.message}</p>`,
-        buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-      });
-      return;
-    }
+    if (error) { alert("Помилка збереження: " + error.message); return; }
   }
 
   editingJournalId = null;
