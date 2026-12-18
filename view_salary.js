@@ -182,7 +182,7 @@ function renderSalaryReport() {
   reports.forEach(r => { sumBal += r.balance; });
 
   const cellPad = isMob ? "padding:9px 8px; font-size:15px;" : "padding:7px 14px;";
-  const tblStyle = isMob ? "width:100%;" : "width:auto !important; min-width:340px; max-width:max-content;";
+  const tblStyle = isMob ? "width:100%;" : "width:auto !important; display:inline-table; min-width:340px;";
   const payBtnStyle = isMob
     ? "padding:6px 10px; font-size:13px; white-space:nowrap;"
     : "padding:4px 10px; font-size:12px; white-space:nowrap;";
@@ -239,7 +239,7 @@ function renderSalaryReport() {
         </div>`;
 
       const detCellPad = isMob ? "padding:8px 6px; font-size:13px;" : "padding:7px 10px;";
-      const detTblStyle = isMob ? "width:100%;" : "width:auto !important; min-width:580px; max-width:max-content;";
+      const detTblStyle = isMob ? "width:100%;" : "width:auto !important; display:inline-table; min-width:580px;";
 
       if (salaryViewState.mode === "history") {
         let list = rep.eventsChrono.filter(ev => {
@@ -298,7 +298,7 @@ function renderSalaryReport() {
             </div>
             ${controlsBar}
             <div style="overflow-x:auto;">
-              <table class="tbl-compact" style="${detTblStyle} border-collapse:collapse;">
+              <table style="${detTblStyle} border-collapse:collapse;">
                 <tr>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Дата</th>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Кіоск</th>
@@ -328,7 +328,7 @@ function renderSalaryReport() {
         let sumUnpaidFiltered = 0;
         uList.forEach(sh => { sumUnpaidFiltered += sh.unpaid; });
 
-        const unpTblStyle = isMob ? "width:100%;" : "width:auto !important; min-width:520px; max-width:max-content;";
+        const unpTblStyle = isMob ? "width:100%;" : "width:auto !important; display:inline-table; min-width:520px;";
 
         const uRows = uList.length === 0
           ? `<tr><td colspan="5" style="${detCellPad} border:1px solid #000; text-align:center; color:#16a34a; font-weight:600;">Невиплачених змін немає</td></tr>`
@@ -357,7 +357,7 @@ function renderSalaryReport() {
             </div>
             ${controlsBar}
             <div style="overflow-x:auto;">
-              <table class="tbl-compact" style="${unpTblStyle} border-collapse:collapse;">
+              <table style="${unpTblStyle} border-collapse:collapse;">
                 <tr>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Дата</th>
                   <th style="${detCellPad} border:1px solid #000; text-align:center;">Кіоск</th>
