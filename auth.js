@@ -110,7 +110,7 @@ function applyUserMobOpBarLayout() {
 
 function setupUserHeaderClick() {
   const uEl = document.getElementById("uName");
-  if (!uEl || !curUser) return;
+  if (!uEl || typeof curUser === "undefined" || !curUser) return;
   uEl.innerText = curUser.display_name || curUser.login || "Користувач";
   uEl.style.cursor = "pointer";
   uEl.title = "Особисті налаштування";
@@ -119,7 +119,7 @@ function setupUserHeaderClick() {
 }
 
 function openUserSettingsModal() {
-  if (!curUser) return;
+  if (typeof curUser === "undefined" || !curUser) return;
   const prefs = getUserPrefs();
   const isAdmin = curUser.role === "admin";
 
@@ -235,8 +235,26 @@ function openUserSettingsModal() {
   });
 }
 
+function applyInitialUserFilters() {
+  const defRange = getUserDefaultDateRange();
+  const sortOrd = getUserDateSortOrder();
+  if (typeof joFilters !== "undefined") {
+    joFilters.sortOrder = sortOrd;
+    joFilters.dateFrom = defRange.dateFrom;
+    joFilters.dateTo = defRange.dateTo;
+  }
+  if (typeof dailyState !== "undefined") {
+    dailyState.sortOrder = sortOrd;
+    dailyState.dateFrom = defRange.dateFrom;
+    dailyState.dateTo = defRange.dateTo;
+    dailyState.initedRange = true;
+  }
+  if (typeof debtsState !== "undefined") debtsState.sortOrder = sortOrd;
+  if (typeof salaryState !== "undefined") salaryState.sortOrder = sortOrd;
+}
+
 async function doLogin() {
-  const loginEl = document.getElementById("lLogin");
+  const loginEl = document.getElementById("lUser") || document.getElementById("lLogin");
   const passEl = document.getElementById("lPass");
   const errEl = document.getElementById("lErr");
   const loginVal = (loginEl ? loginEl.value : "").trim();
@@ -277,19 +295,7 @@ async function doLogin() {
 
     if (typeof loadAll === "function") {
       await loadAll();
-      const defRange = getUserDefaultDateRange();
-      const sortOrd = getUserDateSortOrder();
-      if (typeof joFilters !== "undefined") {
-        joFilters.sortOrder = sortOrd;
-        joFilters.dateFrom = defRange.dateFrom;
-        joFilters.dateTo = defRange.dateTo;
-      }
-      if (typeof dailyState !== "undefined") {
-        dailyState.sortOrder = sortOrd;
-        dailyState.dateFrom = defRange.dateFrom;
-        dailyState.dateTo = defRange.dateTo;
-        dailyState.initedRange = true;
-      }
+      applyInitialUserFilters();
       if (typeof renderAll === "function") renderAll();
     }
   } catch (e) {
@@ -300,7 +306,7 @@ async function doLogin() {
   }
 }
 
-function logout() {
+function doLogout() {
   curUser = null;
   localStorage.removeItem("candy_user");
   document.body.classList.remove("mob-op-bottom");
@@ -308,35 +314,29 @@ function logout() {
   document.getElementById("loginScreen").classList.remove("hidden");
 }
 
-window.addEventListener("DOMContentLoaded", async () => {
+function logout() {
+  doLogout();
+}
+
+async function checkSavedSession() {
   try {
     const saved = localStorage.getItem("candy_user");
-    if (saved) {
-      curUser = JSON.parse(saved);
-      if (curUser && curUser.id) {
-        document.getElementById("loginScreen").classList.add("hidden");
-        document.getElementById("appScreen").classList.remove("hidden");
-        setupUserHeaderClick();
-        if (typeof loadAll === "function") {
-          await loadAll();
-          const defRange = getUserDefaultDateRange();
-          const sortOrd = getUserDateSortOrder();
-          if (typeof joFilters !== "undefined") {
-            joFilters.sortOrder = sortOrd;
-            joFilters.dateFrom = defRange.dateFrom;
-            joFilters.dateTo = defRange.dateTo;
-          }
-          if (typeof dailyState !== "undefined") {
-            dailyState.sortOrder = sortOrd;
-            dailyState.dateFrom = defRange.dateFrom;
-            dailyState.dateTo = defRange.dateTo;
-            dailyState.initedRange = true;
-          }
-          if (typeof renderAll === "function") renderAll();
-        }
-      }
+    if (!saved) return;
+    const parsed = JSON.parse(saved);
+    if (!parsed || !parsed.id) return;
+    if (typeof curUser !== "undefined" && curUser && curUser.id === parsed.id && !document.getElementById("appScreen").classList.contains("hidden")) {
+      return;
+    }
+    curUser = parsed;
+    document.getElementById("loginScreen").classList.add("hidden");
+    document.getElementById("appScreen").classList.remove("hidden");
+    setupUserHeaderClick();
+    if (typeof loadAll === "function") {
+      await loadAll();
+      applyInitialUserFilters();
+      if (typeof renderAll === "function") renderAll();
     }
   } catch (e) {
     localStorage.removeItem("candy_user");
   }
-});
+}
