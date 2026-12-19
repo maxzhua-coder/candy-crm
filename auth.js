@@ -55,13 +55,28 @@ function shouldUseMobileShort(reportKey) {
   return prefs.mobShort[reportKey] !== false;
 }
 
+function setUserMobileShort(reportKey, enabled) {
+  if (!reportKey) return;
+  const prefs = getUserPrefs();
+  prefs.mobShort[reportKey] = !!enabled;
+  saveUserPrefs(prefs);
+}
+
 function getUserMobOpPosition() {
   return getUserPrefs().mobOpPos || "top";
 }
 
+function getUserMobOpsPos() {
+  return getUserMobOpPosition();
+}
+
+function getUserMobileOpsPos() {
+  return getUserMobOpPosition();
+}
+
 function getUserDefaultDateRange() {
   const range = getUserPrefs().defaultRange || "30d";
-  if (range === "all") return { dateFrom: "", dateTo: "" };
+  if (range === "all") return { dateFrom: "", dateTo: "", from: "", to: "" };
 
   const now = new Date();
   const fmtIso = (d) => {
@@ -92,9 +107,12 @@ function getUserDefaultDateRange() {
     fromDate = new Date(now.getFullYear(), now.getMonth() - 2, 1);
   }
 
+  const fromIso = fmtIso(fromDate);
   return {
-    dateFrom: fmtIso(fromDate),
-    dateTo: maxDateTo
+    dateFrom: fromIso,
+    dateTo: maxDateTo,
+    from: fromIso,
+    to: maxDateTo
   };
 }
 
@@ -217,14 +235,14 @@ function openUserSettingsModal() {
             joFilters.dateFrom = defRange.dateFrom;
             joFilters.dateTo = defRange.dateTo;
           }
-          if (typeof dailyState !== "undefined") {
-            dailyState.sortOrder = nextPrefs.dateSort;
-            dailyState.dateFrom = defRange.dateFrom;
-            dailyState.dateTo = defRange.dateTo;
-            dailyState.initedRange = true;
+          if (typeof dailyViewState !== "undefined") {
+            dailyViewState.sortOrder = nextPrefs.dateSort;
+            dailyViewState.dateFrom = defRange.dateFrom;
+            dailyViewState.dateTo = defRange.dateTo;
+            dailyViewState.initializedDates = true;
           }
-          if (typeof debtsState !== "undefined") debtsState.sortOrder = nextPrefs.dateSort;
-          if (typeof salaryState !== "undefined") salaryState.sortOrder = nextPrefs.dateSort;
+          if (typeof debtsViewState !== "undefined") debtsViewState.sortOrder = nextPrefs.dateSort;
+          if (typeof salaryViewState !== "undefined") salaryViewState.sortOrder = nextPrefs.dateSort;
 
           closeAppModal();
           if (typeof renderAll === "function") renderAll();
@@ -243,14 +261,14 @@ function applyInitialUserFilters() {
     joFilters.dateFrom = defRange.dateFrom;
     joFilters.dateTo = defRange.dateTo;
   }
-  if (typeof dailyState !== "undefined") {
-    dailyState.sortOrder = sortOrd;
-    dailyState.dateFrom = defRange.dateFrom;
-    dailyState.dateTo = defRange.dateTo;
-    dailyState.initedRange = true;
+  if (typeof dailyViewState !== "undefined") {
+    dailyViewState.sortOrder = sortOrd;
+    dailyViewState.dateFrom = defRange.dateFrom;
+    dailyViewState.dateTo = defRange.dateTo;
+    dailyViewState.initializedDates = true;
   }
-  if (typeof debtsState !== "undefined") debtsState.sortOrder = sortOrd;
-  if (typeof salaryState !== "undefined") salaryState.sortOrder = sortOrd;
+  if (typeof debtsViewState !== "undefined") debtsViewState.sortOrder = sortOrd;
+  if (typeof salaryViewState !== "undefined") salaryViewState.sortOrder = sortOrd;
 }
 
 async function doLogin() {
@@ -268,7 +286,7 @@ async function doLogin() {
 
   try {
     const { data, error } = await db
-      .from("app_users")
+      .from("users")
       .select("*")
       .eq("login", loginVal)
       .eq("password", passVal)
