@@ -171,6 +171,7 @@ function renderSalaryReport() {
   }
 
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const useShortMob = typeof shouldUseShortNamesOnMobile === "function" ? shouldUseShortNamesOnMobile("salary") : isMob;
   const activeSellers = (sellers || []).slice().sort((a, b) => a.name.localeCompare(b.name, "uk"));
 
   if (!activeSellers.length) {
@@ -267,15 +268,15 @@ function renderSalaryReport() {
         const periodSaldo = +(sumAcc - sumPaid).toFixed(2);
         const pSaldoColor = periodSaldo > 0 ? "#dc2626" : (periodSaldo < 0 ? "#16a34a" : "#0f172a");
 
-        const hKasa = isMob ? "Каса" : "Каса дня<br>грн";
-        const hAcc = isMob ? "Нар." : "Нараховано<br>грн";
-        const hPaid = isMob ? "Випл." : "Виплачено<br>грн";
-        const hSaldo = isMob ? "Сальдо" : "Сальдо<br>грн";
+        const hKasa = useShortMob ? "Каса" : "Каса дня<br>грн";
+        const hAcc = useShortMob ? "Нар." : "Нараховано<br>грн";
+        const hPaid = useShortMob ? "Випл." : "Виплачено<br>грн";
+        const hSaldo = useShortMob ? "Сальдо" : "Сальдо<br>грн";
 
         const detRows = list.length === 0
           ? `<tr><td colspan="6" style="${detCellPad} border:1px solid #000; text-align:center; color:#64748b;">Немає записів за обраний період</td></tr>`
           : list.map(ev => {
-              const ttInfo = ev.tt !== "—" ? getJoEntityInfo(ev.tt, "tt", isMob) : { text: "—", color: "" };
+              const ttInfo = ev.tt !== "—" ? getJoEntityInfo(ev.tt, "tt", useShortMob) : { text: "—", color: "" };
               const ttBg = ttInfo.color ? `background:${ttInfo.color};` : "";
               const isPay = ev.type === "payout";
               const rowStyle = isPay ? "background:#fef9c3;" : "";
@@ -328,9 +329,9 @@ function renderSalaryReport() {
           uList = uList.slice().reverse();
         }
 
-        const hKasa = isMob ? "Каса" : "Каса дня<br>грн";
-        const hAcc = isMob ? "Нар." : "Нараховано<br>грн";
-        const hUnp = isMob ? "Борг" : "Не виплачено<br>грн";
+        const hKasa = useShortMob ? "Каса" : "Каса дня<br>грн";
+        const hAcc = useShortMob ? "Нар." : "Нараховано<br>грн";
+        const hUnp = useShortMob ? "Борг" : "Не виплачено<br>грн";
 
         let sumUnpaidFiltered = 0;
         uList.forEach(sh => { sumUnpaidFiltered += sh.unpaid; });
@@ -338,7 +339,7 @@ function renderSalaryReport() {
         const uRows = uList.length === 0
           ? `<tr><td colspan="5" style="${detCellPad} border:1px solid #000; text-align:center; color:#16a34a; font-weight:600;">Невиплачених змін немає</td></tr>`
           : uList.map(sh => {
-              const ttInfo = sh.tt !== "—" ? getJoEntityInfo(sh.tt, "tt", isMob) : { text: "—", color: "" };
+              const ttInfo = sh.tt !== "—" ? getJoEntityInfo(sh.tt, "tt", useShortMob) : { text: "—", color: "" };
               const ttBg = ttInfo.color ? `background:${ttInfo.color};` : "";
               const isPartial = sh.unpaid < sh.accrued;
               return `<tr>

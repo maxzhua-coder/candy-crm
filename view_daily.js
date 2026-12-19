@@ -171,6 +171,7 @@ function renderDailyReport(keepDropOpen) {
   if (!container) return;
 
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const useShortMob = typeof shouldUseShortNamesOnMobile === "function" ? shouldUseShortNamesOnMobile("daily") : isMob;
   const posted = (journal || []).filter(j => j.status === "posted");
   const sb = typeof getStartBalanceConfig === "function" ? getStartBalanceConfig() : { startDate: "", outlets: {}, wallets: {}, monthlyExpenses: {} };
 
@@ -620,9 +621,9 @@ function renderDailyReport(keepDropOpen) {
 
       if (isExp) {
         day.perOutlet.forEach(tt => {
-          const ttInfo = typeof getJoEntityInfo === "function" ? getJoEntityInfo(tt.name, "tt", isMob) : { text: tt.name, color: "" };
+          const ttInfo = typeof getJoEntityInfo === "function" ? getJoEntityInfo(tt.name, "tt", useShortMob) : { text: tt.name, color: "" };
           const ttBg = ttInfo.color ? `background:${ttInfo.color};` : "background:#f8fafc;";
-          const safeTt = tt.name.replace(/'/g, "\'");
+          const safeTt = tt.name.replace(/'/g, "'");
 
           const ttCells = activeNumDefs
             .filter(c => c.key !== "wallets" && c.key !== "totalAssets")

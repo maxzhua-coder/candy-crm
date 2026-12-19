@@ -2,6 +2,7 @@ function renderJournal(keepDropOpen) {
   const stEl = document.getElementById("fStatus");
   const st = stEl ? stEl.value : "all";
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const useShortMob = typeof shouldUseShortNamesOnMobile === "function" ? shouldUseShortNamesOnMobile("jo") : isMob;
   const tblCfg = typeof getResponsiveTableConfig === "function"
     ? getResponsiveTableConfig(isMob)
     : {
@@ -48,7 +49,7 @@ function renderJournal(keepDropOpen) {
     const bg = isFiltered ? "background:#dbeafe; color:#1d4ed8;" : "background:#f1f5f9;";
     const mark = isFiltered ? " ▾" : "";
     const onclick = clickable ? `onclick="openJoHeaderFilter('${c.key}')"` : "";
-    const colTitle = (isMob && c.mobTitle) ? c.mobTitle : c.title;
+    const colTitle = (useShortMob && c.mobTitle) ? c.mobTitle : c.title;
     const widthStyle = c.key === "comment" ? tblCfg.commentColStyle : "width:1%; white-space:nowrap;";
     return `<th style="position:sticky; top:0; z-index:10; text-align:center; ${tblCfg.thPadding} ${JO_CELL_BORDER} ${bg} ${cursor} ${widthStyle}" ${onclick}>${colTitle}${mark}</th>`;
   }).join("");
@@ -56,7 +57,7 @@ function renderJournal(keepDropOpen) {
 
   let trs = `<thead><tr>${ths}</tr></thead><tbody>`;
   rows.forEach(j => {
-    const vals = getJoRowValues(j, isMob);
+    const vals = getJoRowValues(j, useShortMob);
     const hatchedKeys = JO_HATCH_MAP[j.op_type] || [];
     const errKeys = getJoRowErrors(j, vals);
 

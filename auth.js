@@ -56,6 +56,64 @@ function setUserPeriodPreset(preset) {
   } catch (e) {}
 }
 
+function getUserShortNamesPrefs() {
+  const def = { jo: true, daily: true, debts: true, salary: true };
+  try {
+    const uid = curUser && curUser.id ? curUser.id : "default";
+    const raw = localStorage.getItem(`candy_short_names_${uid}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        return {
+          jo: parsed.jo !== false,
+          daily: parsed.daily !== false,
+          debts: parsed.debts !== false,
+          salary: parsed.salary !== false
+        };
+      }
+    }
+  } catch (e) {}
+  return def;
+}
+
+function setUserShortNamesPrefs(prefs) {
+  try {
+    const uid = curUser && curUser.id ? curUser.id : "default";
+    localStorage.setItem(`candy_short_names_${uid}`, JSON.stringify(prefs));
+  } catch (e) {}
+}
+
+function shouldUseShortNamesOnMobile(reportKey) {
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  if (!isMob) return false;
+  const prefs = getUserShortNamesPrefs();
+  return prefs[reportKey] !== false;
+}
+
+function getUserMobOpsPos() {
+  try {
+    const uid = curUser && curUser.id ? curUser.id : "default";
+    const saved = localStorage.getItem(`candy_mob_ops_pos_${uid}`);
+    if (saved === "bottom" || saved === "top") return saved;
+  } catch (e) {}
+  return "top";
+}
+
+function setUserMobOpsPos(pos) {
+  try {
+    const uid = curUser && curUser.id ? curUser.id : "default";
+    localStorage.setItem(`candy_mob_ops_pos_${uid}`, pos === "bottom" ? "bottom" : "top");
+  } catch (e) {}
+}
+
+function syncMobileOpsLayoutClass() {
+  const appEl = document.getElementById("appScreen");
+  if (!appEl) return;
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const isBottom = isMob && getUserMobOpsPos() === "bottom";
+  appEl.classList.toggle("mob-ops-bottom", isBottom);
+}
+
 function getUserDefaultDateRange() {
   const preset = getUserPeriodPreset();
   if (preset === "all") return { dateFrom: "", dateTo: "" };
@@ -66,20 +124,31 @@ function getUserDefaultDateRange() {
   const pad = (n) => String(n).padStart(2, "0");
   const fmtLocal = (dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
 
+  const todayStr = fmtLocal(now);
+  let maxJournalDate = "";
+  if (typeof journal !== "undefined" && Array.isArray(journal)) {
+    journal.forEach(j => {
+      if (j && j.op_date && j.op_date > maxJournalDate) {
+        maxJournalDate = j.op_date;
+      }
+    });
+  }
+  const dateToStr = maxJournalDate > todayStr ? maxJournalDate : todayStr;
+
   if (preset === "7d") {
     const dFrom = new Date(yyyy, mm, now.getDate() - 7);
-    return { dateFrom: fmtLocal(dFrom), dateTo: "" };
+    return { dateFrom: fmtLocal(dFrom), dateTo: dateToStr };
   }
   if (preset === "cur_month") {
     const dFrom = new Date(yyyy, mm, 1);
-    return { dateFrom: fmtLocal(dFrom), dateTo: "" };
+    return { dateFrom: fmtLocal(dFrom), dateTo: dateToStr };
   }
   if (preset === "cur_quarter") {
     const dFrom = new Date(yyyy, mm - 2, 1);
-    return { dateFrom: fmtLocal(dFrom), dateTo: "" };
+    return { dateFrom: fmtLocal(dFrom), dateTo: dateToStr };
   }
   const dFrom = new Date(yyyy, mm, now.getDate() - 30);
-  return { dateFrom: fmtLocal(dFrom), dateTo: "" };
+  return { dateFrom: fmtLocal(dFrom), dateTo: dateToStr };
 }
 
 function applyUserPeriodToViews() {
@@ -98,6 +167,8 @@ function openUserProfileModal() {
   if (!curUser) return;
   const curSort = getUserDateSortOrder();
   const curPeriod = getUserPeriodPreset();
+  const shortPrefs = getUserShortNamesPrefs();
+  const mobOpsPos = getUserMobOpsPos();
   const isAdmin = curUser.role === "admin";
 
   const adminBlock = isAdmin
@@ -105,6 +176,8 @@ function openUserProfileModal() {
        <div style="font-size:13px; font-weight:700; color:#475569; margin-bottom:8px;">Адміністрування</div>
        <button type="button" class="btn btn-blue" style="width:100%;" onclick="closeAppModal(); if(typeof openStartBalanceModal==='function') openStartBalanceModal();">Старт обліку (Початкові залишки)</button>`
     : "";
+
+  const cbRowStyle = "display:flex; align-items:center; gap:8px; padding:4px 0; cursor:pointer; font-size:13.5px; font-weight:400;";
 
   openAppModal({
     title: `Налаштування: ${curUser.display_name}`,
@@ -117,7 +190,7 @@ function openUserProfileModal() {
         </select>
       </div>
       <div class="form-group">
-        <label>Період відображення за замовчуванням (ЖО та По днях)</label>
+        <label>Автоперіод за замовчуванням (ЖО та По днях)</label>
         <select id="uPrefPeriod" style="width:100%; box-sizing:border-box;">
           <option value="30d" ${curPeriod === "30d" ? "selected" : ""}>Останні 30 днів</option>
           <option value="7d" ${curPeriod === "7d" ? "selected" : ""}>Останні 7 днів</option>
@@ -126,8 +199,21 @@ function openUserProfileModal() {
           <option value="all" ${curPeriod === "all" ? "selected" : ""}>Увесь час</option>
         </select>
       </div>
-      <div style="font-size:12px; color:#64748b; margin-top:-4px; margin-bottom:8px;">
-        Інші персональні налаштування (зміна пароля, стартова вкладка) будуть додані пізніше.
+      <div class="form-group">
+        <label>Скорочення назв на телефоні (точки та імена)</label>
+        <div style="border:1px solid #cbd5e1; border-radius:6px; padding:6px 10px; background:#f8fafc;">
+          <label style="${cbRowStyle}"><input type="checkbox" id="uPrefShortJo" style="width:auto;" ${shortPrefs.jo ? "checked" : ""}> Журнал (ЖО)</label>
+          <label style="${cbRowStyle}"><input type="checkbox" id="uPrefShortDaily" style="width:auto;" ${shortPrefs.daily ? "checked" : ""}> По днях</label>
+          <label style="${cbRowStyle}"><input type="checkbox" id="uPrefShortDebts" style="width:auto;" ${shortPrefs.debts ? "checked" : ""}> Борги</label>
+          <label style="${cbRowStyle}"><input type="checkbox" id="uPrefShortSalary" style="width:auto;" ${shortPrefs.salary ? "checked" : ""}> ЗП</label>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Кнопки швидких операцій на телефоні</label>
+        <select id="uPrefMobOpsPos" style="width:100%; box-sizing:border-box;">
+          <option value="top" ${mobOpsPos === "top" ? "selected" : ""}>Зверху екрана</option>
+          <option value="bottom" ${mobOpsPos === "bottom" ? "selected" : ""}>Знизу екрана (закріплені)</option>
+        </select>
       </div>
       ${adminBlock}`,
     buttons: [
@@ -144,6 +230,19 @@ function openUserProfileModal() {
           const newPer = selPer ? selPer.value : "30d";
           setUserPeriodPreset(newPer);
 
+          const newShorts = {
+            jo: !!document.getElementById("uPrefShortJo")?.checked,
+            daily: !!document.getElementById("uPrefShortDaily")?.checked,
+            debts: !!document.getElementById("uPrefShortDebts")?.checked,
+            salary: !!document.getElementById("uPrefShortSalary")?.checked
+          };
+          setUserShortNamesPrefs(newShorts);
+
+          const selPos = document.getElementById("uPrefMobOpsPos");
+          const newPos = selPos ? selPos.value : "top";
+          setUserMobOpsPos(newPos);
+          syncMobileOpsLayoutClass();
+
           if (typeof joFilters !== "undefined" && joFilters) joFilters.sortOrder = newSort;
           if (typeof dailyViewState !== "undefined" && dailyViewState) dailyViewState.sortOrder = newSort;
           if (typeof debtsViewState !== "undefined" && debtsViewState) debtsViewState.sortOrder = newSort;
@@ -151,6 +250,7 @@ function openUserProfileModal() {
 
           applyUserPeriodToViews();
           closeAppModal();
+          if (typeof renderDashboard === "function") renderDashboard();
           if (typeof renderJournal === "function") renderJournal();
           if (typeof renderCalc === "function") renderCalc();
         }
@@ -174,6 +274,8 @@ function enterApp(userObj) {
     uNameEl.title = "Особисті налаштування";
     uNameEl.onclick = openUserProfileModal;
   }
+
+  syncMobileOpsLayoutClass();
 
   const defSort = getUserDateSortOrder();
   if (typeof joFilters !== "undefined" && joFilters) joFilters.sortOrder = defSort;

@@ -354,6 +354,7 @@ function renderDebtsReport() {
   }
 
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const useShortMob = typeof shouldUseShortNamesOnMobile === "function" ? shouldUseShortNamesOnMobile("debts") : isMob;
   const activeSuppliers = (suppliers || []).slice().sort((a, b) => a.name.localeCompare(b.name, "uk"));
 
   const allReports = activeSuppliers.map(s => buildSupplierDebtReport(s));
@@ -445,18 +446,18 @@ function renderDebtsReport() {
         });
         const pSaldoColor = sumSaldo > 0 ? "#dc2626" : (sumSaldo < 0 ? "#16a34a" : "#0f172a");
 
-        const hResp = isMob ? "Відп" : "Відповід.";
-        const hBuy = isMob ? "Зак." : "Закупівля<br>грн";
-        const hPaid = isMob ? "Опл." : "Оплачено<br>грн";
-        const hPayDate = isMob ? "Дата опл." : "Дата оплати";
-        const hSaldo = isMob ? "Сальдо" : "Сальдо<br>грн";
+        const hResp = useShortMob ? "Відп" : "Відповід.";
+        const hBuy = useShortMob ? "Зак." : "Закупівля<br>грн";
+        const hPaid = useShortMob ? "Опл." : "Оплачено<br>грн";
+        const hPayDate = useShortMob ? "Дата опл." : "Дата оплати";
+        const hSaldo = useShortMob ? "Сальдо" : "Сальдо<br>грн";
 
         const detRows = list.length === 0
           ? `<tr><td colspan="7" style="${detCellPad} border:1px solid #000; text-align:center; color:#64748b;">Немає записів за обраний період</td></tr>`
           : list.map(ev => {
-              const ttInfo = ev.tt !== "—" ? getJoEntityInfo(ev.tt, "tt", isMob) : { text: "—", color: "" };
+              const ttInfo = ev.tt !== "—" ? getJoEntityInfo(ev.tt, "tt", useShortMob) : { text: "—", color: "" };
               const ttBg = ttInfo.color ? `background:${ttInfo.color};` : "";
-              const respInfo = (ev.resp && ev.resp !== "—") ? getJoEntityInfo(ev.resp, "user", isMob) : { text: "—", color: "" };
+              const respInfo = (ev.resp && ev.resp !== "—") ? getJoEntityInfo(ev.resp, "user", useShortMob) : { text: "—", color: "" };
               const respBg = respInfo.color ? `background:${respInfo.color};` : "";
               const isPay = ev.type === "payment";
               const rowStyle = isPay ? "background:#fef9c3;" : "";
@@ -517,7 +518,7 @@ function renderDebtsReport() {
 
         const allChecked = uList.length > 0 && visibleIds.every(id => debtsViewState.selectedIds.includes(id));
         const chkSize = isMob ? "width:20px; height:20px; cursor:pointer;" : "width:16px; height:16px; cursor:pointer;";
-        const hBuy = isMob ? "Зак." : "Закупівля<br>грн";
+        const hBuy = useShortMob ? "Зак." : "Закупівля<br>грн";
 
         let sumUnpaidFiltered = 0;
         let sumSelected = 0;
@@ -559,7 +560,7 @@ function renderDebtsReport() {
         const uRows = uList.length === 0
           ? `<tr><td colspan="4" style="${detCellPad} border:1px solid #000; text-align:center; color:#16a34a; font-weight:600;">Неоплачених накладних немає</td></tr>`
           : uList.map(inv => {
-              const ttInfo = inv.tt !== "—" ? getJoEntityInfo(inv.tt, "tt", isMob) : { text: "—", color: "" };
+              const ttInfo = inv.tt !== "—" ? getJoEntityInfo(inv.tt, "tt", useShortMob) : { text: "—", color: "" };
               const ttBg = ttInfo.color ? `background:${ttInfo.color};` : "";
               const isChecked = debtsViewState.selectedIds.includes(inv.id);
               const rowBg = isChecked ? "background:#f0fdf4;" : "";
