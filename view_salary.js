@@ -8,13 +8,13 @@ let salaryViewState = {
 function toggleSalarySortOrder() {
   const cur = salaryViewState.sortOrder || (typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc");
   salaryViewState.sortOrder = cur === "desc" ? "asc" : "desc";
-  renderCalc();
+  renderSalary();
 }
 
 function resetSalaryDateFilter() {
   salaryViewState.dateFrom = "";
   salaryViewState.dateTo = "";
-  renderCalc();
+  renderSalary();
 }
 
 function getSellerRateOnDate(sellerId, onDate) {
@@ -46,8 +46,8 @@ function formatSalaryNum(val) {
   return sign + parts.join(",");
 }
 
-function renderCalc() {
-  const container = document.getElementById("tabCalc");
+function renderSalary() {
+  const container = document.getElementById("tabSalary");
   if (!container) return;
 
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
@@ -73,7 +73,6 @@ function renderCalc() {
     };
   });
 
-  // Групуємо продажі по (Дата + ТТ + Продавець), щоб коректно врахувати денну мінімалку
   const dailyShifts = new Map();
   posted.forEach(j => {
     const op = j.op_type || "";
@@ -148,11 +147,11 @@ function renderCalc() {
       const debtColor = debt > 0.01 ? "#dc2626" : (debt < -0.01 ? "#2563eb" : "#16a34a");
       const safeName = s.name.replace(/'/g, "\\'");
       const selMark = salaryViewState.selectedSeller === s.name ? "background:#eff6ff;" : "";
-      const payBtn = (isAdmin && debt > 0.01)
+      const payBtn = (isAdmin && debt > 0.01 && typeof openSalaryFormModal === "function")
         ? `<button type="button" class="btn btn-green" style="padding:4px 8px; font-size:12px;" onclick="event.stopPropagation(); openSalaryFormModal('${safeName}', null, ${Math.round(debt)})">Виплатити</button>`
         : "";
       return `
-        <tr style="cursor:pointer; ${selMark}" onclick="salaryViewState.selectedSeller = (salaryViewState.selectedSeller === '${safeName}' ? '' : '${safeName}'); renderCalc();">
+        <tr style="cursor:pointer; ${selMark}" onclick="salaryViewState.selectedSeller = (salaryViewState.selectedSeller === '${safeName}' ? '' : '${safeName}'); renderSalary();">
           <td style="border:1px solid #000; padding:6px 10px; font-weight:600;">${s.name}</td>
           <td style="border:1px solid #000; padding:6px 10px; text-align:center;">${s.shiftsCount}</td>
           <td style="border:1px solid #000; padding:6px 10px; text-align:right;">${formatSalaryNum(s.accrued)}</td>
@@ -229,11 +228,11 @@ function renderCalc() {
       <div style="margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
         <div style="display:flex; align-items:center; gap:4px;">
           <span style="font-size:13px; color:#475569;">З</span>
-          <input type="date" value="${salaryViewState.dateFrom}" onchange="salaryViewState.dateFrom=this.value; renderCalc();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1;">
+          <input type="date" value="${salaryViewState.dateFrom}" onchange="salaryViewState.dateFrom=this.value; renderSalary();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1;">
         </div>
         <div style="display:flex; align-items:center; gap:4px;">
           <span style="font-size:13px; color:#475569;">По</span>
-          <input type="date" value="${salaryViewState.dateTo}" onchange="salaryViewState.dateTo=this.value; renderCalc();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1;">
+          <input type="date" value="${salaryViewState.dateTo}" onchange="salaryViewState.dateTo=this.value; renderSalary();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1;">
         </div>
         ${hasFilter ? `<button type="button" class="btn btn-gray" style="padding:5px 9px; font-size:13px; font-weight:700;" onclick="salaryViewState.selectedSeller=''; resetSalaryDateFilter();" title="Скинути фільтри">✕</button>` : ""}
         <button type="button" class="btn btn-gray" style="padding:5px 10px; font-size:14px; font-weight:700;" onclick="toggleSalarySortOrder()" title="${sortBtnTitle}">${sortBtnText}</button>

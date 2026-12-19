@@ -6,13 +6,13 @@ let debtsViewState = {
 
 function toggleDebtsSortOrder() {
   debtsViewState.sortOrder = debtsViewState.sortOrder === "desc" ? "asc" : "desc";
-  renderCalc();
+  renderDebts();
 }
 
 function toggleDebtsSupplierExpand(supName) {
   if (!supName) return;
   debtsViewState.expandedSuppliers[supName] = !debtsViewState.expandedSuppliers[supName];
-  renderCalc();
+  renderDebts();
 }
 
 function formatDebtsNum(val) {
@@ -25,8 +25,8 @@ function formatDebtsNum(val) {
   return sign + parts.join(",");
 }
 
-function renderCalc() {
-  const container = document.getElementById("tabCalc");
+function renderDebts() {
+  const container = document.getElementById("tabDebts") || document.getElementById("tabCalc");
   if (!container) return;
 
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
@@ -36,7 +36,9 @@ function renderCalc() {
   const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
   const payOps = ["Опл. пост.", "Аванс під товар", "Оплата постачальнику"];
 
-  const startData = (typeof getStartBalanceData === "function") ? getStartBalanceData() : null;
+  const startData = (typeof getAppStartBalanceConfig === "function")
+    ? getAppStartBalanceConfig()
+    : ((typeof getStartBalanceData === "function") ? getStartBalanceData() : null);
   const startSuppliers = (startData && startData.suppliers) ? startData.suppliers : {};
 
   const supMap = new Map();
@@ -127,9 +129,11 @@ function renderCalc() {
   let grandDebt = 0;
   supList.forEach(s => { grandDebt += s.debt; });
 
+  const esc = (str) => String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
   const allSupNames = Array.from(supMap.keys()).sort((a, b) => a.localeCompare(b, "uk"));
   const supOpts = [`<option value="all" ${debtsViewState.selectedSupplier === "all" ? "selected" : ""}>Усі постачальники</option>`]
-    .concat(allSupNames.map(n => `<option value="${escAttr(n)}" ${debtsViewState.selectedSupplier === n ? "selected" : ""}>${n}</option>`))
+    .concat(allSupNames.map(n => `<option value="${esc(n)}" ${debtsViewState.selectedSupplier === n ? "selected" : ""}>${n}</option>`))
     .join("");
 
   const sortIcon = debtsViewState.sortOrder === "desc" ? "↓" : "↑";
@@ -147,7 +151,7 @@ function renderCalc() {
     supList.forEach(sup => {
       const isExp = !!debtsViewState.expandedSuppliers[sup.name];
       const arrow = isExp ? "▼" : "▶";
-      const safeSup = sup.name.replace(/'/g, "\'");
+      const safeSup = sup.name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
       const debtColor = sup.debt > 0.01 ? "#dc2626" : (sup.debt < -0.01 ? "#16a34a" : "#0f172a");
       const debtLabel = sup.debt < -0.01 ? `${formatDebtsNum(sup.debt)} (аванс)` : formatDebtsNum(sup.debt);
 
@@ -191,7 +195,7 @@ function renderCalc() {
                 <td style="${tdNum} color:#94a3b8;">—</td>
                 <td style="${tdNum}">${op.buy > 0 ? formatDebtsNum(op.buy) : "—"}</td>
                 <td style="${tdNum}">${op.paid > 0 ? formatDebtsNum(op.paid) : "—"}</td>
-                <td style="${tdBase} color:#475569; max-width:220px; overflow:hidden; text-overflow:ellipsis;" title="${escAttr(op.comment)}">${op.comment || "—"}</td>
+                <td style="${tdBase} color:#475569; max-width:220px; overflow:hidden; text-overflow:ellipsis;" title="${esc(op.comment)}">${op.comment || "—"}</td>
               </tr>`;
           });
         }
@@ -215,7 +219,7 @@ function renderCalc() {
 
   container.innerHTML = `
     <div style="margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-      <select onchange="debtsViewState.selectedSupplier=this.value; renderCalc();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1; font-size:13px;">
+      <select onchange="debtsViewState.selectedSupplier=this.value; renderDebts();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1; font-size:13px;">
         ${supOpts}
       </select>
       <button type="button" class="btn btn-gray" style="width:32px; height:32px; padding:0; font-size:15px; font-weight:700; display:inline-flex; align-items:center; justify-content:center;" onclick="toggleDebtsSortOrder()" title="${sortTitle}">${sortIcon}</button>

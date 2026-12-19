@@ -41,7 +41,7 @@ function selectAllDailyCols() {
 function openDailySettingsModal() {
   const visCols = getDailyVisibleCols();
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
-  const shortEnabled = typeof shouldUseMobileShort === "function" ? shouldUseMobileShort("daily", true) : true;
+  const shortEnabled = typeof shouldUseMobileShort === "function" ? shouldUseMobileShort("daily") : true;
 
   const colsHtml = DAILY_COLS_DEF.map(c => `
     <label style="display:flex; align-items:center; gap:8px; padding:5px 4px; cursor:pointer; font-size:14px;">
@@ -54,7 +54,7 @@ function openDailySettingsModal() {
   const mobShortSection = isMob ? `
     <div style="margin-bottom:12px; padding:8px 10px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px;">
       <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; font-weight:600; color:#1e293b;">
-        <input type="checkbox" ${shortEnabled ? "checked" : ""} onchange="if(typeof setUserMobileShort==='function') setUserMobileShort('daily', this.checked); renderDailyReport();">
+        <input type="checkbox" ${shortEnabled ? "checked" : ""} onchange="if(typeof getUserPrefs==='function' && typeof saveUserPrefs==='function'){ const p = getUserPrefs(); p.mobShort.daily = this.checked; saveUserPrefs(p); } renderDailyReport();">
         <span>Скорочувати назви точок на телефоні</span>
       </label>
     </div>` : "";
@@ -203,12 +203,12 @@ function renderDailyReport() {
   }
 
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
-  const useShortMob = typeof shouldUseMobileShort === "function" ? shouldUseMobileShort("daily", true) : isMob;
+  const useShortMob = typeof shouldUseMobileShort === "function" ? shouldUseMobileShort("daily") : isMob;
   const sortOrder = dailyViewState.sortOrder || (typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc");
   const visibleCols = getDailyVisibleCols();
 
   const posted = (journal || []).filter(j => j.status === "posted");
-  const startCfg = typeof getStartBalanceConfig === "function" ? getStartBalanceConfig() : null;
+  const startCfg = typeof getAppStartBalanceConfig === "function" ? getAppStartBalanceConfig() : null;
   const expCatsList = (typeof fullExpensesCache !== "undefined" && Array.isArray(fullExpensesCache)) ? fullExpensesCache : [];
 
   const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
@@ -250,8 +250,7 @@ function renderDailyReport() {
     return "single";
   }
 
-  // Збираємо фактичні місячні витрати для статей із режимами avg3 / last1
-  const monthlyFactMap = {}; // key: `${catKey}__${targetKey}__${ym}` -> sum
+  const monthlyFactMap = {};
   posted.forEach(j => {
     if (j.op_type !== "Витрата" || !j.op_date) return;
     const mode = getExpCalcMode(j);
@@ -272,17 +271,16 @@ function renderDailyReport() {
     const mode = catModeMap[catKey] || "single";
     const exactFact = monthlyFactMap[`${catKey}__${trg}__${ym}`] || 0;
 
-    // Якщо місяць уже закритий (менший за поточний) — беремо факт цього місяця
     if (ym < currentYm) {
       if (exactFact > 0) return exactFact;
     }
 
-    const startAvg = (startCfg && startCfg.monthlyExpenses && startCfg.monthlyExpenses[catLabel] !== undefined)
-      ? (+startCfg.monthlyExpenses[catLabel] || 0)
-      : 0;
-    const startPerTarget = trg === "Загальні" ? startAvg : 0;
+    const startObj = (startCfg && startCfg.monthlyExpenses && startCfg.monthlyExpenses[catLabel]) ? startCfg.monthlyExpenses[catLabel] : null;
+    const startPerTarget = (startObj && typeof startObj === "object")
+      ? (+startObj[trg] || 0)
+      : (trg === "Загальні" ? (+startObj || 0) : 0);
 
-    if (mode === "last1") {
+    if (mode === "monthly_last" || mode === "last1") {
       for (let off = 1; off <= 6; off++) {
         const pYm = prevMonthIso(ym, off);
         const val = monthlyFactMap[`${catKey}__${trg}__${pYm}`];
@@ -292,7 +290,6 @@ function renderDailyReport() {
       return startPerTarget;
     }
 
-    // Режим avg3: середнє за останні 3 завершені місяці з підстановкою стартової бази
     const vals = [];
     for (let off = 1; off <= 3; off++) {
       const pYm = prevMonthIso(ym, off);
@@ -307,16 +304,15 @@ function renderDailyReport() {
     return startPerTarget;
   }
 
-  // Перелік усіх регулярних статей (із довідника + стартових залишків)
   const recurringCatsSet = new Set();
   expCatsList.forEach(c => {
-    if (c.is_active !== false && (c.calc_mode === "avg3" || c.calc_mode === "last1")) {
+    if (c.is_active !== false && ["monthly_avg3", "monthly_last", "avg3", "last1"].includes(c.calc_mode)) {
       recurringCatsSet.add(c.name.trim());
     }
   });
   if (startCfg && startCfg.monthlyExpenses) {
     Object.keys(startCfg.monthlyExpenses).forEach(k => {
-      if (+startCfg.monthlyExpenses[k] > 0) recurringCatsSet.add(k.trim());
+      recurringCatsSet.add(k.trim());
     });
   }
 
@@ -361,7 +357,6 @@ function renderDailyReport() {
       };
     });
 
-    // 1. Оновлюємо залишки товару від закупівель та переміщень
     dayOps.forEach(j => {
       const op = j.op_type || "";
       if ([...buyOps, "Стартовий залишок товару"].includes(op) && j.outlet_to && ttStock[j.outlet_to]) {
@@ -384,7 +379,6 @@ function renderDailyReport() {
       }
     });
 
-    // 2. Поточна середньозважена націнка кожної точки на цей день (0%, якщо товару на точці не було)
     const ttMarkupCoef = {};
     activeOutletsList.forEach(o => {
       const st = ttStock[o.name];
@@ -402,9 +396,7 @@ function renderDailyReport() {
 
     let generalSingleExpenses = 0;
     const shiftsMap = new Map();
-    let specSeparateCash = 0;
 
-    // 3. Обробляємо продажі, разові витрати, спецціни та списання
     dayOps.forEach(j => {
       const op = j.op_type || "";
       const ttFrom = j.outlet_from || "";
@@ -459,7 +451,6 @@ function renderDailyReport() {
             perOutlet[ttFrom].kasa += cashGot;
             perOutlet[ttFrom].kasaCash += cashGot;
             perOutlet[ttFrom].specDiff += (cashGot - buyVal);
-            specSeparateCash += cashGot;
           }
         }
         if (ttFrom && ttStock[ttFrom]) {
@@ -481,9 +472,7 @@ function renderDailyReport() {
       }
     });
 
-    // 4. Щомісячні регулярні витрати (розподіляються на кожен день місяця)
     recurringCatsSet.forEach(catLabel => {
-      // По конкретних точках
       activeOutletsList.forEach(o => {
         const mSum = getMonthlyExpAmountForMonth(catLabel, o.name, ym);
         if (mSum > 0) {
@@ -492,7 +481,6 @@ function renderDailyReport() {
           perOutlet[o.name].expDetails.push({ label: `${catLabel} (міс. норма)`, amount: dailyPart });
         }
       });
-      // Загальні щомісячні витрати — ділимо порівну між усіма активними точками
       const genMonthSum = getMonthlyExpAmountForMonth(catLabel, "Загальні", ym);
       if (genMonthSum > 0) {
         const dailyPerTt = (genMonthSum / outletsCount) / dInMonth;
@@ -503,7 +491,6 @@ function renderDailyReport() {
       }
     });
 
-    // 5. Нарахування ЗП за зміни
     shiftsMap.forEach(sh => {
       if (!perOutlet[sh.tt]) return;
       let zpVal = sh.storedZp;
@@ -517,7 +504,6 @@ function renderDailyReport() {
       perOutlet[sh.tt].zp += zpVal;
     });
 
-    // 6. Оновлюємо гроші в гаманцях партнерів
     dayOps.forEach(j => {
       const op = j.op_type || "";
       const p = j.responsible || "";
@@ -543,7 +529,6 @@ function renderDailyReport() {
       }
     });
 
-    // 7. Підсумки дня по точках і загалом
     let totalKasa = 0;
     let totalZp = 0;
     let totalExp = generalSingleExpenses;
@@ -597,7 +582,6 @@ function renderDailyReport() {
     lastCalculatedDaysMap[dStr] = dayRecord;
   });
 
-  // Фільтр за датами та сортування
   let filteredDays = dayRowsData.filter(d => {
     if (dailyViewState.dateFrom && d.date < dailyViewState.dateFrom) return false;
     if (dailyViewState.dateTo && d.date > dailyViewState.dateTo) return false;
@@ -678,7 +662,7 @@ function renderDailyReport() {
           const ttInfo = typeof getJoEntityInfo === "function" ? getJoEntityInfo(tt.name, "tt", useShortMob) : { text: tt.name, color: "" };
           const ttBgHex = ttInfo.color || "#f8fafc";
           const ttProfColor = Math.round(tt.profit) < 0 ? "#dc2626" : (Math.round(tt.profit) > 0 ? "#16a34a" : "#0f172a");
-          const safeTtName = tt.name.replace(/'/g, "\'");
+          const safeTtName = tt.name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
           const ttCellsHtml = activeColsList.map(c => {
             if (c.key === "wallets" || c.key === "totalAssets") return "";

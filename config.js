@@ -109,12 +109,22 @@ function markNewJoEntryAndRedirect(opInfo) {
   const tabJournalEl = document.getElementById("tabJournal");
   const isJournalActive = tabJournalEl && !tabJournalEl.classList.contains("hidden");
   if (!isJournalActive) {
-    const navBtns = document.querySelectorAll(".nav button");
-    const joBtn = Array.from(navBtns).find(b => b.id === "btnNavJo" || b.textContent.includes("Журнал"));
+    const joBtn = document.getElementById("btnTabJournal") || document.getElementById("btnNavJo");
     if (typeof showTab === "function") {
       showTab("tabJournal", joBtn || null);
     }
   }
+}
+
+function renderAll() {
+  if (typeof renderDashboard === "function") renderDashboard();
+  if (typeof renderJournal === "function") renderJournal();
+  if (typeof renderDailyReport === "function") renderDailyReport();
+  if (typeof renderDebts === "function") renderDebts();
+  if (typeof renderSalary === "function") renderSalary();
+  if (typeof renderSettings === "function") renderSettings();
+  if (typeof updateExpensesAlertBadges === "function") updateExpensesAlertBadges();
+  if (typeof updateDraftAlertsUI === "function") updateDraftAlertsUI();
 }
 
 async function loadAll() {
@@ -143,6 +153,7 @@ async function loadAll() {
 
   const newMaxId = journal.reduce((m, r) => Math.max(m, +r.id || 0), 0);
   if (prevMaxId > 0 && newMaxId > prevMaxId && typeof editingJournalId !== "undefined" && !editingJournalId) {
+    window.__lastInsertedJournalId = newMaxId;
     window._joHighlightId = newMaxId;
     markNewJoEntryAndRedirect({ id: newMaxId });
   } else if (pendingJoHighlightOp) {
@@ -155,9 +166,7 @@ async function loadAll() {
       .filter(c => c.is_active !== false)
       .sort((a, b) => (a.group_name || "Інші витрати").localeCompare(b.group_name || "Інші витрати", "uk") || a.name.localeCompare(b.name, "uk"));
   }
-  renderDashboard(); renderJournal(); renderCalc(); renderSettings();
-  if (typeof updateExpensesAlertBadges === "function") updateExpensesAlertBadges();
-  if (typeof updateDraftAlertsUI === "function") updateDraftAlertsUI();
+  renderAll();
 }
 
 function getOutletPrice(ttName, onDate) {
@@ -230,7 +239,7 @@ function openStartBalanceModal() {
   const activeCats = (typeof fullExpensesCache !== "undefined" && Array.isArray(fullExpensesCache))
     ? fullExpensesCache.filter(c => c.is_active !== false)
     : [];
-  const monthlyCats = activeCats.filter(c => c.calc_mode === "monthly_avg3" || c.calc_mode === "monthly_last");
+  const monthlyCats = activeCats.filter(c => c.calc_mode === "monthly_avg3" || c.calc_mode === "monthly_last" || c.calc_mode === "avg3" || c.calc_mode === "last1");
 
   let expSectionHtml = "";
   if (monthlyCats.length > 0) {
@@ -359,9 +368,7 @@ function openStartBalanceModal() {
 
           saveAppStartBalanceConfig(nextCfg);
           closeAppModal();
-          if (typeof renderDashboard === "function") renderDashboard();
-          if (typeof renderDailyReport === "function") renderDailyReport();
-          if (typeof renderCalc === "function") renderCalc();
+          renderAll();
         }
       },
       { text: "Відміна", type: "gray", onClick: closeAppModal }
