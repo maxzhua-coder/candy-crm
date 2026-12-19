@@ -84,6 +84,7 @@ function getOpButtonsHtml(prefix) {
   const p = prefix || "home";
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   if (!isMob) {
+    if (document.body) document.body.classList.remove("has-bottom-opbar");
     return `
       <div class="btn-bar">
         <button class="btn btn-blue" onclick="openModal('kasa')">Каса дня</button>
@@ -99,8 +100,15 @@ function getOpButtonsHtml(prefix) {
       </div>`;
   }
 
+  const pos = typeof getUserMobileOpBarPos === "function" ? getUserMobileOpBarPos() : "top";
+  const isBottom = pos === "bottom";
+  if (document.body) {
+    document.body.classList.toggle("has-bottom-opbar", isBottom);
+  }
+  const barCls = isBottom ? "op-bar-mob op-bar-fixed-bottom" : "op-bar-mob";
+
   return `
-    <div class="op-bar-mob">
+    <div class="${barCls}">
       <div class="op-row-main">
         <button type="button" class="btn btn-blue" onclick="openModal('kasa')">Каса</button>
         <button type="button" class="btn btn-blue" onclick="openModal('move')">Переміщення</button>
