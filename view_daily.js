@@ -24,36 +24,67 @@ function getDailyVisibleCols() {
   return DAILY_COLS_DEF.map(c => c.key);
 }
 
-function toggleDailyCol(key, checked) {
-  let cols = getDailyVisibleCols();
-  if (checked && !cols.includes(key)) cols.push(key);
-  if (!checked && cols.length > 1) cols = cols.filter(c => c !== key);
-  localStorage.setItem("candy_daily_cols", JSON.stringify(cols));
-  renderDailyReport(true);
-}
+function openDailySettingsModal() {
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const visCols = getDailyVisibleCols();
+  const shortPrefs = typeof getUserShortNamesPrefs === "function"
+    ? getUserShortNamesPrefs()
+    : { jo: true, daily: true, debts: true, salary: true };
 
-function selectAllDailyCols() {
-  localStorage.setItem("candy_daily_cols", JSON.stringify(DAILY_COLS_DEF.map(c => c.key)));
-  renderDailyReport(true);
-}
+  const colsHtml = DAILY_COLS_DEF.map(c => `
+    <label style="display:flex; align-items:center; gap:8px; padding:5px 4px; cursor:pointer; font-size:14px;">
+      <input type="checkbox" class="daily-set-col-cb" value="${c.key}" style="width:auto;" ${visCols.includes(c.key) ? "checked" : ""}>
+      <span>${c.label}</span>
+    </label>`).join("");
 
-function clearAllDailyCols() {
-  localStorage.setItem("candy_daily_cols", JSON.stringify(["profit"]));
-  renderDailyReport(true);
-}
+  const mobShortHtml = isMob
+    ? `<div class="form-group" style="margin-top:12px;">
+         <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; font-weight:600; background:#f8fafc; padding:8px 10px; border:1px solid #cbd5e1; border-radius:6px;">
+           <input type="checkbox" id="dailySetShortMob" style="width:auto;" ${shortPrefs.daily ? "checked" : ""}>
+           <span>Скорочувати назви точок на телефоні</span>
+         </label>
+       </div>`
+    : "";
 
-function toggleDailyColsMenu(e) {
-  if (e) e.stopPropagation();
-  const menu = document.getElementById("dailyColsDrop");
-  if (menu) menu.classList.toggle("hidden");
-}
+  openAppModal({
+    title: "Налаштування звіту «По днях»",
+    bodyHtml: `
+      <div class="form-group" style="margin-bottom:8px;">
+        <label>Відображувані стовпці</label>
+        <div style="border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; max-height:260px; overflow-y:auto;">
+          <div style="display:flex; gap:8px; margin-bottom:6px;">
+            <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="document.querySelectorAll('.daily-set-col-cb').forEach(cb=>cb.checked=true)">Вибрати усі</button>
+            <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="document.querySelectorAll('.daily-set-col-cb').forEach(cb=>cb.checked=(cb.value==='profit'))">Очистити усі</button>
+          </div>
+          ${colsHtml}
+        </div>
+      </div>
+      ${mobShortHtml}`,
+    buttons: [
+      {
+        text: "Зберегти",
+        type: "green",
+        primary: true,
+        onClick: () => {
+          const checkedCols = Array.from(document.querySelectorAll(".daily-set-col-cb:checked")).map(cb => cb.value);
+          if (checkedCols.length === 0) checkedCols.push("profit");
+          localStorage.setItem("candy_daily_cols", JSON.stringify(checkedCols));
 
-document.addEventListener("click", (e) => {
-  const menu = document.getElementById("dailyColsDrop");
-  if (menu && !menu.classList.contains("hidden") && !e.target.closest("#dailyColsWrap")) {
-    menu.classList.add("hidden");
-  }
-});
+          if (isMob && typeof getUserShortNamesPrefs === "function" && typeof setUserShortNamesPrefs === "function") {
+            const curPrefs = getUserShortNamesPrefs();
+            const shCb = document.getElementById("dailySetShortMob");
+            curPrefs.daily = shCb ? !!shCb.checked : curPrefs.daily;
+            setUserShortNamesPrefs(curPrefs);
+          }
+
+          closeAppModal();
+          renderDailyReport();
+        }
+      },
+      { text: "Відміна", type: "gray", onClick: closeAppModal }
+    ]
+  });
+}
 
 function toggleDailySortOrder() {
   dailyViewState.sortOrder = dailyViewState.sortOrder === "desc" ? "asc" : "desc";
@@ -166,7 +197,7 @@ function openDailyOutletDetailsModal(dateStr, ttName) {
   });
 }
 
-function renderDailyReport(keepDropOpen) {
+function renderDailyReport() {
   const container = document.getElementById("tabDaily");
   if (!container) return;
 
@@ -551,7 +582,8 @@ function renderDailyReport(keepDropOpen) {
   const activeNumDefs = DAILY_COLS_DEF.filter(c => visCols.includes(c.key));
   const totalColsCount = 1 + activeNumDefs.length;
 
-  const sortBtnText = dailyViewState.sortOrder === "desc" ? "↓ Спочатку нові" : "↑ Спочатку старі";
+  const sortIcon = dailyViewState.sortOrder === "desc" ? "↓" : "↑";
+  const sortTitle = dailyViewState.sortOrder === "desc" ? "Спочатку нові (натисніть для зміни)" : "Спочатку старі (натисніть для зміни)";
   const hasDateFilter = !!(dailyViewState.dateFrom || dailyViewState.dateTo);
 
   const cellBorder = "border:1px solid #000;";
@@ -591,6 +623,8 @@ function renderDailyReport(keepDropOpen) {
   };
 
   let tbodyHtml = "";
+  let tfootHtml = "";
+
   if (filteredDays.length === 0) {
     tbodyHtml = `<tr><td colspan="${totalColsCount}" style="${tdBase} text-align:center; color:#64748b; padding:14px;">Немає операцій за обраний період</td></tr>`;
   } else {
@@ -660,31 +694,26 @@ function renderDailyReport(keepDropOpen) {
       }
     });
 
+    const stickFoot = "position:sticky; bottom:0; z-index:9; background:#f1f5f9; font-weight:700;";
     const totalCells = activeNumDefs.map(c => {
-      if (c.key === "kasa") return `<td style="${tdNum}">${formatDailyInt(periodKasa)}</td>`;
-      if (c.key === "zp") return `<td style="${tdNum}">${formatDailyInt(periodZp)}</td>`;
-      if (c.key === "expenses") return `<td style="${tdNum}">${formatDailyInt(periodExp)}</td>`;
+      if (c.key === "kasa") return `<td style="${tdNum} ${stickFoot}">${formatDailyInt(periodKasa)}</td>`;
+      if (c.key === "zp") return `<td style="${tdNum} ${stickFoot}">${formatDailyInt(periodZp)}</td>`;
+      if (c.key === "expenses") return `<td style="${tdNum} ${stickFoot}">${formatDailyInt(periodExp)}</td>`;
       if (c.key === "profit") {
         const pColor = Math.round(periodProfit) < 0 ? "#dc2626" : (Math.round(periodProfit) > 0 ? "#16a34a" : "#0f172a");
-        return `<td style="${tdNum} color:${pColor};">${formatDailyInt(periodProfit)}</td>`;
+        return `<td style="${tdNum} ${stickFoot} color:${pColor};">${formatDailyInt(periodProfit)}</td>`;
       }
-      return `<td style="${tdNum}">—</td>`;
+      return `<td style="${tdNum} ${stickFoot}">—</td>`;
     }).join("");
 
-    tbodyHtml += `
-      <tr style="background:#f1f5f9; font-weight:700;">
-        <td style="${tdBase}">Разом:</td>
-        ${totalCells}
-      </tr>`;
+    tfootHtml = `
+      <tfoot>
+        <tr>
+          <td style="${tdBase} ${stickFoot}">Разом:</td>
+          ${totalCells}
+        </tr>
+      </tfoot>`;
   }
-
-  const allSelected = visCols.length === DAILY_COLS_DEF.length;
-  const noneSelected = visCols.length === 1 && visCols[0] === "profit";
-  const colsChecks = `
-    <label style="display:flex; align-items:center; gap:6px; padding:5px 8px; cursor:pointer; font-size:13px; font-weight:700; white-space:nowrap;"><input type="checkbox" ${allSelected ? "checked" : ""} onchange="selectAllDailyCols()"> Вибрати усі</label>
-    <label style="display:flex; align-items:center; gap:6px; padding:5px 8px; cursor:pointer; font-size:13px; font-weight:700; white-space:nowrap;"><input type="checkbox" ${noneSelected ? "checked" : ""} onchange="clearAllDailyCols()"> Очистити усі</label>
-    <hr style="margin:4px 0; border:none; border-top:1px solid #cbd5e1;">
-    ${DAILY_COLS_DEF.map(c => `<label style="display:flex; align-items:center; gap:6px; padding:4px 8px; cursor:pointer; font-size:13px; white-space:nowrap;"><input type="checkbox" ${visCols.includes(c.key) ? "checked" : ""} onchange="toggleDailyCol('${c.key}', this.checked)"> ${c.label}</label>`).join("")}`;
 
   const wrapStyle = isMob
     ? "overflow:auto; max-height:calc(100vh - 200px); border:1px solid #000; border-radius:8px;"
@@ -693,21 +722,18 @@ function renderDailyReport(keepDropOpen) {
   const minTableW = Math.max(420, 128 + activeNumDefs.length * 95);
 
   container.innerHTML = `
-    <div style="margin-bottom:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+    <div style="margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
       <div style="display:flex; align-items:center; gap:4px;">
         <span style="font-size:13px; color:#475569;">З</span>
-        <input type="date" value="${dailyViewState.dateFrom}" onchange="dailyViewState.dateFrom=this.value; renderDailyReport();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;">
+        <input type="date" value="${dailyViewState.dateFrom}" onchange="dailyViewState.dateFrom=this.value; renderDailyReport();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;">
       </div>
       <div style="display:flex; align-items:center; gap:4px;">
         <span style="font-size:13px; color:#475569;">По</span>
-        <input type="date" value="${dailyViewState.dateTo}" onchange="dailyViewState.dateTo=this.value; renderDailyReport();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;">
+        <input type="date" value="${dailyViewState.dateTo}" onchange="dailyViewState.dateTo=this.value; renderDailyReport();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;">
       </div>
-      <button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:13px;" onclick="toggleDailySortOrder()">${sortBtnText}</button>
-      <div id="dailyColsWrap" style="position:relative; display:inline-block;">
-        <button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:13px;" onclick="toggleDailyColsMenu(event)">Стовпці ▾</button>
-        <div id="dailyColsDrop" class="${keepDropOpen ? '' : 'hidden'}" style="position:absolute; top:100%; left:0; margin-top:4px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:6px 4px; box-shadow:0 4px 12px rgba(0,0,0,0.12); z-index:50; min-width:210px;">${colsChecks}</div>
-      </div>
-      ${hasDateFilter ? `<button type="button" class="btn btn-red" style="padding:6px 10px; font-size:13px;" onclick="resetDailyDateFilter()">Скинути дати</button>` : ""}
+      ${hasDateFilter ? `<button type="button" class="btn btn-gray jo-icon-btn" title="Скинути дати" onclick="resetDailyDateFilter()">✕</button>` : ""}
+      <button type="button" class="btn btn-gray jo-icon-btn" title="${sortTitle}" onclick="toggleDailySortOrder()">${sortIcon}</button>
+      <button type="button" class="btn btn-gray jo-icon-btn" title="Налаштування звіту «По днях»" onclick="openDailySettingsModal()">⚙</button>
     </div>
     <div style="${wrapStyle}">
       <table style="width:100%; min-width:${minTableW}px; margin:0; border-collapse:collapse; table-layout:fixed;">
@@ -721,6 +747,7 @@ function renderDailyReport(keepDropOpen) {
         <tbody>
           ${tbodyHtml}
         </tbody>
+        ${tfootHtml}
       </table>
     </div>`;
 }
