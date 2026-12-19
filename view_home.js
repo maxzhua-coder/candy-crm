@@ -1,39 +1,41 @@
-function updateDraftIndicators(draftsCount) {
-  const badge = document.getElementById("draftBadge");
-  if (badge) {
-    badge.innerHTML = draftsCount > 0 ? `<span class="draft-dot-pc">●</span>` : "";
-  }
-  const mobBanner = document.getElementById("mobDraftBanner");
-  if (mobBanner) {
-    mobBanner.classList.toggle("hidden", draftsCount <= 0);
-  }
-}
-
 function openMobileDrafts() {
-  const btn = document.getElementById("btnNavJournal");
-  if (typeof showTab === "function") {
-    showTab("tabJournal", btn);
-  }
-  if (typeof joFilters !== "undefined") {
+  if (typeof joFilters !== "undefined" && joFilters) {
     joFilters.dateFrom = "";
     joFilters.dateTo = "";
     joFilters.exactDate = "";
+    joFilters.cols = {};
   }
-  const fFrom = document.getElementById("fDateFrom");
-  if (fFrom) fFrom.value = "";
-  const fTo = document.getElementById("fDateTo");
-  if (fTo) fTo.value = "";
   const stEl = document.getElementById("fStatus");
   if (stEl) stEl.value = "draft";
+
+  if (typeof showTab === "function") {
+    showTab("tabJournal");
+  }
   if (typeof renderJournal === "function") {
     renderJournal();
+    const stAfter = document.getElementById("fStatus");
+    if (stAfter && stAfter.value !== "draft") {
+      stAfter.value = "draft";
+      renderJournal();
+    }
   }
 }
 
 function renderDashboard() {
   const posted = journal.filter(j => j.status === "posted");
   const drafts = journal.filter(j => j.status === "draft").length;
-  updateDraftIndicators(drafts);
+
+  const badgeEl = document.getElementById("draftBadge");
+  if (badgeEl) {
+    badgeEl.innerHTML = drafts > 0 ? `<span class="draft-dot-pc" title="Є непроведені документи (${drafts})"></span>` : "";
+  }
+
+  const mobBanner = document.getElementById("mobDraftBanner");
+  if (mobBanner) {
+    mobBanner.innerText = "Є непроведені документи";
+    mobBanner.classList.toggle("hidden", drafts === 0);
+  }
+
   const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
   const payOps = ["Опл. пост.", "Оплата постачальнику"];
 
@@ -109,7 +111,7 @@ function renderDashboard() {
   });
 
   document.getElementById("tabHome").innerHTML = `
-    ${getOpButtonsHtml()}
+    ${getOpButtonsHtml('home')}
     <div class="grid">${cashHtml}</div>
     ${withdrawHtml}
     <div class="grid">${ttHtml}</div>`;
