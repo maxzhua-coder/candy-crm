@@ -8,9 +8,10 @@
   <meta name="apple-mobile-web-app-title" content="Кондитерська">
   <meta name="theme-color" content="#1e293b">
   <title>Облік ТТ — Кондитерська</title>
+  <link rel="icon" type="image/png" href="icon-192.png">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=44">
+  <link rel="stylesheet" href="style.css?v=45">
   <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -26,9 +27,10 @@
       <button class="btn btn-gray" style="padding:5px 10px" onclick="logout()">Вийти</button>
     </div>
   </div>
+  <div id="mobDraftBanner" class="mob-draft-banner hidden" onclick="openMobileDrafts()">!!! Є непроведені документи</div>
   <div class="nav">
     <button class="active" onclick="showTab('tabHome', this)">Головна</button>
-    <button onclick="showTab('tabJournal', this)">Журнал (ЖО) <span id="draftBadge" style="color:#eab308"></span></button>
+    <button id="btnNavJournal" onclick="showTab('tabJournal', this)">Журнал (ЖО)<span id="draftBadge"></span></button>
     <button onclick="showTab('tabDaily', this)">По днях</button>
     <button onclick="showTab('tabDebts', this)">Борги</button>
     <button onclick="showTab('tabSalary', this)">ЗП</button>
@@ -48,34 +50,34 @@
   <div class="modal" id="modalBody"></div>
 </div>
 
-<script src="config.js?v=44"></script>
-<script src="auth.js?v=44"></script>
-<script src="table_layout.js?v=44"></script>
-<script src="jo_styles.js?v=44"></script>
-<script src="jo_filters.js?v=44"></script>
-<script src="modal_core.js?v=44"></script>
-<script src="modal_kasa.js?v=44"></script>
-<script src="modal_exp.js?v=44"></script>
-<script src="modal_move.js?v=44"></script>
-<script src="modal_buy.js?v=44"></script>
-<script src="modal_salary.js?v=44"></script>
-<script src="modal_partner.js?v=44"></script>
-<script src="modal_spec.js?v=44"></script>
-<script src="modals.js?v=44"></script>
-<script src="views.js?v=44"></script>
-<script src="view_home.js?v=44"></script>
-<script src="view_daily.js?v=44"></script>
-<script src="view_debts.js?v=44"></script>
-<script src="view_salary.js?v=44"></script>
-<script src="settings.js?v=44"></script>
-<script src="set_users.js?v=44"></script>
-<script src="set_outlets.js?v=44"></script>
-<script src="set_sellers.js?v=44"></script>
-<script src="set_suppliers.js?v=44"></script>
-<script src="set_expenses.js?v=44"></script>
+<script src="config.js?v=45"></script>
+<script src="auth.js?v=45"></script>
+<script src="table_layout.js?v=45"></script>
+<script src="jo_styles.js?v=45"></script>
+<script src="jo_filters.js?v=45"></script>
+<script src="modal_core.js?v=45"></script>
+<script src="modal_kasa.js?v=45"></script>
+<script src="modal_exp.js?v=45"></script>
+<script src="modal_move.js?v=45"></script>
+<script src="modal_buy.js?v=45"></script>
+<script src="modal_salary.js?v=45"></script>
+<script src="modal_partner.js?v=45"></script>
+<script src="modal_spec.js?v=45"></script>
+<script src="modals.js?v=45"></script>
+<script src="views.js?v=45"></script>
+<script src="view_home.js?v=45"></script>
+<script src="view_daily.js?v=45"></script>
+<script src="view_debts.js?v=45"></script>
+<script src="view_salary.js?v=45"></script>
+<script src="settings.js?v=45"></script>
+<script src="set_users.js?v=45"></script>
+<script src="set_outlets.js?v=45"></script>
+<script src="set_sellers.js?v=45"></script>
+<script src="set_suppliers.js?v=45"></script>
+<script src="set_expenses.js?v=45"></script>
 <script>
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js?v=44").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=45").catch(() => {});
   }
   initApp();
 </script>
