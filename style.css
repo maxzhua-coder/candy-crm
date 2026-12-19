@@ -108,9 +108,11 @@ tr.deleted { background: #fee2e2; color: #991b1b; }
     display: none !important;
   }
 
+  #appScreen.mob-ops-bottom .container,
   body.has-bottom-opbar .container {
     padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   }
+  #appScreen.mob-ops-bottom .op-bar-mob,
   .op-bar-mob.op-bar-fixed-bottom {
     position: fixed;
     left: 0;
@@ -125,6 +127,7 @@ tr.deleted { background: #fee2e2; color: #991b1b; }
     display: flex;
     flex-direction: column-reverse;
   }
+  #appScreen.mob-ops-bottom .op-bar-mob .op-more-grid,
   .op-bar-mob.op-bar-fixed-bottom .op-more-grid {
     margin-top: 0;
     margin-bottom: 8px;
