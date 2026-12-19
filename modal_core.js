@@ -332,7 +332,7 @@ function closeAppModal() {
 function getLocalIsoWithOffset(daysOffset) {
   const now = new Date();
   const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (daysOffset || 0));
-  const pad = (n) => String(n).padStart(2, '0');
+  const pad = (n) => String(n).padStart(2, "0");
   return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
 }
 
@@ -344,12 +344,11 @@ function injectQuickDateButtons(container, mob) {
     inp.dataset.mcQuickDateBound = '1';
 
     const bar = document.createElement('div');
-    bar.style.cssText = 'display:flex; gap:6px; margin-top:6px; width:100%;';
+    bar.style.cssText = 'display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px; width:100%; box-sizing:border-box;';
 
     const presets = [
       { label: 'Позавчора', offset: -2 },
-      { label: 'Вчора', offset: -1 },
-      { label: 'Сьогодні', offset: 0 }
+      { label: 'Вчора', offset: -1 }
     ];
 
     const btnPad = mob ? '6px 4px' : '4px 6px';
@@ -359,8 +358,9 @@ function injectQuickDateButtons(container, mob) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'btn btn-gray';
+      b.dataset.mcQuickDateBtn = '1';
       b.textContent = p.label;
-      b.style.cssText = `flex:1; padding:${btnPad}; font-size:${btnFont}; font-weight:600; text-align:center; min-height:0; border-radius:6px; border:1px solid #cbd5e1;`;
+      b.style.cssText = `width:100%; min-width:0; padding:${btnPad}; font-size:${btnFont}; font-weight:600; text-align:center; min-height:0; border-radius:6px; border:1px solid #cbd5e1; box-sizing:border-box;`;
       b.onclick = (e) => {
         e.preventDefault();
         inp.value = getLocalIsoWithOffset(p.offset);
@@ -402,8 +402,7 @@ function applyModalFieldRules(container, isMob) {
   injectQuickDateButtons(container, mob);
 
   container.querySelectorAll('button.btn').forEach(btn => {
-    if (btn.style.width === '100%' || btn.dataset.mcQuickDateBound) return;
-    if (btn.parentElement && btn.parentElement.previousElementSibling && btn.parentElement.previousElementSibling.type === 'date') return;
+    if (btn.style.width === '100%' || btn.dataset.mcQuickDateBtn === '1') return;
     btn.style.fontSize = mob ? '16px' : '14px';
     btn.style.padding = mob ? '12px 16px' : '9px 14px';
     if (mob) {
