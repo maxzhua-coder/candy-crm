@@ -10,188 +10,182 @@ function fmtDate(d) {
   return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : d;
 }
 
-function getStartAccountingConfig() {
-  const rec = (journal || []).find(j => j.op_type === "SYS_START_CONFIG" && j.status !== "deleted");
-  if (!rec || !rec.comment) return null;
+function getStartBalanceConfig() {
   try {
-    return JSON.parse(rec.comment);
-  } catch (e) {
-    return null;
-  }
-}
-
-async function saveStartAccountingConfig(cfgObj) {
-  const payload = {
-    op_date: cfgObj.startDate || new Date().toISOString().slice(0, 10),
-    status: "sys",
-    op_type: "SYS_START_CONFIG",
-    comment: JSON.stringify(cfgObj)
-  };
-  const existing = (journal || []).find(j => j.op_type === "SYS_START_CONFIG");
-  if (existing) {
-    return await db.from("journal").update(payload).eq("id", existing.id);
-  } else {
-    return await db.from("journal").insert(payload);
-  }
-}
-
-function validateOpDateRules(opDateIso) {
-  if (!opDateIso) {
-    showAlertModal("Вкажіть дату операції!");
-    return Promise.resolve(false);
-  }
-  const cfg = getStartAccountingConfig();
-  if (cfg && cfg.startDate && opDateIso <= cfg.startDate) {
-    const parts = cfg.startDate.split("-");
-    const nextD = new Date(Date.UTC(+parts[0], +parts[1] - 1, +parts[2] + 1));
-    const minIso = nextD.toISOString().slice(0, 10);
-    showAlertModal(`Неможливо внести запис раніше дати старту обліку (${fmtDate(minIso)}).`, "Заборона дати");
-    return Promise.resolve(false);
-  }
-  const todayIso = new Date().toISOString().slice(0, 10);
-  if (opDateIso > todayIso) {
-    return new Promise(resolve => {
-      openConfirmModal({
-        title: "Дата ще не настала",
-        message: "Обрана дата, яка ще не настала. Ви впевнені, що потрібно внести запис?",
-        okText: "Так, внести",
-        cancelText: "Відміна",
-        danger: false,
-        onConfirm: () => resolve(true),
-        onCancel: () => resolve(false)
-      });
-    });
-  }
-  return Promise.resolve(true);
-}
-
-function openStartBalanceModal() {
-  if (!curUser || curUser.role !== "admin") return;
-  const cfg = getStartAccountingConfig() || {
-    startDate: new Date().toISOString().slice(0, 10),
+    const raw = localStorage.getItem("candy_start_balance_v1");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") return parsed;
+    }
+  } catch (e) {}
+  return {
+    startDate: "",
     outlets: {},
     wallets: {},
     suppliers: {},
-    expenses: {}
+    monthlyExpenses: {}
   };
+}
 
-  const monthlyCats = (expenseCategories || []).filter(c => {
-    const mode = getExpenseCalcMode(c);
-    return mode === "avg3" || mode === "last1";
-  });
+function saveStartBalanceConfig(cfg) {
+  try {
+    localStorage.setItem("candy_start_balance_v1", JSON.stringify(cfg));
+  } catch (e) {}
+}
 
-  const outletRows = (outlets || []).map(o => {
-    const oData = (cfg.outlets && cfg.outlets[o.name]) || { buy: "", sell: "" };
-    return `<tr>
-      <td style="padding:5px 6px; border:1px solid #cbd5e1; font-weight:600;">${o.name}</td>
-      <td style="padding:4px; border:1px solid #cbd5e1;"><input class="num-only sb-tt-buy" data-tt="${escAttr(o.name)}" value="${oData.buy || ""}" style="width:95px; margin:0;"></td>
-      <td style="padding:4px; border:1px solid #cbd5e1;"><input class="num-only sb-tt-sell" data-tt="${escAttr(o.name)}" value="${oData.sell || ""}" style="width:95px; margin:0;"></td>
-    </tr>`;
+function validateOpDateRules(opDate, onSuccess) {
+  if (!opDate) {
+    showAlertModal("Вкажіть дату операції!");
+    return;
+  }
+  const sb = getStartBalanceConfig();
+  if (sb && sb.startDate && opDate <= sb.startDate) {
+    const parts = sb.startDate.split("-");
+    const nextDate = new Date(+parts[0], +parts[1] - 1, +parts[2] + 1);
+    const pad = (n) => String(n).padStart(2, "0");
+    const minAllowedStr = `${pad(nextDate.getDate())}.${pad(nextDate.getMonth() + 1)}.${nextDate.getFullYear()}`;
+    showAlertModal(`Неможливо внести запис раніше дати старту обліку (${minAllowedStr})!`, "Заборонена дата");
+    return;
+  }
+
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const todayIso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+  if (opDate > todayIso) {
+    openConfirmModal({
+      title: "Дата у майбутньому",
+      message: "Обрана дата, яка ще не настала. Ви впевнені, що потрібно внести запис?",
+      okText: "Так, внести",
+      cancelText: "Скасувати",
+      danger: false,
+      onConfirm: onSuccess
+    });
+    return;
+  }
+
+  if (typeof onSuccess === "function") {
+    onSuccess();
+  }
+}
+
+function openStartBalanceModal() {
+  if (!curUser || curUser.role !== "admin") {
+    showAlertModal("Доступ дозволено лише адміністратору!", "Немає доступу");
+    return;
+  }
+
+  const cfg = getStartBalanceConfig();
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const inpStyle = "width:100%; box-sizing:border-box; padding:6px 8px; margin:0;";
+
+  const outletRows = (allOutlets || []).map(o => {
+    const cur = (cfg.outlets && cfg.outlets[o.name]) || { buy: 0, sell: 0 };
+    return `
+      <tr>
+        <td style="padding:6px; border:1px solid #cbd5e1; font-weight:600;">${o.name}</td>
+        <td style="padding:4px; border:1px solid #cbd5e1;"><input class="num-only sb-tt-buy" data-tt="${escAttr(o.name)}" style="${inpStyle}" value="${fmtEditNum(cur.buy)}"></td>
+        <td style="padding:4px; border:1px solid #cbd5e1;"><input class="num-only sb-tt-sell" data-tt="${escAttr(o.name)}" style="${inpStyle}" value="${fmtEditNum(cur.sell)}"></td>
+      </tr>`;
   }).join("");
 
-  const walletRows = (users || []).map(u => {
-    const val = (cfg.wallets && cfg.wallets[u.display_name]) || "";
-    return `<tr>
-      <td style="padding:5px 6px; border:1px solid #cbd5e1; font-weight:600;">${u.display_name}</td>
-      <td style="padding:4px; border:1px solid #cbd5e1;"><input class="num-only sb-wallet" data-user="${escAttr(u.display_name)}" value="${val}" style="width:110px; margin:0;"></td>
-    </tr>`;
+  const walletRows = (allUsers || []).map(u => {
+    const val = (cfg.wallets && cfg.wallets[u.display_name]) || 0;
+    return `
+      <tr>
+        <td style="padding:6px; border:1px solid #cbd5e1; font-weight:600;">${u.display_name}</td>
+        <td style="padding:4px; border:1px solid #cbd5e1;"><input class="num-only sb-wallet" data-user="${escAttr(u.display_name)}" style="${inpStyle}" value="${fmtEditNum(val)}"></td>
+      </tr>`;
   }).join("");
 
   const supRows = (suppliers || []).map(s => {
-    const val = (cfg.suppliers && cfg.suppliers[s.name]) || "";
-    return `<tr>
-      <td style="padding:5px 6px; border:1px solid #cbd5e1; font-weight:600;">${s.name}</td>
-      <td style="padding:4px; border:1px solid #cbd5e1;"><input class="num-only sb-sup" data-allow-negative="1" data-sup="${escAttr(s.name)}" value="${val}" style="width:110px; margin:0;"></td>
-    </tr>`;
+    const val = (cfg.suppliers && cfg.suppliers[s.name]) || 0;
+    return `
+      <tr>
+        <td style="padding:6px; border:1px solid #cbd5e1; font-weight:600;">${s.name}</td>
+        <td style="padding:4px; border:1px solid #cbd5e1;"><input class="num-only sb-sup" data-sup="${escAttr(s.name)}" data-allow-negative="1" style="${inpStyle}" value="${fmtEditNum(val)}"></td>
+      </tr>`;
   }).join("");
 
-  let expSectionHtml = "";
-  if (monthlyCats.length > 0) {
-    const targets = ["Загальні", ...(outlets || []).map(o => o.name)];
-    const expRows = monthlyCats.map(c => {
-      const cExp = (cfg.expenses && cfg.expenses[c.name]) || {};
-      const cells = targets.map(t => {
-        const v = cExp[t] || "";
-        return `<td style="padding:4px; border:1px solid #cbd5e1;"><input class="num-only sb-exp" data-cat="${escAttr(c.name)}" data-tt="${escAttr(t)}" value="${v}" style="width:80px; margin:0;"></td>`;
-      }).join("");
-      return `<tr><td style="padding:5px 6px; border:1px solid #cbd5e1; font-weight:600; white-space:nowrap;">${c.name}</td>${cells}</tr>`;
-    }).join("");
-    const thTargets = targets.map(t => `<th style="padding:5px 6px; border:1px solid #cbd5e1; background:#f1f5f9; font-size:12px;">${t}</th>`).join("");
-    expSectionHtml = `
-      <div style="margin-top:14px;">
-        <div style="font-weight:700; font-size:14px; margin-bottom:6px; color:#1e293b;">4. Середні щомісячні витрати до старту (грн/міс)</div>
-        <div style="font-size:12px; color:#64748b; margin-bottom:6px;">Вкажіть суму за останні 3 місяці (як базу для старту розрахунку).</div>
-        <div style="overflow-x:auto;">
-          <table style="border-collapse:collapse; width:100%; font-size:13px;">
-            <tr><th style="padding:5px 6px; border:1px solid #cbd5e1; background:#f1f5f9;">Стаття витрат</th>${thTargets}</tr>
-            ${expRows}
-          </table>
-        </div>
-      </div>`;
-  }
+  const monthlyCats = (typeof fullExpensesCache !== "undefined" && Array.isArray(fullExpensesCache))
+    ? fullExpensesCache.filter(c => c.is_active !== false && (c.calc_mode === "avg3" || c.calc_mode === "last1"))
+    : [];
 
-  const bodyHtml = `
-    <div style="font-size:12px; color:#475569; margin-bottom:10px; line-height:1.4;">
-      Зафіксуйте фактичні залишки на кінець стартового дня. Внесення операцій у ЖО буде дозволено <b>з наступного дня</b>.
-    </div>
-    <div class="form-group">
-      <label>Дата стартових залишків (на кінець дня)</label>
-      <input id="sbStartDate" type="date" value="${cfg.startDate || ""}">
-    </div>
-    <div style="margin-top:12px;">
-      <div style="font-weight:700; font-size:14px; margin-bottom:6px; color:#1e293b;">1. Залишки товару на точках (грн)</div>
-      <div style="overflow-x:auto;">
-        <table style="border-collapse:collapse; width:100%; font-size:13px;">
-          <tr>
-            <th style="padding:5px 6px; border:1px solid #cbd5e1; background:#f1f5f9;">Точка</th>
-            <th style="padding:5px 6px; border:1px solid #cbd5e1; background:#f1f5f9;">Закупівля</th>
-            <th style="padding:5px 6px; border:1px solid #cbd5e1; background:#f1f5f9;">Продаж</th>
-          </tr>
-          ${outletRows}
-        </table>
-      </div>
-    </div>
-    <div style="margin-top:12px;">
-      <div style="font-weight:700; font-size:14px; margin-bottom:6px; color:#1e293b;">2. Гроші в гаманцях користувачів (грн)</div>
-      <div style="overflow-x:auto;">
-        <table style="border-collapse:collapse; width:100%; font-size:13px;">
-          <tr>
-            <th style="padding:5px 6px; border:1px solid #cbd5e1; background:#f1f5f9;">Користувач</th>
-            <th style="padding:5px 6px; border:1px solid #cbd5e1; background:#f1f5f9;">Сума на руках</th>
-          </tr>
-          ${walletRows}
-        </table>
-      </div>
-    </div>
-    <div style="margin-top:12px;">
-      <div style="font-weight:700; font-size:14px; margin-bottom:6px; color:#1e293b;">3. Початкове сальдо по постачальниках (грн)</div>
-      <div style="font-size:12px; color:#64748b; margin-bottom:4px;">З плюсом — наш борг, з мінусом — наш аванс.</div>
-      <div style="overflow-x:auto;">
-        <table style="border-collapse:collapse; width:100%; font-size:13px;">
-          <tr>
-            <th style="padding:5px 6px; border:1px solid #cbd5e1; background:#f1f5f9;">Постачальник</th>
-            <th style="padding:5px 6px; border:1px solid #cbd5e1; background:#f1f5f9;">Сальдо</th>
-          </tr>
-          ${supRows}
-        </table>
-      </div>
-    </div>
-    ${expSectionHtml}
-  `;
+  const targetsList = ["Загальні", ...(outlets || []).map(o => o.name)];
+  let expRows = "";
+  monthlyCats.forEach(cat => {
+    targetsList.forEach(trg => {
+      const key = `${cat.name}__${trg}`;
+      const val = (cfg.monthlyExpenses && cfg.monthlyExpenses[key]) || 0;
+      expRows += `
+        <tr>
+          <td style="padding:6px; border:1px solid #cbd5e1;"><b>${cat.name}</b> <span style="font-size:12px; color:#64748b;">(${trg})</span></td>
+          <td style="padding:4px; border:1px solid #cbd5e1;"><input class="num-only sb-mexp" data-key="${escAttr(key)}" style="${inpStyle}" value="${fmtEditNum(val)}"></td>
+        </tr>`;
+    });
+  });
+
+  const expSectionHtml = monthlyCats.length > 0
+    ? `<h4 style="margin:14px 0 6px 0; color:#1e293b;">4. Середні щомісячні витрати до старту (грн/міс)</h4>
+       <p style="font-size:12px; color:#64748b; margin:0 0 8px 0;">Заповніть для статей, позначених у довіднику як щомісячні. Вони плавно заміняться реальними витратами з ЖО за 3 місяці.</p>
+       <table style="width:100%; border-collapse:collapse; margin-bottom:10px;">
+         <tr style="background:#f1f5f9;"><th style="padding:6px; border:1px solid #cbd5e1; text-align:left;">Стаття (Точка)</th><th style="padding:6px; border:1px solid #cbd5e1; width:130px;">Сума/міс</th></tr>
+         ${expRows}
+       </table>`
+    : `<p style="font-size:12px; color:#64748b; margin-top:12px;"><i>Щомісячних статей витрат у довіднику ще не позначено.</i></p>`;
 
   openAppModal({
     title: "Старт обліку (Початкові залишки)",
-    maxWidth: "560px",
-    bodyHtml,
+    maxWidth: isMob ? "440px" : "580px",
+    bodyHtml: `
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; background:#eff6ff; padding:10px; border-radius:8px; border:1px solid #bfdbfe;">
+        <label style="margin:0; font-weight:700; color:#1e3a8a;">Дата старту (на кінець дня):</label>
+        <div style="width:165px;"><input id="sbStartDate" type="date" style="${inpStyle}" value="${cfg.startDate || ""}"></div>
+      </div>
+
+      <h4 style="margin:10px 0 6px 0; color:#1e293b;">1. Залишки товару на точках (грн)</h4>
+      <table style="width:100%; border-collapse:collapse; margin-bottom:10px;">
+        <tr style="background:#f1f5f9;">
+          <th style="padding:6px; border:1px solid #cbd5e1; text-align:left;">Точка</th>
+          <th style="padding:6px; border:1px solid #cbd5e1; width:125px;">Закупівля</th>
+          <th style="padding:6px; border:1px solid #cbd5e1; width:125px;">Прод. ціни</th>
+        </tr>
+        ${outletRows}
+      </table>
+
+      <h4 style="margin:12px 0 6px 0; color:#1e293b;">2. Гроші в гаманцях партнерів (грн)</h4>
+      <table style="width:100%; border-collapse:collapse; margin-bottom:10px;">
+        <tr style="background:#f1f5f9;">
+          <th style="padding:6px; border:1px solid #cbd5e1; text-align:left;">Користувач</th>
+          <th style="padding:6px; border:1px solid #cbd5e1; width:140px;">Залишок, грн</th>
+        </tr>
+        ${walletRows}
+      </table>
+
+      <h4 style="margin:12px 0 6px 0; color:#1e293b;">3. Сальдо постачальників (+ борг / − аванс)</h4>
+      <table style="width:100%; border-collapse:collapse; margin-bottom:10px;">
+        <tr style="background:#f1f5f9;">
+          <th style="padding:6px; border:1px solid #cbd5e1; text-align:left;">Постачальник</th>
+          <th style="padding:6px; border:1px solid #cbd5e1; width:140px;">Сальдо, грн</th>
+        </tr>
+        ${supRows}
+      </table>
+
+      ${expSectionHtml}
+    `,
     buttons: [
       {
         text: "Зберегти старт",
         type: "green",
         primary: true,
-        onClick: async () => {
-          const sd = document.getElementById("sbStartDate").value;
-          if (!sd) { showAlertModal("Вкажіть дату старту!"); return; }
-          const newCfg = { startDate: sd, outlets: {}, wallets: {}, suppliers: {}, expenses: {} };
+        onClick: () => {
+          const newCfg = {
+            startDate: document.getElementById("sbStartDate").value || "",
+            outlets: {},
+            wallets: {},
+            suppliers: {},
+            monthlyExpenses: {}
+          };
           document.querySelectorAll(".sb-tt-buy").forEach(inp => {
             const tt = inp.dataset.tt;
             if (!newCfg.outlets[tt]) newCfg.outlets[tt] = { buy: 0, sell: 0 };
@@ -208,20 +202,34 @@ function openStartBalanceModal() {
           document.querySelectorAll(".sb-sup").forEach(inp => {
             newCfg.suppliers[inp.dataset.sup] = parseNum(inp.value);
           });
-          document.querySelectorAll(".sb-exp").forEach(inp => {
-            const cat = inp.dataset.cat, tt = inp.dataset.tt;
-            if (!newCfg.expenses[cat]) newCfg.expenses[cat] = {};
-            newCfg.expenses[cat][tt] = parseNum(inp.value);
+          document.querySelectorAll(".sb-mexp").forEach(inp => {
+            newCfg.monthlyExpenses[inp.dataset.key] = parseNum(inp.value);
           });
-          const { error } = await saveStartAccountingConfig(newCfg);
-          if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
+
+          saveStartBalanceConfig(newCfg);
           closeAppModal();
-          loadAll();
+          renderDashboard();
+          renderCalc();
         }
       },
       { text: "Відміна", type: "gray", onClick: closeAppModal }
     ]
   });
+}
+
+async function forceAppUpdate() {
+  try {
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+    if ("serviceWorker" in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+    }
+  } catch (e) {}
+  const baseUrl = window.location.href.split("?")[0].split("#")[0];
+  window.location.replace(baseUrl + "?upd=" + Date.now());
 }
 
 async function loadAll() {
@@ -264,13 +272,13 @@ function getOutletPrice(ttName, onDate) {
 }
 
 function getCoef(ttName) {
-  const cfg = getStartAccountingConfig();
-  const stOut = (cfg && cfg.outlets && cfg.outlets[ttName]) || { buy: 0, sell: 0 };
-  let s = +stOut.sell || 0, b = +stOut.buy || 0;
   const posted = journal.filter(j => j.status === "posted");
+  const sb = getStartBalanceConfig();
+  const startTt = (sb && sb.outlets && sb.outlets[ttName]) ? sb.outlets[ttName] : { sell: 0, buy: 0 };
+  let s = +startTt.sell || 0, b = +startTt.buy || 0;
   posted.forEach(j => {
-    if (j.outlet_to === ttName && ["Закупівля", "Стартовий залишок товару"].includes(j.op_type)) { s += +j.amount_sell; b += +j.amount_buy; }
-    if (j.outlet_to === ttName && j.op_type === "Переміщення") { s += (+j.amount_sell_to || +j.amount_sell); b += +j.amount_buy; }
+    if (j.outlet_to === ttName && ["Закупівля", "Закупівля (кг)", "Закупівля (грн)", "Стартовий залишок товару"].includes(j.op_type)) { s += +j.amount_sell; b += +j.amount_buy; }
+    if (j.outlet_to === ttName && ["Переміщення", "Переміщення (грн)"].includes(j.op_type)) { s += (+j.amount_sell_to || +j.amount_sell); b += +j.amount_buy; }
   });
   return b > 0 ? (s / b) : 1.4;
 }

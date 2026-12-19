@@ -13,9 +13,8 @@ function renderJournal(keepDropOpen) {
         commentCellStyle: "white-space:normal; word-break:break-word;"
       };
 
-  const defSort = typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc";
-  if (joFilters && !joFilters.sortOrder) joFilters.sortOrder = defSort;
-  const sortOrder = (joFilters && joFilters.sortOrder) || defSort;
+  const defaultSort = typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc";
+  const sortOrder = (joFilters && joFilters.sortOrder) || defaultSort;
   const sortBtnText = sortOrder === "desc" ? "↓ Спочатку нові" : "↑ Спочатку старі";
 
   const rows = journal
@@ -107,11 +106,8 @@ function renderJournal(keepDropOpen) {
     <hr style="margin:4px 0; border:none; border-top:1px solid #cbd5e1;">
     ${JO_COLS_DEF.map(c => `<label style="display:flex; align-items:center; gap:6px; padding:4px 8px; cursor:pointer; font-size:13px; white-space:nowrap;"><input type="checkbox" ${visCols.includes(c.key) ? "checked" : ""} onchange="toggleJoCol('${c.key}', this.checked)"> ${c.label}</label>`).join("")}`;
 
-  const rawOpBtns = typeof getOpButtonsHtml === "function" ? getOpButtonsHtml() : "";
-  const joOpBtns = rawOpBtns.replace(/id="([^"]+)"/g, 'id="jo_$1"');
-
   document.getElementById("tabJournal").innerHTML = `
-    ${joOpBtns}
+    ${getOpButtonsHtml('jo')}
     <div style="margin-bottom:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
       <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">З</span><input type="date" id="fDateFrom" value="${joFilters.dateFrom}" onchange="joFilters.dateFrom=this.value; renderJournal();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;"></div>
       <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">По</span><input type="date" id="fDateTo" value="${joFilters.dateTo}" onchange="joFilters.dateTo=this.value; renderJournal();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;"></div>
@@ -132,30 +128,6 @@ function renderJournal(keepDropOpen) {
     <div style="${tblCfg.wrapStyle}">
       <table class="tbl-compact" style="${tblCfg.tableStyle}">${trs}</table>
     </div>`;
-
-  const joWrap = document.getElementById("tabJournal");
-  if (joWrap) {
-    joWrap.querySelectorAll("button").forEach(btn => {
-      if ((btn.textContent || "").includes("Ще")) {
-        btn.onclick = function (e) {
-          e.preventDefault();
-          e.stopPropagation();
-          const container = btn.parentElement ? btn.parentElement.parentElement : joWrap;
-          const extra = container ? container.querySelector('[id*="More"], [id*="more"], [id*="Extra"], [id*="extra"], .op-more-grid') : null;
-          if (extra) {
-            extra.classList.toggle("hidden");
-            if (extra.style.display === "none") extra.style.display = "";
-          } else {
-            let sib = btn.parentElement ? btn.parentElement.nextElementSibling : null;
-            if (sib) {
-              sib.classList.toggle("hidden");
-              if (sib.style.display === "none") sib.style.display = "";
-            }
-          }
-        };
-      }
-    });
-  }
 }
 
 async function setStatus(id, status) {

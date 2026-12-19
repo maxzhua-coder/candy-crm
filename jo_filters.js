@@ -1,4 +1,4 @@
-let joFilters = { dateFrom: "", dateTo: "", exactDate: "", sortOrder: "asc", cols: {} };
+let joFilters = { dateFrom: "", dateTo: "", exactDate: "", sortOrder: "desc", cols: {} };
 
 function toggleJoSortOrder() {
   joFilters.sortOrder = joFilters.sortOrder === "desc" ? "asc" : "desc";
@@ -59,10 +59,11 @@ function toggleJoColsMenu(e) {
   if (menu) menu.classList.toggle("hidden");
 }
 
-function toggleMobileMoreOps(e) {
+function toggleMobileMoreOps(e, prefix) {
   if (e) e.stopPropagation();
-  const box = document.getElementById("opMoreMob");
-  const btn = document.getElementById("btnMoreMob");
+  const p = prefix || "home";
+  const box = document.getElementById(`opMoreMob_${p}`) || document.getElementById("opMoreMob");
+  const btn = document.getElementById(`btnMoreMob_${p}`) || document.getElementById("btnMoreMob");
   if (!box) return;
   const willOpen = box.classList.contains("hidden");
   box.classList.toggle("hidden", !willOpen);
@@ -79,7 +80,8 @@ document.addEventListener("click", (e) => {
   }
 });
 
-function getOpButtonsHtml() {
+function getOpButtonsHtml(prefix) {
+  const p = prefix || "home";
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   if (!isMob) {
     return `
@@ -103,9 +105,9 @@ function getOpButtonsHtml() {
         <button type="button" class="btn btn-blue" onclick="openModal('kasa')">Каса</button>
         <button type="button" class="btn btn-blue" onclick="openModal('move')">Переміщення</button>
         <button type="button" class="btn btn-blue" onclick="openModal('exp')">Витрати</button>
-        <button type="button" id="btnMoreMob" class="btn btn-blue" onclick="toggleMobileMoreOps(event)">Ще ▾</button>
+        <button type="button" id="btnMoreMob_${p}" class="btn btn-blue" onclick="toggleMobileMoreOps(event, '${p}')">Ще ▾</button>
       </div>
-      <div id="opMoreMob" class="op-more-grid hidden">
+      <div id="opMoreMob_${p}" class="op-more-grid hidden">
         <button type="button" class="btn btn-blue" onclick="openModal('buy')">Закупівля</button>
         <button type="button" class="btn btn-blue" onclick="openModal('salary')">Виплата ЗП</button>
         <button type="button" class="btn btn-blue" onclick="openModal('transfer')">Передача коштів</button>
@@ -191,7 +193,7 @@ function syncJoFilterMasterCbs() {
 }
 
 function resetAllJoFilters() {
-  const prevSort = joFilters.sortOrder || "asc";
+  const prevSort = joFilters.sortOrder || (typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc");
   joFilters = { dateFrom: "", dateTo: "", exactDate: "", sortOrder: prevSort, cols: {} };
   const stEl = document.getElementById("fStatus");
   if (stEl) stEl.value = "all";
