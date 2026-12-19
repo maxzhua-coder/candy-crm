@@ -339,6 +339,11 @@ function logout() {
 }
 
 function showTab(id, btn) {
+  const wasMobileDrafts = (typeof isMobileDraftsView !== "undefined" && isMobileDraftsView);
+  if (id !== "tabJournal" && wasMobileDrafts) {
+    isMobileDraftsView = false;
+  }
+
   ["tabHome", "tabJournal", "tabDaily", "tabDebts", "tabSalary", "tabSet"].forEach(t => {
     const el = document.getElementById(t);
     if (el) el.classList.add("hidden");
@@ -353,4 +358,21 @@ function showTab(id, btn) {
       b.classList.add("active");
     }
   });
+
+  if (id === "tabJournal" && btn && !wasMobileDrafts) {
+    const stEl = document.getElementById("fStatus");
+    if (stEl && stEl.value === "draft") {
+      stEl.value = "all";
+    }
+    if (typeof applyUserPeriodToViews === "function") {
+      applyUserPeriodToViews();
+    }
+    if (typeof joFilters !== "undefined" && joFilters) {
+      joFilters.exactDate = "";
+      joFilters.cols = {};
+    }
+    if (typeof renderJournal === "function") {
+      renderJournal();
+    }
+  }
 }

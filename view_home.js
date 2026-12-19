@@ -1,4 +1,7 @@
+let isMobileDraftsView = false;
+
 function openMobileDrafts() {
+  isMobileDraftsView = true;
   if (typeof joFilters !== "undefined" && joFilters) {
     joFilters.dateFrom = "";
     joFilters.dateTo = "";
