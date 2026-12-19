@@ -1,103 +1,104 @@
 <!DOCTYPE html>
 <html lang="uk">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Кондитерська — Облік</title>
-<link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/png" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
-<meta name="theme-color" content="#1e293b">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<link rel="stylesheet" href="style.css?v=45">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Облік кондитерської мережі</title>
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1e293b">
+  <link rel="stylesheet" href="style.css?v=45">
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
-<div id="loginScreen" class="login-box">
-  <h2 style="margin-top:0">Вхід в систему</h2>
-  <div class="form-group">
-    <label>Логін</label>
-    <input id="inpLogin" placeholder="admin">
-  </div>
-  <div class="form-group">
-    <label>Пароль</label>
-    <input id="inpPass" type="password" placeholder="••••">
-  </div>
-  <button class="btn btn-blue" style="width:100%" onclick="doLogin()">Увійти</button>
-  <div id="loginErr" style="color:red; margin-top:8px; font-size:13px"></div>
-</div>
-
-<div id="appScreen" class="hidden">
-  <div class="topbar">
-    <div><b id="uName"></b> <span id="uRole" style="font-size:12px; opacity:0.8"></span></div>
-    <div>
-      <button class="btn btn-red" style="padding:5px 10px" onclick="forceAppUpdate()">Оновити</button>
-      <button class="btn btn-gray" style="padding:5px 10px" onclick="doLogout()">Вийти</button>
+  <div id="loginScreen" class="login-box">
+    <h2 style="margin-top:0; margin-bottom:16px;">Вхід в систему</h2>
+    <div class="form-group">
+      <label for="lUser">Логін</label>
+      <input id="lUser" type="text" autocomplete="username" onkeydown="if(event.key==='Enter') doLogin()">
     </div>
-  </div>
-  <div id="mobDraftBanner" class="mob-draft-banner hidden" onclick="openMobileDraftsJo()">!!! Є непроведені документи</div>
-  <div class="nav">
-    <button id="btnNavHome" class="active" onclick="showTab('tabHome', this)">Головна</button>
-    <button id="btnNavJo" onclick="showTab('tabJournal', this)">Журнал (ЖО)<span id="joDot" class="jo-dot hidden"></span></button>
-    <button id="btnNavDaily" onclick="showTab('tabDaily', this)">По днях</button>
-    <button id="btnNavDebts" onclick="showTab('tabDebts', this)">Борги</button>
-    <button id="btnNavCalc" onclick="showTab('tabCalc', this)">ЗП</button>
-    <button id="btnNavSet" onclick="showTab('tabSet', this)">Довідники</button>
+    <div class="form-group">
+      <label for="lPass">Пароль</label>
+      <input id="lPass" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter') doLogin()">
+    </div>
+    <button class="btn btn-blue" style="width:100%; margin-top:6px; padding:10px;" onclick="doLogin()">Увійти</button>
+    <div id="lErr" style="color:#dc2626; font-size:13px; margin-top:10px;"></div>
   </div>
 
-  <div class="container">
-    <div id="tabHome">
-      <div id="homeOpBar"></div>
-      <div class="grid" id="dashGrid"></div>
+  <div id="appScreen" class="hidden">
+    <div class="topbar">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span id="uName" style="font-weight:700; font-size:15px;"></span>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <button class="btn btn-red" style="padding:6px 12px;" onclick="forceAppUpdate()">Оновити</button>
+        <button class="btn btn-gray" style="padding:6px 12px;" onclick="doLogout()">Вихід</button>
+      </div>
     </div>
 
-    <div id="tabJournal" class="hidden"></div>
+    <div id="mobDraftBanner" class="mob-draft-banner hidden" onclick="openMobileDraftsJo()">
+      !!! Є непроведені документи
+    </div>
 
-    <div id="tabDaily" class="hidden"></div>
+    <div class="nav">
+      <button id="btnTabHome" class="active" onclick="showTab('tabHome', this)">Головна</button>
+      <button id="btnTabJournal" onclick="showTab('tabJournal', this)">Журнал (ЖО)<span id="joDraftDot" class="jo-draft-dot hidden"></span></button>
+      <button id="btnTabDaily" onclick="showTab('tabDaily', this)">По днях</button>
+      <button id="btnTabDebts" onclick="showTab('tabDebts', this)">Борги</button>
+      <button id="btnTabSalary" onclick="showTab('tabSalary', this)">ЗП</button>
+      <button id="btnTabSet" onclick="showTab('tabSet', this)">Довідники</button>
+    </div>
 
-    <div id="tabDebts" class="hidden"></div>
-
-    <div id="tabCalc" class="hidden"></div>
-
-    <div id="tabSet" class="hidden"></div>
+    <div class="container">
+      <div id="tabHome"></div>
+      <div id="tabJournal" class="hidden"></div>
+      <div id="tabDaily" class="hidden"></div>
+      <div id="tabDebts" class="hidden"></div>
+      <div id="tabSalary" class="hidden"></div>
+      <div id="tabSet" class="hidden"></div>
+    </div>
   </div>
-</div>
 
-<div id="modalBg" class="modal-bg" onclick="if(event.target===this) closeModal()">
-  <div class="modal" id="modalBody"></div>
-</div>
+  <div id="modalBg" class="modal-bg" onclick="if(event.target===this && typeof closeAppModal==='function') closeAppModal()">
+    <div id="modalBox" class="modal"></div>
+  </div>
 
-<script src="config.js?v=45"></script>
-<script src="auth.js?v=45"></script>
-<script src="modal_core.js?v=45"></script>
-<script src="modals.js?v=45"></script>
-<script src="modal_kasa.js?v=45"></script>
-<script src="modal_buy.js?v=45"></script>
-<script src="modal_move.js?v=45"></script>
-<script src="modal_exp.js?v=45"></script>
-<script src="modal_salary.js?v=45"></script>
-<script src="modal_partner.js?v=45"></script>
-<script src="modal_spec.js?v=45"></script>
-<script src="jo_styles.js?v=45"></script>
-<script src="jo_filters.js?v=45"></script>
-<script src="table_layout.js?v=45"></script>
-<script src="views.js?v=45"></script>
-<script src="view_home.js?v=45"></script>
-<script src="view_daily.js?v=45"></script>
-<script src="view_debts.js?v=45"></script>
-<script src="view_salary.js?v=45"></script>
-<script src="settings.js?v=45"></script>
-<script src="set_users.js?v=45"></script>
-<script src="set_outlets.js?v=45"></script>
-<script src="set_sellers.js?v=45"></script>
-<script src="set_suppliers.js?v=45"></script>
-<script src="set_expenses.js?v=45"></script>
-<script>
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=45").catch(() => {});
-    });
-  }
-</script>
+  <script src="config.js?v=45"></script>
+  <script src="auth.js?v=45"></script>
+  <script src="modal_core.js?v=45"></script>
+  <script src="modal_kasa.js?v=45"></script>
+  <script src="modal_buy.js?v=45"></script>
+  <script src="modal_move.js?v=45"></script>
+  <script src="modal_exp.js?v=45"></script>
+  <script src="modal_salary.js?v=45"></script>
+  <script src="modal_partner.js?v=45"></script>
+  <script src="modal_spec.js?v=45"></script>
+  <script src="modals.js?v=45"></script>
+  <script src="table_layout.js?v=45"></script>
+  <script src="jo_styles.js?v=45"></script>
+  <script src="jo_filters.js?v=45"></script>
+  <script src="views.js?v=45"></script>
+  <script src="view_home.js?v=45"></script>
+  <script src="view_daily.js?v=45"></script>
+  <script src="view_debts.js?v=45"></script>
+  <script src="view_salary.js?v=45"></script>
+  <script src="set_users.js?v=45"></script>
+  <script src="set_outlets.js?v=45"></script>
+  <script src="set_prices.js?v=45"></script>
+  <script src="set_sellers.js?v=45"></script>
+  <script src="set_rates.js?v=45"></script>
+  <script src="set_suppliers.js?v=45"></script>
+  <script src="set_expenses.js?v=45"></script>
+  <script src="settings.js?v=45"></script>
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js?v=45").catch(() => {});
+      });
+    }
+  </script>
 </body>
 </html>
