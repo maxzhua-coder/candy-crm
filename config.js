@@ -35,16 +35,27 @@ function saveStartBalanceConfig(cfg) {
 
 function validateOpDateRules(opDate, onSuccess) {
   if (!opDate) {
-    showAlertModal("Вкажіть дату операції!");
+    if (typeof showAlertModal === "function") showAlertModal("Вкажіть дату операції!");
     return;
   }
-  const sb = getStartBalanceConfig();
-  if (sb && sb.startDate && opDate <= sb.startDate) {
-    const parts = sb.startDate.split("-");
+
+  let sb = null;
+  try {
+    sb = getStartBalanceConfig();
+  } catch (e) {
+    sb = null;
+  }
+
+  const startDateStr = (sb && typeof sb.startDate === "string") ? sb.startDate.trim() : "";
+
+  if (startDateStr && /^\d{4}-\d{2}-\d{2}$/.test(startDateStr) && opDate <= startDateStr) {
+    const parts = startDateStr.split("-");
     const nextDate = new Date(+parts[0], +parts[1] - 1, +parts[2] + 1);
     const pad = (n) => String(n).padStart(2, "0");
     const minAllowedStr = `${pad(nextDate.getDate())}.${pad(nextDate.getMonth() + 1)}.${nextDate.getFullYear()}`;
-    showAlertModal(`Неможливо внести запис раніше дати старту обліку (${minAllowedStr})!`, "Заборонена дата");
+    if (typeof showAlertModal === "function") {
+      showAlertModal(`Неможливо внести запис раніше дати старту обліку (${minAllowedStr})!`, "Заборонена дата");
+    }
     return;
   }
 
@@ -52,20 +63,22 @@ function validateOpDateRules(opDate, onSuccess) {
   const pad = (n) => String(n).padStart(2, "0");
   const todayIso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 
-  if (opDate > todayIso) {
+  if (opDate > todayIso && typeof openConfirmModal === "function") {
     openConfirmModal({
       title: "Дата у майбутньому",
       message: "Обрана дата, яка ще не настала. Ви впевнені, що потрібно внести запис?",
       okText: "Так, внести",
       cancelText: "Скасувати",
       danger: false,
-      onConfirm: onSuccess
+      onConfirm: async () => {
+        if (typeof onSuccess === "function") await onSuccess();
+      }
     });
     return;
   }
 
   if (typeof onSuccess === "function") {
-    onSuccess();
+    return onSuccess();
   }
 }
 
