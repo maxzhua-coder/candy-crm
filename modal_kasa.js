@@ -120,13 +120,7 @@ function openKasaFormModal(ttName, rec) {
 
 async function saveKasaOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (typeof validateOpDateRules === "function") {
-    const okDate = await validateOpDateRules(op_date);
-    if (!okDate) return;
-  } else if (!op_date) {
-    showAlertModal("Вкажіть дату операції!");
-    return;
-  }
+  if (!op_date) { showAlertModal("Вкажіть дату операції!"); return; }
 
   const tt = document.getElementById("mTt").value;
   const ttObj = allOutlets.find(o => o.name === tt) || {};
@@ -144,7 +138,7 @@ async function saveKasaOp(status) {
   const commEl = document.getElementById("mComm");
   const comm = commEl ? commEl.value.trim() : "";
 
-  const doSave = async () => {
+  const executeSave = async () => {
     const totalRev = cash + cashless;
     const zp = calcSellerShiftZp(seller, op_date, totalRev);
     const coef = getCoef(tt);
@@ -270,17 +264,24 @@ async function saveKasaOp(status) {
     loadAll();
   };
 
-  if (users.length > 1 && respEl && !resp && (cash > 0 || fee > 0 || cashless === 0)) {
-    openConfirmModal({
-      title: "Увага",
-      message: "Ввести дані без відповідально?",
-      okText: "Так",
-      cancelText: "Відміна",
-      danger: false,
-      onConfirm: doSave
-    });
-    return;
-  }
+  const afterDateValidated = async () => {
+    if (users.length > 1 && respEl && !resp && (cash > 0 || fee > 0 || cashless === 0)) {
+      openConfirmModal({
+        title: "Увага",
+        message: "Ввести дані без відповідально?",
+        okText: "Так",
+        cancelText: "Відміна",
+        danger: false,
+        onConfirm: executeSave
+      });
+      return;
+    }
+    await executeSave();
+  };
 
-  await doSave();
+  if (typeof validateOpDateRules === "function") {
+    validateOpDateRules(op_date, afterDateValidated);
+  } else {
+    await afterDateValidated();
+  }
 }

@@ -169,7 +169,7 @@ function enterApp(userObj) {
 
   const uNameEl = document.getElementById("uName");
   if (uNameEl) {
-    uNameEl.innerText = `${curUser.display_name} ⚙`;
+    uNameEl.innerText = curUser.display_name;
     uNameEl.style.cursor = "pointer";
     uNameEl.title = "Особисті налаштування";
     uNameEl.onclick = openUserProfileModal;

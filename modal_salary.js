@@ -83,13 +83,7 @@ function openSalaryFormModal(sellerName, rec, prefillSum) {
 
 async function saveSalaryOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (typeof validateOpDateRules === "function") {
-    const okDate = await validateOpDateRules(op_date);
-    if (!okDate) return;
-  } else if (!op_date) {
-    showAlertModal("Вкажіть дату операції!");
-    return;
-  }
+  if (!op_date) { showAlertModal("Вкажіть дату операції!"); return; }
 
   const seller = document.getElementById("mSel").value;
   const sum = parseNum(document.getElementById("mSum").value);
@@ -98,38 +92,46 @@ async function saveSalaryOp(status) {
   const resp = document.getElementById("mResp").value || null;
   const comm = document.getElementById("mComm").value.trim();
 
-  const row = {
-    op_date,
-    status,
-    op_type: "Виплата ЗП",
-    outlet_from: null,
-    outlet_to: null,
-    responsible: resp,
-    seller: seller || null,
-    supplier: null,
-    expense_category: null,
-    is_candy: false,
-    weight_kg: 0,
-    amount_cash: sum,
-    amount_cashless: 0,
-    amount_buy: 0,
-    amount_sell: 0,
-    amount_sell_to: 0,
-    payment_status: "paid",
-    salary_accrued: 0,
-    link_group: null,
-    comment: comm
+  const executeSave = async () => {
+    const row = {
+      op_date,
+      status,
+      op_type: "Виплата ЗП",
+      outlet_from: null,
+      outlet_to: null,
+      responsible: resp,
+      seller: seller || null,
+      supplier: null,
+      expense_category: null,
+      is_candy: false,
+      weight_kg: 0,
+      amount_cash: sum,
+      amount_cashless: 0,
+      amount_buy: 0,
+      amount_sell: 0,
+      amount_sell_to: 0,
+      payment_status: "paid",
+      salary_accrued: 0,
+      link_group: null,
+      comment: comm
+    };
+
+    if (editingJournalId) {
+      const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
+      if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
+    } else {
+      const { error } = await db.from("journal").insert(row);
+      if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
+    }
+
+    editingJournalId = null;
+    closeAppModal();
+    loadAll();
   };
 
-  if (editingJournalId) {
-    const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
+  if (typeof validateOpDateRules === "function") {
+    validateOpDateRules(op_date, executeSave);
   } else {
-    const { error } = await db.from("journal").insert(row);
-    if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
+    await executeSave();
   }
-
-  editingJournalId = null;
-  closeAppModal();
-  loadAll();
 }

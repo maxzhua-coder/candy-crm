@@ -100,10 +100,7 @@ function onTransferFromChange() {
 
 async function saveTransferOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (typeof validateOpDateRules === "function") {
-    const okDate = await validateOpDateRules(op_date);
-    if (!okDate) return;
-  } else if (!op_date) {
+  if (!op_date) {
     showAlertModal("Вкажіть дату операції!");
     return;
   }
@@ -122,44 +119,52 @@ async function saveTransferOp(status) {
     return;
   }
 
-  const commEl = document.getElementById("mComm");
-  const extraComm = commEl ? commEl.value.trim() : "";
-  const fullComment = buildTransferComment(toUser, extraComm);
+  const executeSave = async () => {
+    const commEl = document.getElementById("mComm");
+    const extraComm = commEl ? commEl.value.trim() : "";
+    const fullComment = buildTransferComment(toUser, extraComm);
 
-  const row = {
-    op_date,
-    status,
-    op_type: "Передача готівки",
-    outlet_from: null,
-    outlet_to: toUser,
-    responsible: fromUser,
-    seller: null,
-    supplier: null,
-    expense_category: null,
-    is_candy: null,
-    weight_kg: 0,
-    amount_cash: cash,
-    amount_cashless: 0,
-    amount_buy: 0,
-    amount_sell: 0,
-    amount_sell_to: 0,
-    payment_status: null,
-    salary_accrued: 0,
-    link_group: null,
-    comment: fullComment
+    const row = {
+      op_date,
+      status,
+      op_type: "Передача готівки",
+      outlet_from: null,
+      outlet_to: toUser,
+      responsible: fromUser,
+      seller: null,
+      supplier: null,
+      expense_category: null,
+      is_candy: null,
+      weight_kg: 0,
+      amount_cash: cash,
+      amount_cashless: 0,
+      amount_buy: 0,
+      amount_sell: 0,
+      amount_sell_to: 0,
+      payment_status: null,
+      salary_accrued: 0,
+      link_group: null,
+      comment: fullComment
+    };
+
+    if (editingJournalId) {
+      const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
+      if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
+    } else {
+      const { error } = await db.from("journal").insert(row);
+      if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
+    }
+
+    editingJournalId = null;
+    closeAppModal();
+    loadAll();
   };
 
-  if (editingJournalId) {
-    const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
+  if (typeof validateOpDateRules === "function") {
+    validateOpDateRules(op_date, executeSave);
   } else {
-    const { error } = await db.from("journal").insert(row);
-    if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
+    await executeSave();
   }
-
-  editingJournalId = null;
-  closeAppModal();
-  loadAll();
 }
 
 function openAdvanceSelectSupplierModal() {
@@ -234,10 +239,7 @@ function openAdvanceFormModal(supName, rec) {
 
 async function saveAdvanceOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (typeof validateOpDateRules === "function") {
-    const okDate = await validateOpDateRules(op_date);
-    if (!okDate) return;
-  } else if (!op_date) {
+  if (!op_date) {
     showAlertModal("Вкажіть дату операції!");
     return;
   }
@@ -253,40 +255,48 @@ async function saveAdvanceOp(status) {
     return;
   }
 
-  const row = {
-    op_date,
-    status,
-    op_type: "Опл. пост.",
-    outlet_from: null,
-    outlet_to: null,
-    responsible: resp || null,
-    seller: null,
-    supplier: supName || null,
-    expense_category: null,
-    is_candy: null,
-    weight_kg: 0,
-    amount_cash: cash,
-    amount_cashless: 0,
-    amount_buy: 0,
-    amount_sell: 0,
-    amount_sell_to: 0,
-    payment_status: null,
-    salary_accrued: 0,
-    link_group: null,
-    comment: comm
+  const executeSave = async () => {
+    const row = {
+      op_date,
+      status,
+      op_type: "Опл. пост.",
+      outlet_from: null,
+      outlet_to: null,
+      responsible: resp || null,
+      seller: null,
+      supplier: supName || null,
+      expense_category: null,
+      is_candy: null,
+      weight_kg: 0,
+      amount_cash: cash,
+      amount_cashless: 0,
+      amount_buy: 0,
+      amount_sell: 0,
+      amount_sell_to: 0,
+      payment_status: null,
+      salary_accrued: 0,
+      link_group: null,
+      comment: comm
+    };
+
+    if (editingJournalId) {
+      const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
+      if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
+    } else {
+      const { error } = await db.from("journal").insert(row);
+      if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
+    }
+
+    editingJournalId = null;
+    closeAppModal();
+    loadAll();
   };
 
-  if (editingJournalId) {
-    const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
+  if (typeof validateOpDateRules === "function") {
+    validateOpDateRules(op_date, executeSave);
   } else {
-    const { error } = await db.from("journal").insert(row);
-    if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
+    await executeSave();
   }
-
-  editingJournalId = null;
-  closeAppModal();
-  loadAll();
 }
 
 function openWithdrawModal(rec) {
@@ -332,10 +342,7 @@ function openWithdrawModal(rec) {
 
 async function saveWithdrawOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (typeof validateOpDateRules === "function") {
-    const okDate = await validateOpDateRules(op_date);
-    if (!okDate) return;
-  } else if (!op_date) {
+  if (!op_date) {
     showAlertModal("Вкажіть дату операції!");
     return;
   }
@@ -350,38 +357,46 @@ async function saveWithdrawOp(status) {
     return;
   }
 
-  const row = {
-    op_date,
-    status,
-    op_type: "Виведення коштів",
-    outlet_from: null,
-    outlet_to: null,
-    responsible: resp || null,
-    seller: null,
-    supplier: null,
-    expense_category: null,
-    is_candy: null,
-    weight_kg: 0,
-    amount_cash: cash,
-    amount_cashless: 0,
-    amount_buy: 0,
-    amount_sell: 0,
-    amount_sell_to: 0,
-    payment_status: null,
-    salary_accrued: 0,
-    link_group: null,
-    comment: comm
+  const executeSave = async () => {
+    const row = {
+      op_date,
+      status,
+      op_type: "Виведення коштів",
+      outlet_from: null,
+      outlet_to: null,
+      responsible: resp || null,
+      seller: null,
+      supplier: null,
+      expense_category: null,
+      is_candy: null,
+      weight_kg: 0,
+      amount_cash: cash,
+      amount_cashless: 0,
+      amount_buy: 0,
+      amount_sell: 0,
+      amount_sell_to: 0,
+      payment_status: null,
+      salary_accrued: 0,
+      link_group: null,
+      comment: comm
+    };
+
+    if (editingJournalId) {
+      const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
+      if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
+    } else {
+      const { error } = await db.from("journal").insert(row);
+      if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
+    }
+
+    editingJournalId = null;
+    closeAppModal();
+    loadAll();
   };
 
-  if (editingJournalId) {
-    const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
+  if (typeof validateOpDateRules === "function") {
+    validateOpDateRules(op_date, executeSave);
   } else {
-    const { error } = await db.from("journal").insert(row);
-    if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
+    await executeSave();
   }
-
-  editingJournalId = null;
-  closeAppModal();
-  loadAll();
 }

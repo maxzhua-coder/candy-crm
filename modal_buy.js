@@ -165,16 +165,8 @@ function openBuyFormModal(ttName, rec) {
 
 async function saveBuyOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (typeof validateOpDateRules === "function") {
-    const okDate = await validateOpDateRules(op_date);
-    if (!okDate) return;
-  } else if (!op_date) {
-    openAppModal({
-      title: "Помилка",
-      titleColor: "#dc2626",
-      bodyHtml: `<p style="margin:0;">Вкажіть дату операції!</p>`,
-      buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-    });
+  if (!op_date) {
+    showAlertModal("Вкажіть дату операції!");
     return;
   }
 
@@ -185,86 +177,78 @@ async function saveBuyOp(status) {
   const sellUah = parseNum(document.getElementById("mSell").value);
 
   if (buy <= 0) {
-    openAppModal({
-      title: "Помилка",
-      titleColor: "#dc2626",
-      bodyHtml: `<p style="margin:0;">Введіть суму закупівлі (більшу за 0)!</p>`,
-      buttons: [{
-        text: "ОК",
-        type: "gray",
-        primary: true,
-        onClick: () => {
-          closeAppModal();
-          const bInp = document.getElementById("mBuy");
-          if (bInp) bInp.focus();
-        }
-      }]
+    showAlertModal("Введіть суму закупівлі (більшу за 0)!", "Увага", () => {
+      const bInp = document.getElementById("mBuy");
+      if (bInp) bInp.focus();
     });
     return;
   }
 
   if (kg <= 0 && sellUah <= 0) {
-    openAppModal({
-      title: "Помилка",
-      titleColor: "#dc2626",
-      bodyHtml: `<p style="margin:0;">Введіть кількість (кг) або суму супутнього товару (грн)!</p>`,
-      buttons: [{ text: "ОК", type: "gray", primary: true, onClick: closeAppModal }]
-    });
+    showAlertModal("Введіть кількість (кг) або суму супутнього товару (грн)!");
     return;
   }
 
-  const respRaw = document.getElementById("mResp").value;
-  const isDebt = !respRaw || respRaw === "Борг";
-  const resp = isDebt ? null : respRaw;
-  const payStatus = isDebt ? "debt" : "paid";
-  const commEl = document.getElementById("mComm");
-  const userComm = commEl ? commEl.value.trim() : "";
+  const doSave = async () => {
+    const respRaw = document.getElementById("mResp").value;
+    const isDebt = !respRaw || respRaw === "Борг";
+    const resp = isDebt ? null : respRaw;
+    const payStatus = isDebt ? "debt" : "paid";
+    const commEl = document.getElementById("mComm");
+    const userComm = commEl ? commEl.value.trim() : "";
 
-  const payDateEl = document.getElementById("mPayDate");
-  let payDateIso = "";
-  if (!isDebt) {
-    if (payDateEl && payDateEl.value) payDateIso = payDateEl.value;
-    else if (!editingJournalId) payDateIso = op_date;
-    else payDateIso = new Date().toISOString().slice(0, 10);
-  }
+    const payDateEl = document.getElementById("mPayDate");
+    let payDateIso = "";
+    if (!isDebt) {
+      if (payDateEl && payDateEl.value) payDateIso = payDateEl.value;
+      else if (!editingJournalId) payDateIso = op_date;
+      else payDateIso = new Date().toISOString().slice(0, 10);
+    }
 
-  const price = getOutletPrice(ttName, op_date);
-  const sellCandy = +(kg * price).toFixed(2);
-  const totalSell = +(sellCandy + sellUah).toFixed(2);
-  const mainComment = buildBuyFullComment(totalSell, buy, payDateIso, userComm);
+    const price = getOutletPrice(ttName, op_date);
+    const sellCandy = +(kg * price).toFixed(2);
+    const totalSell = +(sellCandy + sellUah).toFixed(2);
+    const mainComment = buildBuyFullComment(totalSell, buy, payDateIso, userComm);
 
-  const row = {
-    op_date,
-    status,
-    op_type: "Закупівля",
-    outlet_from: null,
-    outlet_to: ttName,
-    responsible: resp,
-    seller: null,
-    supplier: sup || null,
-    expense_category: null,
-    is_candy: kg > 0,
-    weight_kg: kg,
-    amount_cash: 0,
-    amount_cashless: 0,
-    amount_buy: buy,
-    amount_sell: totalSell,
-    amount_sell_to: 0,
-    payment_status: payStatus,
-    salary_accrued: 0,
-    link_group: null,
-    comment: mainComment
+    const row = {
+      op_date,
+      status,
+      op_type: "Закупівля",
+      outlet_from: null,
+      outlet_to: ttName,
+      responsible: resp,
+      seller: null,
+      supplier: sup || null,
+      expense_category: null,
+      is_candy: kg > 0,
+      weight_kg: kg,
+      amount_cash: 0,
+      amount_cashless: 0,
+      amount_buy: buy,
+      amount_sell: totalSell,
+      amount_sell_to: 0,
+      payment_status: payStatus,
+      salary_accrued: 0,
+      link_group: null,
+      comment: mainComment
+    };
+
+    if (editingJournalId) {
+      const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
+      if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
+    } else {
+      const { error } = await db.from("journal").insert(row);
+      if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
+    }
+
+    editingJournalId = null;
+    closeAppModal();
+    loadAll();
   };
 
-  if (editingJournalId) {
-    const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
+  if (typeof validateOpDateRules === "function") {
+    validateOpDateRules(op_date, doSave);
   } else {
-    const { error } = await db.from("journal").insert(row);
-    if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
+    await doSave();
   }
-
-  editingJournalId = null;
-  closeAppModal();
-  loadAll();
 }

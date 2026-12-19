@@ -66,6 +66,16 @@ function syncSpecPriceFields(source) {
   }
 }
 
+function isSpecRecInKasa(rec) {
+  if (!rec) return false;
+  if (rec.in_kasa === true) return true;
+  return /\[В касі\]/i.test(String(rec.comment || ""));
+}
+
+function stripSpecInKasaTag(rawComm) {
+  return String(rawComm || "").replace(/\s*\[В касі\]\s*/gi, " ").trim();
+}
+
 function openSpecPriceFormModal(ttName, rec) {
   editingJournalId = rec ? rec.id : null;
   const resolvedTt = rec ? (rec.outlet_from || rec.outlet_to || ttName) : ttName;
@@ -80,8 +90,8 @@ function openSpecPriceFormModal(ttName, rec) {
     unitPriceVal = fmtEditNum(+(+rec.amount_cash / +rec.weight_kg).toFixed(2));
   }
 
-  const isInKasa = rec ? (rec.payment_status === "in_kasa" || String(rec.comment || "").includes("[В касі]")) : false;
-  const cleanComm = rec ? String(rec.comment || "").replace(/\s*\[В касі\]/g, "").trim() : "";
+  const inKasaChecked = isSpecRecInKasa(rec);
+  const cleanComm = rec ? stripSpecInKasaTag(rec.comment) : "";
 
   const showResp = users.length > 1 ? "" : "hidden";
   const defResp = rec ? (rec.responsible || "") : (curUser ? curUser.display_name : "");
@@ -100,10 +110,10 @@ function openSpecPriceFormModal(ttName, rec) {
     </div>`;
 
   const inKasaRowHtml = `
-    <div style="margin-bottom:10px;">
-      <label style="display:flex; align-items:center; gap:8px; font-size:14px; font-weight:600; color:#334155; cursor:pointer;">
-        <input id="mSpecInKasa" type="checkbox" ${isInKasa ? "checked" : ""} style="width:17px; height:17px; cursor:pointer;">
-        Врахувати в касу
+    <div style="margin:6px 0 10px 0;">
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; font-weight:600; color:#334155;">
+        <input id="mSpecInKasa" type="checkbox" style="width:17px; height:17px; cursor:pointer;" ${inKasaChecked ? "checked" : ""}>
+        <span>Врахувати в касу</span>
       </label>
     </div>`;
 
@@ -137,10 +147,7 @@ function openSpecPriceFormModal(ttName, rec) {
 
 async function saveSpecPriceOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (typeof validateOpDateRules === "function") {
-    const okDate = await validateOpDateRules(op_date);
-    if (!okDate) return;
-  } else if (!op_date) {
+  if (!op_date) {
     showAlertModal("Вкажіть дату операції!");
     return;
   }
@@ -165,15 +172,17 @@ async function saveSpecPriceOp(status) {
   }
 
   const inKasaEl = document.getElementById("mSpecInKasa");
-  const isInKasa = inKasaEl ? inKasaEl.checked : false;
+  const isInKasa = !!(inKasaEl && inKasaEl.checked);
 
   const respEl = document.getElementById("mResp");
-  const resp = respEl ? respEl.value : (users[0] ? users[0].display_name : "");
+  const resp = isInKasa ? null : (respEl ? respEl.value : (users[0] ? users[0].display_name : ""));
   const commEl = document.getElementById("mComm");
-  const baseComm = commEl ? commEl.value.trim() : "";
-  const finalComm = isInKasa ? (baseComm ? `${baseComm} [В касі]` : "[В касі]") : baseComm;
+  const rawComm = commEl ? stripSpecInKasaTag(commEl.value) : "";
+  const finalComm = isInKasa
+    ? (rawComm ? `[В касі] ${rawComm}` : "[В касі]")
+    : rawComm;
 
-  const doSave = async () => {
+  const executeSave = async () => {
     const basePrice = getOutletPrice(ttName, op_date);
     const baseSell = +(kg * basePrice).toFixed(2);
     const row = {
@@ -182,7 +191,7 @@ async function saveSpecPriceOp(status) {
       op_type: "Спецціна",
       outlet_from: ttName,
       outlet_to: null,
-      responsible: isInKasa ? null : (resp || null),
+      responsible: resp || null,
       seller: null,
       supplier: null,
       expense_category: null,
@@ -212,19 +221,26 @@ async function saveSpecPriceOp(status) {
     loadAll();
   };
 
-  if (!isInKasa && users.length > 1 && respEl && !resp) {
-    openConfirmModal({
-      title: "Увага",
-      message: "Ввести дані без відповідального?",
-      okText: "Так",
-      cancelText: "Відміна",
-      danger: false,
-      onConfirm: doSave
-    });
-    return;
-  }
+  const afterDateValidated = async () => {
+    if (!isInKasa && users.length > 1 && respEl && !resp) {
+      openConfirmModal({
+        title: "Увага",
+        message: "Ввести дані без відповідального?",
+        okText: "Так",
+        cancelText: "Відміна",
+        danger: false,
+        onConfirm: executeSave
+      });
+      return;
+    }
+    await executeSave();
+  };
 
-  await doSave();
+  if (typeof validateOpDateRules === "function") {
+    validateOpDateRules(op_date, afterDateValidated);
+  } else {
+    await afterDateValidated();
+  }
 }
 
 function selectWriteoffUnit(unit) {
@@ -322,10 +338,7 @@ function openWriteoffFormModal(ttName, rec) {
 
 async function saveWriteoffOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (typeof validateOpDateRules === "function") {
-    const okDate = await validateOpDateRules(op_date);
-    if (!okDate) return;
-  } else if (!op_date) {
+  if (!op_date) {
     showAlertModal("Вкажіть дату операції!");
     return;
   }
@@ -343,7 +356,7 @@ async function saveWriteoffOp(status) {
   const commEl = document.getElementById("mComm");
   const comm = commEl ? commEl.value.trim() : "";
 
-  const doSave = async () => {
+  const executeSave = async () => {
     const isKg = writeoffState.unit === "kg";
     const opType = isKg ? "Списання" : "Списання (грн)";
     const sellSum = isKg ? +(val * getOutletPrice(ttName, op_date)).toFixed(2) : val;
@@ -384,17 +397,24 @@ async function saveWriteoffOp(status) {
     loadAll();
   };
 
-  if (users.length > 1 && respEl && !resp) {
-    openConfirmModal({
-      title: "Увага",
-      message: "Ввести дані без відповідального?",
-      okText: "Так",
-      cancelText: "Відміна",
-      danger: false,
-      onConfirm: doSave
-    });
-    return;
-  }
+  const afterDateValidated = async () => {
+    if (users.length > 1 && respEl && !resp) {
+      openConfirmModal({
+        title: "Увага",
+        message: "Ввести дані без відповідального?",
+        okText: "Так",
+        cancelText: "Відміна",
+        danger: false,
+        onConfirm: executeSave
+      });
+      return;
+    }
+    await executeSave();
+  };
 
-  await doSave();
+  if (typeof validateOpDateRules === "function") {
+    validateOpDateRules(op_date, afterDateValidated);
+  } else {
+    await afterDateValidated();
+  }
 }

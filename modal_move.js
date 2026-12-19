@@ -175,13 +175,7 @@ function openMoveModal(rec) {
 
 async function saveMoveOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (typeof validateOpDateRules === "function") {
-    const okDate = await validateOpDateRules(op_date);
-    if (!okDate) return;
-  } else if (!op_date) {
-    showAlertModal("Вкажіть дату операції!");
-    return;
-  }
+  if (!op_date) { showAlertModal("Вкажіть дату операції!"); return; }
 
   const fName = moveState.from;
   const tName = moveState.to;
@@ -208,7 +202,7 @@ async function saveMoveOp(status) {
   const commEl = document.getElementById("mComm");
   const comm = commEl ? commEl.value.trim() : "";
 
-  const doSave = async () => {
+  const executeSave = async () => {
     const isKg = moveState.unit === "kg";
     const opType = isKg ? "Переміщення" : "Переміщення (грн)";
     const sFrom = isKg ? +(val * getOutletPrice(fName, op_date)).toFixed(2) : val;
@@ -250,17 +244,24 @@ async function saveMoveOp(status) {
     loadAll();
   };
 
-  if (users.length > 1 && respEl && !resp) {
-    openConfirmModal({
-      title: "Увага",
-      message: "Ввести дані без відповідального?",
-      okText: "Так",
-      cancelText: "Відміна",
-      danger: false,
-      onConfirm: doSave
-    });
-    return;
-  }
+  const afterDateValidated = async () => {
+    if (users.length > 1 && respEl && !resp) {
+      openConfirmModal({
+        title: "Увага",
+        message: "Ввести дані без відповідального?",
+        okText: "Так",
+        cancelText: "Відміна",
+        danger: false,
+        onConfirm: executeSave
+      });
+      return;
+    }
+    await executeSave();
+  };
 
-  await doSave();
+  if (typeof validateOpDateRules === "function") {
+    validateOpDateRules(op_date, afterDateValidated);
+  } else {
+    await afterDateValidated();
+  }
 }

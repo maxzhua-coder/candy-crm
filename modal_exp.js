@@ -134,10 +134,7 @@ function openExpFormModal(targetName, rec) {
 
 async function saveExpOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (typeof validateOpDateRules === "function") {
-    const okDate = await validateOpDateRules(op_date);
-    if (!okDate) return;
-  } else if (!op_date) {
+  if (!op_date) {
     showAlertModal("Вкажіть дату операції!");
     return;
   }
@@ -155,7 +152,7 @@ async function saveExpOp(status) {
   const respEl = document.getElementById("mResp");
   const resp = respEl ? respEl.value : (users[0] ? users[0].display_name : "");
 
-  const doSave = async () => {
+  const executeSave = async () => {
     let finalComment = "";
     if (cat && commRaw && commRaw !== cat) finalComment = `${cat} // ${commRaw}`;
     else if (cat) finalComment = cat;
@@ -197,17 +194,24 @@ async function saveExpOp(status) {
     loadAll();
   };
 
-  if (users.length > 1 && respEl && !resp) {
-    openConfirmModal({
-      title: "Увага",
-      message: "Ввести дані без відповідального?",
-      okText: "Так",
-      cancelText: "Відміна",
-      danger: false,
-      onConfirm: doSave
-    });
-    return;
-  }
+  const afterDateValidated = async () => {
+    if (users.length > 1 && respEl && !resp) {
+      openConfirmModal({
+        title: "Увага",
+        message: "Ввести дані без відповідального?",
+        okText: "Так",
+        cancelText: "Відміна",
+        danger: false,
+        onConfirm: executeSave
+      });
+      return;
+    }
+    await executeSave();
+  };
 
-  await doSave();
+  if (typeof validateOpDateRules === "function") {
+    validateOpDateRules(op_date, afterDateValidated);
+  } else {
+    await afterDateValidated();
+  }
 }
