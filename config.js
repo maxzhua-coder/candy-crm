@@ -304,7 +304,7 @@ async function loadAll() {
   if (hasNewOps && newlyAddedJournalIds.size > 0) {
     setTimeout(() => {
       newlyAddedJournalIds.clear();
-    }, 1200);
+    }, 2800);
   }
 }
 

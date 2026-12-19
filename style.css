@@ -117,18 +117,20 @@ tr.deleted { background: #fee2e2; color: #991b1b; }
 }
 
 @keyframes flashNewPosted {
-  0% { background-color: #22c55e; }
+  0% { background-color: #16a34a; }
+  35% { background-color: #4ade80; }
   100% { background-color: #dcfce7; }
 }
 @keyframes flashNewDraft {
-  0% { background-color: #facc15; }
+  0% { background-color: #eab308; }
+  35% { background-color: #fde047; }
   100% { background-color: #fef9c3; }
 }
 tr.posted.jo-new-flash {
-  animation: flashNewPosted 1s ease-out forwards;
+  animation: flashNewPosted 2.5s ease-out forwards;
 }
 tr.draft.jo-new-flash {
-  animation: flashNewDraft 1s ease-out forwards;
+  animation: flashNewDraft 2.5s ease-out forwards;
 }
 
 @media (max-width: 768px) {
