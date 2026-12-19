@@ -1,49 +1,50 @@
-let curUser = null;
-const USER_PREFS_PREFIX = "candy_user_prefs_";
+// auth.js - авторизація, особисті налаштування користувача, автоперіоди та скорочення
 
-function getUserPrefsKey() {
-  const uid = curUser ? (curUser.id || curUser.username || "default") : "default";
-  return USER_PREFS_PREFIX + uid;
+function getUserSettingsKey() {
+  const uid = (typeof curUser !== "undefined" && curUser && curUser.id) ? curUser.id : "default";
+  return "candy_user_prefs_" + uid;
 }
 
 function getUserPrefs() {
   const defaults = {
-    dateSortOrder: "desc",
-    defaultDateRange: "30d",
+    dateSort: "desc",
+    defaultRange: "30d",
     mobShort: {
       jo: true,
       daily: true,
       debts: true,
       salary: true
     },
-    mobOpBarPos: "top"
+    mobOpPos: "top"
   };
   try {
-    const raw = JSON.parse(localStorage.getItem(getUserPrefsKey()));
-    if (raw && typeof raw === "object") {
-      return {
-        ...defaults,
-        ...raw,
-        mobShort: {
-          ...defaults.mobShort,
-          ...(raw.mobShort || {})
-        }
-      };
-    }
-  } catch (e) {}
-  return defaults;
+    const raw = localStorage.getItem(getUserSettingsKey());
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    return {
+      dateSort: parsed.dateSort === "asc" ? "asc" : "desc",
+      defaultRange: parsed.defaultRange || "30d",
+      mobShort: {
+        jo: parsed.mobShort && typeof parsed.mobShort.jo === "boolean" ? parsed.mobShort.jo : true,
+        daily: parsed.mobShort && typeof parsed.mobShort.daily === "boolean" ? parsed.mobShort.daily : true,
+        debts: parsed.mobShort && typeof parsed.mobShort.debts === "boolean" ? parsed.mobShort.debts : true,
+        salary: parsed.mobShort && typeof parsed.mobShort.salary === "boolean" ? parsed.mobShort.salary : true
+      },
+      mobOpPos: parsed.mobOpPos === "bottom" ? "bottom" : "top"
+    };
+  } catch (e) {
+    return defaults;
+  }
 }
 
-function saveUserPrefs(partial) {
-  const next = { ...getUserPrefs(), ...partial };
+function saveUserPrefs(prefs) {
   try {
-    localStorage.setItem(getUserPrefsKey(), JSON.stringify(next));
+    localStorage.setItem(getUserSettingsKey(), JSON.stringify(prefs));
   } catch (e) {}
-  return next;
 }
 
 function getUserDateSortOrder() {
-  return getUserPrefs().dateSortOrder || "desc";
+  return getUserPrefs().dateSort || "desc";
 }
 
 function shouldUseMobileShort(reportKey) {
@@ -51,146 +52,139 @@ function shouldUseMobileShort(reportKey) {
   if (!isMob) return false;
   const prefs = getUserPrefs();
   if (!reportKey) return true;
-  return prefs.mobShort && prefs.mobShort[reportKey] !== false;
+  return prefs.mobShort[reportKey] !== false;
 }
 
-function getUserMobOpBarPos() {
-  return getUserPrefs().mobOpBarPos || "top";
-}
-
-function setUserReportMobShort(reportKey, enabled) {
-  const prefs = getUserPrefs();
-  const nextMobShort = { ...(prefs.mobShort || {}), [reportKey]: !!enabled };
-  saveUserPrefs({ mobShort: nextMobShort });
+function getUserMobOpPosition() {
+  return getUserPrefs().mobOpPos || "top";
 }
 
 function getUserDefaultDateRange() {
-  const mode = getUserPrefs().defaultDateRange || "30d";
-  if (mode === "all") return { dateFrom: "", dateTo: "" };
+  const range = getUserPrefs().defaultRange || "30d";
+  if (range === "all") return { dateFrom: "", dateTo: "" };
 
   const now = new Date();
-  const toIso = (d) => {
+  const fmtIso = (d) => {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, "0");
     const day = String(d.getDate()).padStart(2, "0");
     return `${y}-${m}-${day}`;
   };
 
-  let maxDateStr = toIso(now);
+  const todayIso = fmtIso(now);
+  let maxDateTo = todayIso;
   if (typeof journal !== "undefined" && Array.isArray(journal)) {
     journal.forEach(j => {
-      if (j && j.op_date && j.op_date > maxDateStr) {
-        maxDateStr = j.op_date;
+      if (j && j.op_date && j.op_date > maxDateTo) {
+        maxDateTo = j.op_date;
       }
     });
   }
 
-  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (mode === "7d") {
-    from.setDate(from.getDate() - 6);
-  } else if (mode === "30d") {
-    from.setDate(from.getDate() - 29);
-  } else if (mode === "month") {
-    from.setDate(1);
-  } else if (mode === "quarter") {
-    from.setMonth(from.getMonth() - 2);
-    from.setDate(1);
+  let fromDate = new Date(now);
+  if (range === "7d") {
+    fromDate.setDate(now.getDate() - 7);
+  } else if (range === "30d") {
+    fromDate.setDate(now.getDate() - 30);
+  } else if (range === "month") {
+    fromDate = new Date(now.getFullYear(), now.getMonth(), 1);
+  } else if (range === "quarter") {
+    fromDate = new Date(now.getFullYear(), now.getMonth() - 2, 1);
   }
-  return { dateFrom: toIso(from), dateTo: maxDateStr };
+
+  return {
+    dateFrom: fmtIso(fromDate),
+    dateTo: maxDateTo
+  };
 }
 
-function applyUserDefaultDateFilters() {
-  const rng = getUserDefaultDateRange();
-  if (typeof joFilters !== "undefined" && joFilters) {
-    joFilters.dateFrom = rng.dateFrom;
-    joFilters.dateTo = rng.dateTo;
-    joFilters.sortOrder = getUserDateSortOrder();
-  }
-  if (typeof dailyViewState !== "undefined" && dailyViewState) {
-    dailyViewState.dateFrom = rng.dateFrom;
-    dailyViewState.dateTo = rng.dateTo;
-    dailyViewState.sortOrder = getUserDateSortOrder();
-  }
-  if (typeof debtsViewState !== "undefined" && debtsViewState) {
-    debtsViewState.sortOrder = getUserDateSortOrder();
-  }
-  if (typeof salaryViewState !== "undefined" && salaryViewState) {
-    salaryViewState.sortOrder = getUserDateSortOrder();
+function applyUserMobOpBarLayout() {
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const pos = getUserMobOpPosition();
+  if (isMob && pos === "bottom") {
+    document.body.classList.add("mob-op-bottom");
+  } else {
+    document.body.classList.remove("mob-op-bottom");
   }
 }
 
-function bindTopUserProfileClick() {
+function setupUserHeaderClick() {
   const uEl = document.getElementById("uName");
-  if (!uEl) return;
+  if (!uEl || !curUser) return;
+  uEl.innerText = curUser.display_name || curUser.login || "Користувач";
   uEl.style.cursor = "pointer";
   uEl.title = "Особисті налаштування";
-  uEl.onclick = openUserProfileSettingsModal;
+  uEl.onclick = openUserSettingsModal;
+  applyUserMobOpBarLayout();
 }
 
-function openUserProfileSettingsModal() {
+function openUserSettingsModal() {
   if (!curUser) return;
   const prefs = getUserPrefs();
   const isAdmin = curUser.role === "admin";
-  const roleLabel = isAdmin ? "Адміністратор" : "Користувач";
+
+  const adminBtnHtml = isAdmin
+    ? `<div style="margin-top:14px; padding-top:12px; border-top:1px solid #e2e8f0;">
+         <button type="button" class="btn btn-gray" style="width:100%; text-align:center;" onclick="closeAppModal(); if(typeof openStartBalanceModal==='function') openStartBalanceModal();">🔒 Старт обліку (Початкові залишки)</button>
+       </div>`
+    : "";
 
   const bodyHtml = `
-    <div style="display:flex; flex-direction:column; gap:12px;">
-      <div style="padding:10px 12px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px;">
-        <div style="font-size:15px; font-weight:700; color:#0f172a;">${curUser.display_name || curUser.username}</div>
-        <div style="font-size:12px; color:#64748b; margin-top:2px;">Логін: <b>${curUser.username}</b> • Роль: <b>${roleLabel}</b></div>
+    <div style="font-size:13.5px;">
+      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; margin-bottom:12px;">
+        <div><b>Користувач:</b> ${curUser.display_name || curUser.login}</div>
+        <div style="color:#64748b; font-size:12px; margin-top:2px;">Роль: ${isAdmin ? "Адміністратор" : "Користувач"}</div>
       </div>
 
-      <div class="form-group" style="margin:0;">
-        <label style="font-size:13px; color:#334155;">Порядок дат у таблицях за замовчуванням</label>
-        <select id="upSortOrder" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
-          <option value="desc" ${prefs.dateSortOrder === "desc" ? "selected" : ""}>↓ Спочатку нові</option>
-          <option value="asc" ${prefs.dateSortOrder === "asc" ? "selected" : ""}>↑ Спочатку старі</option>
+      <div class="form-group">
+        <label>Порядок дат у таблицях за замовчуванням</label>
+        <select id="upDateSort">
+          <option value="desc" ${prefs.dateSort === "desc" ? "selected" : ""}>Спочатку нові (↓)</option>
+          <option value="asc" ${prefs.dateSort === "asc" ? "selected" : ""}>Спочатку старі (↑)</option>
         </select>
       </div>
 
-      <div class="form-group" style="margin:0;">
-        <label style="font-size:13px; color:#334155;">Період відображення за замовчуванням</label>
-        <select id="upDateRange" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
-          <option value="30d" ${prefs.defaultDateRange === "30d" ? "selected" : ""}>Останні 30 днів</option>
-          <option value="7d" ${prefs.defaultDateRange === "7d" ? "selected" : ""}>Останні 7 днів</option>
-          <option value="month" ${prefs.defaultDateRange === "month" ? "selected" : ""}>Поточний місяць</option>
-          <option value="quarter" ${prefs.defaultDateRange === "quarter" ? "selected" : ""}>Поточний квартал (3 міс.)</option>
-          <option value="all" ${prefs.defaultDateRange === "all" ? "selected" : ""}>Увесь час</option>
+      <div class="form-group">
+        <label>Період відображення за замовчуванням</label>
+        <select id="upDefaultRange">
+          <option value="30d" ${prefs.defaultRange === "30d" ? "selected" : ""}>Останні 30 днів</option>
+          <option value="7d" ${prefs.defaultRange === "7d" ? "selected" : ""}>Останні 7 днів</option>
+          <option value="month" ${prefs.defaultRange === "month" ? "selected" : ""}>Поточний місяць</option>
+          <option value="quarter" ${prefs.defaultRange === "quarter" ? "selected" : ""}>Поточний квартал (3 міс.)</option>
+          <option value="all" ${prefs.defaultRange === "all" ? "selected" : ""}>Увесь час</option>
         </select>
       </div>
 
-      <div class="form-group" style="margin:0;">
-        <label style="font-size:13px; color:#334155;">Кнопки швидких операцій на телефоні</label>
-        <select id="upMobOpBarPos" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
-          <option value="top" ${prefs.mobOpBarPos !== "bottom" ? "selected" : ""}>Зверху екрана</option>
-          <option value="bottom" ${prefs.mobOpBarPos === "bottom" ? "selected" : ""}>Знизу екрана (закріплені)</option>
+      <div class="form-group">
+        <label>Кнопки операцій на телефоні</label>
+        <select id="upMobOpPos">
+          <option value="top" ${prefs.mobOpPos === "top" ? "selected" : ""}>Зверху екрана</option>
+          <option value="bottom" ${prefs.mobOpPos === "bottom" ? "selected" : ""}>Знизу екрана (закріплені)</option>
         </select>
       </div>
 
-      <div style="border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; background:#fff;">
-        <div style="font-size:13px; font-weight:700; color:#334155; margin-bottom:6px;">Скорочення назв на телефоні</div>
-        <label style="display:flex; align-items:center; gap:8px; padding:3px 0; cursor:pointer; font-size:14px;">
-          <input type="checkbox" id="upShortJo" ${prefs.mobShort.jo !== false ? "checked" : ""}>
-          <span>Журнал операцій (ЖО)</span>
-        </label>
-        <label style="display:flex; align-items:center; gap:8px; padding:3px 0; cursor:pointer; font-size:14px;">
-          <input type="checkbox" id="upShortDaily" ${prefs.mobShort.daily !== false ? "checked" : ""}>
-          <span>Звіт «По днях»</span>
-        </label>
-        <label style="display:flex; align-items:center; gap:8px; padding:3px 0; cursor:pointer; font-size:14px;">
-          <input type="checkbox" id="upShortDebts" ${prefs.mobShort.debts !== false ? "checked" : ""}>
-          <span>Борги</span>
-        </label>
-        <label style="display:flex; align-items:center; gap:8px; padding:3px 0; cursor:pointer; font-size:14px;">
-          <input type="checkbox" id="upShortSalary" ${prefs.mobShort.salary !== false ? "checked" : ""}>
-          <span>Зарплата (ЗП)</span>
-        </label>
+      <div class="form-group" style="margin-top:10px;">
+        <label>Скорочення назв на телефоні</label>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:8px 10px;">
+          <label style="display:flex; align-items:center; gap:6px; font-weight:500; margin:0; cursor:pointer;">
+            <input type="checkbox" id="upShortJo" ${prefs.mobShort.jo ? "checked" : ""} style="width:auto;"> Журнал (ЖО)
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; font-weight:500; margin:0; cursor:pointer;">
+            <input type="checkbox" id="upShortDaily" ${prefs.mobShort.daily ? "checked" : ""} style="width:auto;"> По днях
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; font-weight:500; margin:0; cursor:pointer;">
+            <input type="checkbox" id="upShortDebts" ${prefs.mobShort.debts ? "checked" : ""} style="width:auto;"> Борги
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; font-weight:500; margin:0; cursor:pointer;">
+            <input type="checkbox" id="upShortSalary" ${prefs.mobShort.salary ? "checked" : ""} style="width:auto;"> Зарплата (ЗП)
+          </label>
+        </div>
       </div>
 
-      ${isAdmin && typeof openStartBalanceModal === "function" ? `
-        <button type="button" class="btn btn-blue" style="width:100%; padding:10px; font-size:14px;" onclick="closeAppModal(); openStartBalanceModal();">
-          🔒 Старт обліку (Початкові залишки)
-        </button>` : ""}
+      <div style="margin-top:12px; padding-top:10px; border-top:1px dashed #cbd5e1; color:#64748b; font-size:12px;">
+        Зміна пароля та додаткові персональні параметри будуть доступні тут.
+      </div>
+      ${adminBtnHtml}
     </div>
   `;
 
@@ -203,89 +197,146 @@ function openUserProfileSettingsModal() {
         type: "green",
         primary: true,
         onClick: () => {
-          const sortVal = document.getElementById("upSortOrder").value;
-          const rangeVal = document.getElementById("upDateRange").value;
-          const posVal = document.getElementById("upMobOpBarPos").value;
-          saveUserPrefs({
-            dateSortOrder: sortVal,
-            defaultDateRange: rangeVal,
-            mobOpBarPos: posVal,
+          const nextPrefs = {
+            dateSort: document.getElementById("upDateSort").value,
+            defaultRange: document.getElementById("upDefaultRange").value,
+            mobOpPos: document.getElementById("upMobOpPos").value,
             mobShort: {
               jo: document.getElementById("upShortJo").checked,
               daily: document.getElementById("upShortDaily").checked,
               debts: document.getElementById("upShortDebts").checked,
               salary: document.getElementById("upShortSalary").checked
             }
-          });
-          applyUserDefaultDateFilters();
+          };
+          saveUserPrefs(nextPrefs);
+          applyUserMobOpBarLayout();
+
+          const defRange = getUserDefaultDateRange();
+          if (typeof joFilters !== "undefined") {
+            joFilters.sortOrder = nextPrefs.dateSort;
+            joFilters.dateFrom = defRange.dateFrom;
+            joFilters.dateTo = defRange.dateTo;
+          }
+          if (typeof dailyState !== "undefined") {
+            dailyState.sortOrder = nextPrefs.dateSort;
+            dailyState.dateFrom = defRange.dateFrom;
+            dailyState.dateTo = defRange.dateTo;
+            dailyState.initedRange = true;
+          }
+          if (typeof debtsState !== "undefined") debtsState.sortOrder = nextPrefs.dateSort;
+          if (typeof salaryState !== "undefined") salaryState.sortOrder = nextPrefs.dateSort;
+
           closeAppModal();
-          if (typeof renderHome === "function") renderHome();
-          if (typeof renderJournal === "function") renderJournal();
-          if (typeof renderDailyReport === "function") renderDailyReport();
-          if (typeof renderDebts === "function") renderDebts();
-          if (typeof renderSalary === "function") renderSalary();
+          if (typeof renderAll === "function") renderAll();
         }
       },
-      { text: "Відміна", type: "gray", onClick: closeAppModal }
+      { text: "Закрити", type: "gray", onClick: closeAppModal }
     ]
   });
 }
 
 async function doLogin() {
-  const u = document.getElementById("lUser").value.trim();
-  const p = document.getElementById("lPass").value.trim();
-  const { data, error } = await db.from("app_users").select("*").eq("username", u).eq("password", p).single();
-  if (error || !data) {
-    document.getElementById("lErr").innerText = "Невірний логін або пароль";
+  const loginEl = document.getElementById("lLogin");
+  const passEl = document.getElementById("lPass");
+  const errEl = document.getElementById("lErr");
+  const loginVal = (loginEl ? loginEl.value : "").trim();
+  const passVal = (passEl ? passEl.value : "").trim();
+
+  if (errEl) { errEl.classList.add("hidden"); errEl.innerText = ""; }
+  if (!loginVal || !passVal) {
+    if (errEl) { errEl.innerText = "Введіть логін і пароль"; errEl.classList.remove("hidden"); }
     return;
   }
-  curUser = data;
-  localStorage.setItem("candy_user", JSON.stringify(data));
-  initApp();
+
+  try {
+    const { data, error } = await db
+      .from("app_users")
+      .select("*")
+      .eq("login", loginVal)
+      .eq("password", passVal)
+      .limit(1);
+
+    if (error) throw error;
+    if (!data || data.length === 0) {
+      if (errEl) { errEl.innerText = "Невірний логін або пароль"; errEl.classList.remove("hidden"); }
+      return;
+    }
+
+    const user = data[0];
+    if (user.is_active === false) {
+      if (errEl) { errEl.innerText = "Користувач заблокований"; errEl.classList.remove("hidden"); }
+      return;
+    }
+
+    curUser = user;
+    localStorage.setItem("candy_user", JSON.stringify(user));
+
+    document.getElementById("loginScreen").classList.add("hidden");
+    document.getElementById("appScreen").classList.remove("hidden");
+    setupUserHeaderClick();
+
+    if (typeof loadAll === "function") {
+      await loadAll();
+      const defRange = getUserDefaultDateRange();
+      const sortOrd = getUserDateSortOrder();
+      if (typeof joFilters !== "undefined") {
+        joFilters.sortOrder = sortOrd;
+        joFilters.dateFrom = defRange.dateFrom;
+        joFilters.dateTo = defRange.dateTo;
+      }
+      if (typeof dailyState !== "undefined") {
+        dailyState.sortOrder = sortOrd;
+        dailyState.dateFrom = defRange.dateFrom;
+        dailyState.dateTo = defRange.dateTo;
+        dailyState.initedRange = true;
+      }
+      if (typeof renderAll === "function") renderAll();
+    }
+  } catch (e) {
+    if (errEl) {
+      errEl.innerText = "Помилка входу: " + (e.message || e);
+      errEl.classList.remove("hidden");
+    }
+  }
 }
 
 function logout() {
+  curUser = null;
   localStorage.removeItem("candy_user");
-  location.reload();
+  document.body.classList.remove("mob-op-bottom");
+  document.getElementById("appScreen").classList.add("hidden");
+  document.getElementById("loginScreen").classList.remove("hidden");
 }
 
-function initApp() {
-  document.getElementById("loginScreen").classList.add("hidden");
-  document.getElementById("appScreen").classList.remove("hidden");
-  document.getElementById("uName").innerText = curUser.display_name;
-  bindTopUserProfileClick();
-  applyUserDefaultDateFilters();
-  loadAll();
-}
-
-function showTab(id, btn) {
-  ["tabHome", "tabJournal", "tabDaily", "tabDebts", "tabSalary", "tabSet"].forEach(t => {
-    const el = document.getElementById(t);
-    if (el) el.classList.add("hidden");
-  });
-  const target = document.getElementById(id);
-  if (target) target.classList.remove("hidden");
-
-  document.querySelectorAll(".nav button").forEach(b => b.classList.remove("active"));
-  if (btn) {
-    btn.classList.add("active");
-  } else {
-    const matchBtn = document.querySelector(`.nav button[onclick*="'${id}'"]`);
-    if (matchBtn) matchBtn.classList.add("active");
-  }
-
-  if (id === "tabDaily" && typeof renderDailyReport === "function") renderDailyReport();
-  if (id === "tabDebts" && typeof renderDebts === "function") renderDebts();
-  if (id === "tabSalary" && typeof renderSalary === "function") renderSalary();
-  if (id === "tabJournal" && typeof renderJournal === "function") renderJournal();
-}
-
-const savedUser = localStorage.getItem("candy_user");
-if (savedUser) {
+window.addEventListener("DOMContentLoaded", async () => {
   try {
-    curUser = JSON.parse(savedUser);
-    initApp();
+    const saved = localStorage.getItem("candy_user");
+    if (saved) {
+      curUser = JSON.parse(saved);
+      if (curUser && curUser.id) {
+        document.getElementById("loginScreen").classList.add("hidden");
+        document.getElementById("appScreen").classList.remove("hidden");
+        setupUserHeaderClick();
+        if (typeof loadAll === "function") {
+          await loadAll();
+          const defRange = getUserDefaultDateRange();
+          const sortOrd = getUserDateSortOrder();
+          if (typeof joFilters !== "undefined") {
+            joFilters.sortOrder = sortOrd;
+            joFilters.dateFrom = defRange.dateFrom;
+            joFilters.dateTo = defRange.dateTo;
+          }
+          if (typeof dailyState !== "undefined") {
+            dailyState.sortOrder = sortOrd;
+            dailyState.dateFrom = defRange.dateFrom;
+            dailyState.dateTo = defRange.dateTo;
+            dailyState.initedRange = true;
+          }
+          if (typeof renderAll === "function") renderAll();
+        }
+      }
+    }
   } catch (e) {
     localStorage.removeItem("candy_user");
   }
-}
+});

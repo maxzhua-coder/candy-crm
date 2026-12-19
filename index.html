@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Облік кондитерської мережі</title>
+  <title>Кондитерська — Облік</title>
   <link rel="icon" type="image/png" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.json">
@@ -14,37 +14,37 @@
 <body>
 
   <div id="loginScreen" class="login-box">
-    <h2 style="margin-top:0; margin-bottom:16px;">Вхід в систему</h2>
+    <h2 style="margin-top:0;">Вхід в систему</h2>
     <div class="form-group">
-      <label for="lUser">Логін</label>
-      <input id="lUser" type="text" autocomplete="username" onkeydown="if(event.key==='Enter') doLogin()">
+      <label>Логін</label>
+      <input type="text" id="lUser" autocomplete="username" onkeydown="if(event.key==='Enter') doLogin()">
     </div>
     <div class="form-group">
-      <label for="lPass">Пароль</label>
-      <input id="lPass" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter') doLogin()">
+      <label>Пароль</label>
+      <input type="password" id="lPass" autocomplete="current-password" onkeydown="if(event.key==='Enter') doLogin()">
     </div>
-    <button class="btn btn-blue" style="width:100%; margin-top:6px; padding:10px;" onclick="doLogin()">Увійти</button>
-    <div id="lErr" style="color:#dc2626; font-size:13px; margin-top:10px;"></div>
+    <button class="btn btn-blue" style="width:100%; margin-top:6px;" onclick="doLogin()">Увійти</button>
+    <div id="lErr" style="color:#dc2626; font-size:13px; margin-top:8px;"></div>
   </div>
 
   <div id="appScreen" class="hidden">
     <div class="topbar">
-      <div style="display:flex; align-items:center; gap:10px;">
-        <span id="uName" style="font-weight:700; font-size:15px;"></span>
+      <div style="font-weight:700; font-size:15px;">
+        <span id="uName" style="cursor:pointer;" onclick="openUserSettingsModal()"></span>
       </div>
-      <div style="display:flex; align-items:center; gap:8px;">
-        <button class="btn btn-red" style="padding:6px 12px;" onclick="forceAppUpdate()">Оновити</button>
-        <button class="btn btn-gray" style="padding:6px 12px;" onclick="doLogout()">Вихід</button>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-red" style="padding:5px 10px; font-size:12px;" onclick="forceAppUpdate()">Оновити</button>
+        <button class="btn btn-gray" style="padding:5px 10px; font-size:12px;" onclick="doLogout()">Вийти</button>
       </div>
     </div>
 
-    <div id="mobDraftBanner" class="mob-draft-banner hidden" onclick="openMobileDraftsJo()">
+    <div id="mobDraftBanner" class="mob-draft-banner hidden" onclick="openMobDraftsInJo()">
       !!! Є непроведені документи
     </div>
 
     <div class="nav">
       <button id="btnTabHome" class="active" onclick="showTab('tabHome', this)">Головна</button>
-      <button id="btnTabJournal" onclick="showTab('tabJournal', this)">Журнал (ЖО)<span id="joDraftDot" class="jo-draft-dot hidden"></span></button>
+      <button id="btnTabJournal" onclick="showTab('tabJournal', this)">Журнал (ЖО)<span id="pcDraftDot" class="pc-draft-dot hidden"></span></button>
       <button id="btnTabDaily" onclick="showTab('tabDaily', this)">По днях</button>
       <button id="btnTabDebts" onclick="showTab('tabDebts', this)">Борги</button>
       <button id="btnTabSalary" onclick="showTab('tabSalary', this)">ЗП</button>
@@ -61,12 +61,15 @@
     </div>
   </div>
 
-  <div id="modalBg" class="modal-bg" onclick="if(event.target===this && typeof closeAppModal==='function') closeAppModal()">
-    <div id="modalBox" class="modal"></div>
+  <div id="modalBg" class="modal-bg">
+    <div class="modal" id="modalBox"></div>
   </div>
 
   <script src="config.js?v=45"></script>
   <script src="auth.js?v=45"></script>
+  <script src="table_layout.js?v=45"></script>
+  <script src="jo_styles.js?v=45"></script>
+  <script src="jo_filters.js?v=45"></script>
   <script src="modal_core.js?v=45"></script>
   <script src="modal_kasa.js?v=45"></script>
   <script src="modal_buy.js?v=45"></script>
@@ -76,9 +79,6 @@
   <script src="modal_partner.js?v=45"></script>
   <script src="modal_spec.js?v=45"></script>
   <script src="modals.js?v=45"></script>
-  <script src="table_layout.js?v=45"></script>
-  <script src="jo_styles.js?v=45"></script>
-  <script src="jo_filters.js?v=45"></script>
   <script src="views.js?v=45"></script>
   <script src="view_home.js?v=45"></script>
   <script src="view_daily.js?v=45"></script>
@@ -86,19 +86,17 @@
   <script src="view_salary.js?v=45"></script>
   <script src="set_users.js?v=45"></script>
   <script src="set_outlets.js?v=45"></script>
-  <script src="set_prices.js?v=45"></script>
   <script src="set_sellers.js?v=45"></script>
-  <script src="set_rates.js?v=45"></script>
   <script src="set_suppliers.js?v=45"></script>
   <script src="set_expenses.js?v=45"></script>
   <script src="settings.js?v=45"></script>
-
   <script>
     if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=45").catch(() => {});
-      });
+      navigator.serviceWorker.register("sw.js?v=45").catch(() => {});
     }
+    window.addEventListener("DOMContentLoaded", () => {
+      if (typeof checkSavedSession === "function") checkSavedSession();
+    });
   </script>
 </body>
 </html>
