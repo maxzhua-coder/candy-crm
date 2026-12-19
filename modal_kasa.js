@@ -120,7 +120,13 @@ function openKasaFormModal(ttName, rec) {
 
 async function saveKasaOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (!op_date) { showAlertModal("Вкажіть дату операції!"); return; }
+  if (typeof validateOpDateRules === "function") {
+    const okDate = await validateOpDateRules(op_date);
+    if (!okDate) return;
+  } else if (!op_date) {
+    showAlertModal("Вкажіть дату операції!");
+    return;
+  }
 
   const tt = document.getElementById("mTt").value;
   const ttObj = allOutlets.find(o => o.name === tt) || {};

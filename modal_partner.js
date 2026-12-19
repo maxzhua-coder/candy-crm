@@ -100,7 +100,10 @@ function onTransferFromChange() {
 
 async function saveTransferOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (!op_date) {
+  if (typeof validateOpDateRules === "function") {
+    const okDate = await validateOpDateRules(op_date);
+    if (!okDate) return;
+  } else if (!op_date) {
     showAlertModal("Вкажіть дату операції!");
     return;
   }
@@ -231,7 +234,10 @@ function openAdvanceFormModal(supName, rec) {
 
 async function saveAdvanceOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (!op_date) {
+  if (typeof validateOpDateRules === "function") {
+    const okDate = await validateOpDateRules(op_date);
+    if (!okDate) return;
+  } else if (!op_date) {
     showAlertModal("Вкажіть дату операції!");
     return;
   }
@@ -326,7 +332,10 @@ function openWithdrawModal(rec) {
 
 async function saveWithdrawOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (!op_date) {
+  if (typeof validateOpDateRules === "function") {
+    const okDate = await validateOpDateRules(op_date);
+    if (!okDate) return;
+  } else if (!op_date) {
     showAlertModal("Вкажіть дату операції!");
     return;
   }

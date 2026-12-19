@@ -80,6 +80,9 @@ function openSpecPriceFormModal(ttName, rec) {
     unitPriceVal = fmtEditNum(+(+rec.amount_cash / +rec.weight_kg).toFixed(2));
   }
 
+  const isInKasa = rec ? (rec.payment_status === "in_kasa" || String(rec.comment || "").includes("[В касі]")) : false;
+  const cleanComm = rec ? String(rec.comment || "").replace(/\s*\[В касі\]/g, "").trim() : "";
+
   const showResp = users.length > 1 ? "" : "hidden";
   const defResp = rec ? (rec.responsible || "") : (curUser ? curUser.display_name : "");
   const pOpts = buildSelectOpts(users, "display_name", "display_name", defResp, users.length > 1 ? "— Не вибрано —" : undefined);
@@ -96,13 +99,22 @@ function openSpecPriceFormModal(ttName, rec) {
         title="Калькулятор">🧮</button>
     </div>`;
 
+  const inKasaRowHtml = `
+    <div style="margin-bottom:10px;">
+      <label style="display:flex; align-items:center; gap:8px; font-size:14px; font-weight:600; color:#334155; cursor:pointer;">
+        <input id="mSpecInKasa" type="checkbox" ${isInKasa ? "checked" : ""} style="width:17px; height:17px; cursor:pointer;">
+        Врахувати в касу
+      </label>
+    </div>`;
+
   const rowsHtml = [
     makeSpecRowInline("Дата", `<input id="mDate" type="date" style="${inpStyle}" value="${defDate}">`),
     makeSpecRowInline("Кількість (кг)", kgWithCalcHtml),
     makeSpecRowInline("Спецціна за 1 кг", `<input id="mSpecUnitPrice" class="num-only" oninput="syncSpecPriceFields('price')" style="${inpStyle}" value="${unitPriceVal}">`),
     makeSpecRowInline("Отримана сума", `<input id="mSpecTotalCash" class="num-only" oninput="syncSpecPriceFields('total')" style="${inpStyle}" value="${totalCashVal}">`),
+    inKasaRowHtml,
     makeSpecRowInline("Відповідальний", `<select id="mResp" style="${inpStyle}">${pOpts}</select>`, showResp),
-    rec ? makeSpecRowInline("Коментар", `<input id="mComm" style="${inpStyle}" value="${escAttr(rec.comment || "")}">`) : ""
+    rec ? makeSpecRowInline("Коментар", `<input id="mComm" style="${inpStyle}" value="${escAttr(cleanComm)}">`) : ""
   ].join("");
 
   const btns = getModalButtonsHtml("specprice", rec);
@@ -125,7 +137,10 @@ function openSpecPriceFormModal(ttName, rec) {
 
 async function saveSpecPriceOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (!op_date) {
+  if (typeof validateOpDateRules === "function") {
+    const okDate = await validateOpDateRules(op_date);
+    if (!okDate) return;
+  } else if (!op_date) {
     showAlertModal("Вкажіть дату операції!");
     return;
   }
@@ -149,10 +164,14 @@ async function saveSpecPriceOp(status) {
     return;
   }
 
+  const inKasaEl = document.getElementById("mSpecInKasa");
+  const isInKasa = inKasaEl ? inKasaEl.checked : false;
+
   const respEl = document.getElementById("mResp");
   const resp = respEl ? respEl.value : (users[0] ? users[0].display_name : "");
   const commEl = document.getElementById("mComm");
-  const comm = commEl ? commEl.value.trim() : "";
+  const baseComm = commEl ? commEl.value.trim() : "";
+  const finalComm = isInKasa ? (baseComm ? `${baseComm} [В касі]` : "[В касі]") : baseComm;
 
   const doSave = async () => {
     const basePrice = getOutletPrice(ttName, op_date);
@@ -163,7 +182,7 @@ async function saveSpecPriceOp(status) {
       op_type: "Спецціна",
       outlet_from: ttName,
       outlet_to: null,
-      responsible: resp || null,
+      responsible: isInKasa ? null : (resp || null),
       seller: null,
       supplier: null,
       expense_category: null,
@@ -174,10 +193,10 @@ async function saveSpecPriceOp(status) {
       amount_buy: +(baseSell / getCoef(ttName)).toFixed(2),
       amount_sell: baseSell,
       amount_sell_to: 0,
-      payment_status: null,
+      payment_status: isInKasa ? "in_kasa" : null,
       salary_accrued: 0,
       link_group: null,
-      comment: comm
+      comment: finalComm
     };
 
     if (editingJournalId) {
@@ -193,7 +212,7 @@ async function saveSpecPriceOp(status) {
     loadAll();
   };
 
-  if (users.length > 1 && respEl && !resp) {
+  if (!isInKasa && users.length > 1 && respEl && !resp) {
     openConfirmModal({
       title: "Увага",
       message: "Ввести дані без відповідального?",
@@ -303,7 +322,10 @@ function openWriteoffFormModal(ttName, rec) {
 
 async function saveWriteoffOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (!op_date) {
+  if (typeof validateOpDateRules === "function") {
+    const okDate = await validateOpDateRules(op_date);
+    if (!okDate) return;
+  } else if (!op_date) {
     showAlertModal("Вкажіть дату операції!");
     return;
   }

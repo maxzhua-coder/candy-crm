@@ -3,7 +3,7 @@ let debtsViewState = {
   mode: "history",
   dateFrom: "",
   dateTo: "",
-  sortOrder: "desc",
+  sortOrder: null,
   selectedIds: []
 };
 
@@ -124,7 +124,8 @@ function openDebtSupplierDetail(name, mode) {
 }
 
 function toggleDebtsSortOrder() {
-  debtsViewState.sortOrder = debtsViewState.sortOrder === "desc" ? "asc" : "desc";
+  const cur = debtsViewState.sortOrder || (typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc");
+  debtsViewState.sortOrder = cur === "desc" ? "asc" : "desc";
   renderDebtsReport();
 }
 
@@ -347,6 +348,10 @@ async function confirmPaySelectedDebts(payerName, cashToPay, advApplied) {
 function renderDebtsReport() {
   const container = document.getElementById("tabDebts");
   if (!container) return;
+
+  if (!debtsViewState.sortOrder) {
+    debtsViewState.sortOrder = typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc";
+  }
 
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   const activeSuppliers = (suppliers || []).slice().sort((a, b) => a.name.localeCompare(b.name, "uk"));

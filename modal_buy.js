@@ -14,7 +14,7 @@ function openBuySelectOutletModal() {
     : "width:100%; padding:9px 12px; font-size:14px; font-weight:600; text-align:center;";
 
   const ttBtns = outlets.map(o => {
-    const safeName = o.name.replace(/'/g, "\\'");
+    const safeName = o.name.replace(/'/g, "\'");
     return `<button type="button" class="btn btn-blue" style="${btnStyle}" onclick="openBuyFormModal('${safeName}')">${o.name}</button>`;
   }).join("");
 
@@ -165,7 +165,10 @@ function openBuyFormModal(ttName, rec) {
 
 async function saveBuyOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (!op_date) {
+  if (typeof validateOpDateRules === "function") {
+    const okDate = await validateOpDateRules(op_date);
+    if (!okDate) return;
+  } else if (!op_date) {
     openAppModal({
       title: "Помилка",
       titleColor: "#dc2626",
@@ -255,10 +258,10 @@ async function saveBuyOp(status) {
 
   if (editingJournalId) {
     const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
-    if (error) { alert("Помилка оновлення: " + error.message); return; }
+    if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
   } else {
     const { error } = await db.from("journal").insert(row);
-    if (error) { alert("Помилка збереження: " + error.message); return; }
+    if (error) { showAlertModal("Помилка збереження: " + error.message); return; }
   }
 
   editingJournalId = null;

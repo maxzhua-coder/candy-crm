@@ -175,7 +175,13 @@ function openMoveModal(rec) {
 
 async function saveMoveOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (!op_date) { showAlertModal("Вкажіть дату операції!"); return; }
+  if (typeof validateOpDateRules === "function") {
+    const okDate = await validateOpDateRules(op_date);
+    if (!okDate) return;
+  } else if (!op_date) {
+    showAlertModal("Вкажіть дату операції!");
+    return;
+  }
 
   const fName = moveState.from;
   const tName = moveState.to;

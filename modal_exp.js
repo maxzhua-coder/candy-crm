@@ -134,7 +134,10 @@ function openExpFormModal(targetName, rec) {
 
 async function saveExpOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (!op_date) {
+  if (typeof validateOpDateRules === "function") {
+    const okDate = await validateOpDateRules(op_date);
+    if (!okDate) return;
+  } else if (!op_date) {
     showAlertModal("Вкажіть дату операції!");
     return;
   }

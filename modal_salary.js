@@ -9,7 +9,7 @@ function openSalarySelectSellerModal() {
     : "width:100%; padding:9px 12px; font-size:14px; font-weight:600; text-align:center;";
 
   const sellerBtns = sellers.map(s => {
-    const safeName = s.name.replace(/'/g, "\\'");
+    const safeName = s.name.replace(/'/g, "\'");
     return `<button type="button" class="btn btn-blue" style="${btnStyle}" onclick="openSalaryFormModal('${safeName}')">${s.name}</button>`;
   }).join("");
 
@@ -83,7 +83,13 @@ function openSalaryFormModal(sellerName, rec, prefillSum) {
 
 async function saveSalaryOp(status) {
   const op_date = document.getElementById("mDate").value;
-  if (!op_date) { showAlertModal("Вкажіть дату операції!"); return; }
+  if (typeof validateOpDateRules === "function") {
+    const okDate = await validateOpDateRules(op_date);
+    if (!okDate) return;
+  } else if (!op_date) {
+    showAlertModal("Вкажіть дату операції!");
+    return;
+  }
 
   const seller = document.getElementById("mSel").value;
   const sum = parseNum(document.getElementById("mSum").value);

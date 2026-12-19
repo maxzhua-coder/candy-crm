@@ -3,7 +3,7 @@ let salaryViewState = {
   mode: "history",
   dateFrom: "",
   dateTo: "",
-  sortOrder: "desc"
+  sortOrder: null
 };
 
 function getSellerRateOnDate(sellerId, opDate) {
@@ -143,7 +143,8 @@ function openSalarySellerDetail(name, mode) {
 }
 
 function toggleSalarySortOrder() {
-  salaryViewState.sortOrder = salaryViewState.sortOrder === "desc" ? "asc" : "desc";
+  const cur = salaryViewState.sortOrder || (typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc");
+  salaryViewState.sortOrder = cur === "desc" ? "asc" : "desc";
   renderSalaryReport();
 }
 
@@ -164,6 +165,10 @@ function openQuickSalaryPayout(sellerName, balanceAmt) {
 function renderSalaryReport() {
   const container = document.getElementById("tabSalary");
   if (!container) return;
+
+  if (!salaryViewState.sortOrder) {
+    salaryViewState.sortOrder = typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc";
+  }
 
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   const activeSellers = (sellers || []).slice().sort((a, b) => a.name.localeCompare(b.name, "uk"));
@@ -195,7 +200,7 @@ function renderSalaryReport() {
 
     const balRound = Math.round(r.balance);
     const balColor = balRound > 0 ? "#dc2626" : (balRound < 0 ? "#16a34a" : "#0f172a");
-    const safeName = r.seller.name.replace(/'/g, "\\'");
+    const safeName = r.seller.name.replace(/'/g, "\'");
 
     const nameCellBg = isHist ? "background:#dbeafe;" : "";
     const balCellBg = isUnpaid ? "background:#fee2e2;" : "";
@@ -221,7 +226,7 @@ function renderSalaryReport() {
   if (salaryViewState.seller) {
     const rep = reports.find(r => r.seller.name === salaryViewState.seller);
     if (rep) {
-      const safeName = rep.seller.name.replace(/'/g, "\\'");
+      const safeName = rep.seller.name.replace(/'/g, "\'");
       const sortBtnText = salaryViewState.sortOrder === "desc" ? "↓ Спочатку нові" : "↑ Спочатку старі";
       const hasDateFilter = !!(salaryViewState.dateFrom || salaryViewState.dateTo);
 

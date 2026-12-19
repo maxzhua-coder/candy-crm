@@ -1,3 +1,75 @@
+function getUserDateSortOrder() {
+  if (!curUser || !curUser.id) return "desc";
+  const saved = localStorage.getItem("candy_sort_" + curUser.id);
+  return saved === "asc" ? "asc" : "desc";
+}
+
+function setUserDateSortOrder(order) {
+  if (!curUser || !curUser.id) return;
+  localStorage.setItem("candy_sort_" + curUser.id, order);
+  if (typeof joFilters !== "undefined" && joFilters) joFilters.sortOrder = order;
+  if (typeof debtsViewState !== "undefined" && debtsViewState) debtsViewState.sortOrder = order;
+  if (typeof salaryViewState !== "undefined" && salaryViewState) salaryViewState.sortOrder = order;
+  if (typeof dailyViewState !== "undefined" && dailyViewState) dailyViewState.sortOrder = order;
+}
+
+function openUserSettingsModal() {
+  if (!curUser) return;
+  const curSort = getUserDateSortOrder();
+  const isAdmin = curUser.role === "admin";
+  const roleLabel = isAdmin ? "Адміністратор" : "Партнер";
+
+  const adminStartBlock = isAdmin ? `
+    <div style="margin-top:14px; padding-top:12px; border-top:1px solid #e2e8f0;">
+      <div style="font-size:13px; font-weight:700; color:#334155; margin-bottom:6px;">Адміністрування обліку</div>
+      <button type="button" class="btn btn-blue" style="width:100%;" onclick="if(typeof openStartBalanceModal==='function'){openStartBalanceModal();}else{showAlertModal('Розділ «Старт обліку» підключимо на наступному кроці.','В розробці');}">Початкові залишки (Старт обліку)</button>
+    </div>` : "";
+
+  const bodyHtml = `
+    <div style="margin-bottom:12px; padding:8px 10px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; color:#334155;">
+      <div><b>Користувач:</b> ${curUser.display_name}</div>
+      <div><b>Логін:</b> ${curUser.username} (${roleLabel})</div>
+    </div>
+    <div class="form-group">
+      <label>Порядок дат у таблицях (за замовчуванням)</label>
+      <select id="uSetSortOrder">
+        <option value="desc" ${curSort === "desc" ? "selected" : ""}>↓ Спочатку нові (свіжі зверху)</option>
+        <option value="asc" ${curSort === "asc" ? "selected" : ""}>↑ Спочатку старі (хронологічно)</option>
+      </select>
+    </div>
+    <div style="margin-top:12px; padding:8px 10px; background:#f1f5f9; border-radius:6px; font-size:12px; color:#64748b;">
+      Зміна пароля та стартової вкладки буде додана у наступному оновленні.
+    </div>
+    ${adminStartBlock}
+  `;
+
+  if (typeof openAppModal === "function") {
+    openAppModal({
+      title: "Особисті налаштування",
+      bodyHtml,
+      buttons: [
+        {
+          text: "Зберегти",
+          type: "green",
+          primary: true,
+          onClick: () => {
+            const sel = document.getElementById("uSetSortOrder");
+            if (sel) setUserDateSortOrder(sel.value);
+            closeAppModal();
+            if (typeof renderJournal === "function") renderJournal();
+            if (typeof renderCalc === "function") renderCalc();
+          }
+        },
+        {
+          text: "Закрити",
+          type: "gray",
+          onClick: closeAppModal
+        }
+      ]
+    });
+  }
+}
+
 function renderAuthScreens() {
   document.getElementById("setupScreen").innerHTML = `
     <h2 style="margin-top:0">Перший запуск системи</h2>
@@ -30,7 +102,18 @@ function enterApp(userObj) {
   document.getElementById("setupScreen").classList.add("hidden");
   document.getElementById("loginScreen").classList.add("hidden");
   document.getElementById("appScreen").classList.remove("hidden");
-  document.getElementById("uName").innerText = curUser.display_name;
+
+  const uEl = document.getElementById("uName");
+  uEl.innerText = curUser.display_name;
+  uEl.style.cursor = "pointer";
+  uEl.title = "Особисті налаштування";
+  uEl.onclick = openUserSettingsModal;
+
+  const defSort = getUserDateSortOrder();
+  if (typeof joFilters !== "undefined" && joFilters) joFilters.sortOrder = defSort;
+  if (typeof debtsViewState !== "undefined" && debtsViewState) debtsViewState.sortOrder = defSort;
+  if (typeof salaryViewState !== "undefined" && salaryViewState) salaryViewState.sortOrder = defSort;
+  if (typeof dailyViewState !== "undefined" && dailyViewState) dailyViewState.sortOrder = defSort;
 
   let savedTab = localStorage.getItem("candy_tab") || "tabHome";
   if (savedTab === "tabCalc") savedTab = "tabSalary";

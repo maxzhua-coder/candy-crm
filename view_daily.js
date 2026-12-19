@@ -1,12 +1,87 @@
 let dailyViewState = {
   dateFrom: "",
   dateTo: "",
-  sortOrder: "desc",
-  expandedDates: {}
+  sortOrder: null,
+  expandedDates: {},
+  visibleCols: null,
+  lastComputedDays: {}
 };
 
+const DAILY_COLS_DEF = [
+  { key: "date", label: "Дата", title: "Дата", locked: true },
+  { key: "tt", label: "Точка", title: "Точка", locked: true },
+  { key: "markup", label: "Націнка, %", title: "Націнка,<br>%" },
+  { key: "kasa", label: "Каса", title: "Каса" },
+  { key: "zp", label: "ЗП, грн", title: "ЗП,<br>грн" },
+  { key: "expenses", label: "Витрати, грн", title: "Витрати,<br>грн" },
+  { key: "profit", label: "Заробіток за день", title: "Заробіток<br>за день" },
+  { key: "stockSell", label: "Залишок в прод. цінах", title: "Залишок в<br>прод. цінах" },
+  { key: "wallets", label: "Гроші в гаманцях", title: "Гроші в<br>гаманцях" },
+  { key: "totalAssets", label: "Залишок + гроші в гаманцях", title: "Залишок +<br>гроші в гаманцях" }
+];
+
+function getDailyVisibleCols() {
+  if (Array.isArray(dailyViewState.visibleCols)) return dailyViewState.visibleCols;
+  try {
+    const uid = (typeof curUser !== "undefined" && curUser && curUser.id) ? curUser.id : "def";
+    const saved = JSON.parse(localStorage.getItem("candy_daily_cols_" + uid));
+    if (Array.isArray(saved) && saved.length > 0) {
+      dailyViewState.visibleCols = saved;
+      return saved;
+    }
+  } catch (e) {}
+  dailyViewState.visibleCols = DAILY_COLS_DEF.map(c => c.key);
+  return dailyViewState.visibleCols;
+}
+
+function saveDailyVisibleCols(cols) {
+  dailyViewState.visibleCols = cols;
+  try {
+    const uid = (typeof curUser !== "undefined" && curUser && curUser.id) ? curUser.id : "def";
+    localStorage.setItem("candy_daily_cols_" + uid, JSON.stringify(cols));
+  } catch (e) {}
+}
+
+function toggleDailyCol(key, checked) {
+  const allKeys = DAILY_COLS_DEF.map(c => c.key);
+  let cur = getDailyVisibleCols().slice();
+  if (checked) {
+    if (!cur.includes(key)) cur.push(key);
+  } else {
+    cur = cur.filter(k => k !== key);
+  }
+  const ordered = allKeys.filter(k => cur.includes(k));
+  saveDailyVisibleCols(ordered);
+  renderDailyReport(true);
+}
+
+function selectAllDailyCols() {
+  saveDailyVisibleCols(DAILY_COLS_DEF.map(c => c.key));
+  renderDailyReport(true);
+}
+
+function clearAllDailyCols() {
+  saveDailyVisibleCols(["date", "tt"]);
+  renderDailyReport(true);
+}
+
+function toggleDailyColsMenu(ev) {
+  if (ev) ev.stopPropagation();
+  const drop = document.getElementById("dailyColsDrop");
+  if (drop) drop.classList.toggle("hidden");
+}
+
+document.addEventListener("click", (e) => {
+  const wrap = document.getElementById("dailyColsWrap");
+  const drop = document.getElementById("dailyColsDrop");
+  if (wrap && drop && !wrap.contains(e.target)) {
+    drop.classList.add("hidden");
+  }
+});
+
 function toggleDailySortOrder() {
-  dailyViewState.sortOrder = dailyViewState.sortOrder === "desc" ? "asc" : "desc";
+  const cur = dailyViewState.sortOrder || (typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc");
+  dailyViewState.sortOrder = cur === "desc" ? "asc" : "desc";
   renderDailyReport();
 }
 
@@ -30,12 +105,103 @@ function formatDailyInt(val) {
   return sign + digits;
 }
 
-function renderDailyReport() {
+function openDailyOutletDetailModal(dateStr, ttName) {
+  const day = dailyViewState.lastComputedDays ? dailyViewState.lastComputedDays[dateStr] : null;
+  if (!day) return;
+  const tt = (day.perOutlet || []).find(x => x.name === ttName);
+  if (!tt) return;
+
+  const fmt2 = v => (typeof formatJoNum === "function" ? (formatJoNum(+v || 0, 2) || "0,00") : (+v || 0).toFixed(2));
+  const profColor = Math.round(tt.profit) < 0 ? "#dc2626" : (Math.round(tt.profit) > 0 ? "#16a34a" : "#0f172a");
+
+  const expListHtml = (tt.expItems && tt.expItems.length > 0)
+    ? tt.expItems.map(item => `
+        <div style="display:flex; justify-content:space-between; gap:8px; font-size:13px; padding:3px 0; border-bottom:1px dashed #e2e8f0;">
+          <span style="color:#334155;">${item.label}</span>
+          <span style="font-weight:600; color:#dc2626; white-space:nowrap;">−${fmt2(item.amount)} грн</span>
+        </div>`).join("")
+    : `<div style="font-size:13px; color:#64748b;">Витрат за день немає</div>`;
+
+  const movesHtml = (tt.moveItems && tt.moveItems.length > 0)
+    ? tt.moveItems.map(m => `<div style="font-size:13px; color:#334155; padding:2px 0;">• ${m}</div>`).join("")
+    : "";
+
+  const bodyHtml = `
+    <div style="font-size:13px; line-height:1.5; color:#1e293b;">
+      <div style="padding:8px 10px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; margin-bottom:10px;">
+        <div style="display:flex; justify-content:space-between;"><span><b>Націнка точки на дату:</b></span><span><b>${String(tt.markupPct).replace(".", ",")}%</b></span></div>
+        <div style="display:flex; justify-content:space-between;"><span>Виторг (Каса гот. + б/г):</span><span><b>${fmt2(tt.kasa)} грн</b></span></div>
+        <div style="display:flex; justify-content:space-between; color:#15803d;"><span>Валовий дохід із продажів:</span><span><b>+${fmt2(tt.grossProfit)} грн</b></span></div>
+        ${tt.specNet !== 0 ? `<div style="display:flex; justify-content:space-between; color:${tt.specNet >= 0 ? '#15803d' : '#dc2626'};"><span>Спецціни (окремо від каси):</span><span><b>${tt.specNet >= 0 ? '+' : ''}${fmt2(tt.specNet)} грн</b></span></div>` : ""}
+      </div>
+
+      ${movesHtml ? `
+      <div style="margin-bottom:10px;">
+        <div style="font-weight:700; color:#334155; margin-bottom:4px;">Рух товару за день:</div>
+        <div style="padding:6px 10px; background:#f8fafc; border-radius:6px; border:1px solid #e2e8f0;">${movesHtml}</div>
+      </div>` : ""}
+
+      <div style="margin-bottom:10px;">
+        <div style="font-weight:700; color:#334155; margin-bottom:4px;">Витрати та нарахування дня:</div>
+        <div style="padding:6px 10px; background:#fff; border-radius:6px; border:1px solid #e2e8f0;">
+          <div style="display:flex; justify-content:space-between; font-size:13px; padding:3px 0; border-bottom:1px dashed #e2e8f0;">
+            <span>Нарахована ЗП продавця:</span>
+            <span style="font-weight:600; color:#dc2626;">−${fmt2(tt.zp)} грн</span>
+          </div>
+          ${tt.writeoffLoss > 0 ? `
+          <div style="display:flex; justify-content:space-between; font-size:13px; padding:3px 0; border-bottom:1px dashed #e2e8f0;">
+            <span>Списання товару (собівартість):</span>
+            <span style="font-weight:600; color:#dc2626;">−${fmt2(tt.writeoffLoss)} грн</span>
+          </div>` : ""}
+          ${expListHtml}
+        </div>
+      </div>
+
+      <div style="padding:10px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px;">
+        <div style="display:flex; justify-content:space-between; font-size:15px;">
+          <span><b>Заробіток точки за день:</b></span>
+          <span style="font-weight:700; color:${profColor};">${fmt2(tt.profit)} грн</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:13px; color:#475569; margin-top:4px;">
+          <span>Залишок товару на кінець дня:</span>
+          <span><b>${fmt2(tt.stockSellEnd)} грн</b> (собіварт.: ${fmt2(tt.stockBuyEnd)} грн)</span>
+        </div>
+      </div>
+    </div>`;
+
+  if (typeof openAppModal === "function") {
+    openAppModal({
+      title: `${ttName} — ${fmtDate(dateStr)}`,
+      bodyHtml,
+      buttons: [{ text: "Закрити", type: "gray", primary: true, onClick: closeAppModal }]
+    });
+  }
+}
+
+function getMonthDaysCount(ymStr) {
+  const [y, m] = ymStr.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+function shiftYearMonth(ymStr, deltaMonths) {
+  const [y, m] = ymStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1 + deltaMonths, 1));
+  const ny = dt.getUTCFullYear();
+  const nm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  return `${ny}-${nm}`;
+}
+
+function renderDailyReport(keepDropOpen) {
   const container = document.getElementById("tabDaily");
   if (!container) return;
 
+  if (!dailyViewState.sortOrder) {
+    dailyViewState.sortOrder = typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc";
+  }
+
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   const posted = (journal || []).filter(j => j.status === "posted");
+  const startCfg = typeof getStartAccountingConfig === "function" ? getStartAccountingConfig() : null;
 
   const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
   const payOps = ["Аванс під товар", "Оплата постачальнику", "Опл. пост."];
@@ -43,52 +209,167 @@ function renderDailyReport() {
   const transferOps = ["Передача готівки", "Передача коштів"];
   const withdrawOps = ["Виведення коштів", "Виведення прибутку"];
 
+  const activeOutletsList = (outlets || []).slice().sort((a, b) => a.id - b.id);
+  const activeUsersList = (users || []).slice().sort((a, b) => a.id - b.id);
+  const activeOutletsCount = Math.max(1, activeOutletsList.length);
+
+  // Визначаємо режим витрат для кожної категорії
+  const catModeMap = {};
+  (typeof fullExpensesCache !== "undefined" && fullExpensesCache ? fullExpensesCache : (typeof expenseCategories !== "undefined" ? expenseCategories : [])).forEach(c => {
+    const mode = typeof getExpenseCalcMode === "function" ? getExpenseCalcMode(c) : "once";
+    catModeMap[c.name.trim().toLowerCase()] = mode;
+  });
+
+  // Фактичні щомісячні витрати по місяцях з ЖО: monthlyFactMap[catLow][target][ym] = sum
+  const monthlyFactMap = {};
+  posted.forEach(j => {
+    if (j.op_type !== "Витрата" || !j.op_date) return;
+    const catName = (j.expense_category || "").trim();
+    const catLow = catName.toLowerCase();
+    const mode = catModeMap[catLow] || "once";
+    if (mode === "once") return;
+    const ym = j.op_date.slice(0, 7);
+    const target = (j.outlet_from && activeOutletsList.some(o => o.name === j.outlet_from)) ? j.outlet_from : "Загальні";
+    if (!monthlyFactMap[catLow]) monthlyFactMap[catLow] = {};
+    if (!monthlyFactMap[catLow][target]) monthlyFactMap[catLow][target] = {};
+    monthlyFactMap[catLow][target][ym] = (monthlyFactMap[catLow][target][ym] || 0) + (+j.amount_cash || 0);
+  });
+
+  const currentYm = new Date().toISOString().slice(0, 7);
+
+  // Функція розрахунку денної норми щомісячної статті на конкретну дату dStr для конкретної ТТ
+  function getDailyProratedExpensesForOutlet(dStr, ttName) {
+    const ym = dStr.slice(0, 7);
+    const daysInMonth = getMonthDaysCount(ym);
+    const isClosedMonth = ym < currentYm;
+    const resList = [];
+
+    const allMonthlyCats = (typeof expenseCategories !== "undefined" ? expenseCategories : []).filter(c => {
+      const m = catModeMap[c.name.trim().toLowerCase()] || "once";
+      return m === "avg3" || m === "last1";
+    });
+
+    allMonthlyCats.forEach(cat => {
+      const catName = cat.name.trim();
+      const catLow = catName.toLowerCase();
+      const mode = catModeMap[catLow];
+      const baseStartObj = (startCfg && startCfg.expenses && startCfg.expenses[catName]) ? startCfg.expenses[catName] : {};
+
+      // Перевіряємо витрату по конкретній ТТ і по "Загальні" (які діляться порівну на всі ТТ)
+      [ttName, "Загальні"].forEach(target => {
+        const shareFactor = target === "Загальні" ? (1 / activeOutletsCount) : 1;
+        const startBaseVal = +baseStartObj[target] || 0;
+        const factByYm = (monthlyFactMap[catLow] && monthlyFactMap[catLow][target]) ? monthlyFactMap[catLow][target] : {};
+
+        let monthSum = 0;
+        if (isClosedMonth) {
+          // Закритий місяць — беремо реальний факт із ЖО (або стартову базу, якщо це місяць до старту)
+          monthSum = factByYm[ym] !== undefined ? factByYm[ym] : 0;
+        } else {
+          // Поточний (незавершений) місяць
+          if (mode === "last1") {
+            const prev1 = shiftYearMonth(ym, -1);
+            if (factByYm[prev1] !== undefined) monthSum = factByYm[prev1];
+            else if (startBaseVal > 0) monthSum = startBaseVal;
+            else if (factByYm[ym] !== undefined) monthSum = factByYm[ym];
+          } else {
+            // avg3: беремо останні 3 завершені місяці, заповнюючи відсутні стартовою базою
+            const prevMonths = [shiftYearMonth(ym, -1), shiftYearMonth(ym, -2), shiftYearMonth(ym, -3)];
+            const vals = [];
+            prevMonths.forEach(pm => {
+              if (factByYm[pm] !== undefined) vals.push(factByYm[pm]);
+              else if (startBaseVal > 0) vals.push(startBaseVal);
+            });
+            if (vals.length > 0) {
+              monthSum = vals.reduce((a, b) => a + b, 0) / vals.length;
+            } else if (factByYm[ym] !== undefined) {
+              monthSum = factByYm[ym];
+            }
+          }
+        }
+
+        const dailyAmt = (monthSum * shareFactor) / daysInMonth;
+        if (dailyAmt > 0.0001) {
+          const suffix = target === "Загальні" ? ` (заг. 1/${activeOutletsCount}, щоміс.)` : " (щоміс.)";
+          resList.push({ label: `${catName}${suffix}`, amount: dailyAmt });
+        }
+      });
+    });
+
+    return resList;
+  }
+
+  // Формуємо список дат (якщо є дата старту, не беремо операції до неї)
+  const minAllowedDate = (startCfg && startCfg.startDate) ? startCfg.startDate : "";
   const allDatesSet = new Set();
   posted.forEach(j => {
-    if (j.op_date) allDatesSet.add(j.op_date);
+    if (!j.op_date) return;
+    if (minAllowedDate && j.op_date <= minAllowedDate) return;
+    allDatesSet.add(j.op_date);
   });
 
   const sortedDatesAsc = Array.from(allDatesSet).sort((a, b) => a.localeCompare(b));
-  const activeOutletsList = (outlets || []).slice().sort((a, b) => a.id - b.id);
-  const activeUsersList = (users || []).slice().sort((a, b) => a.id - b.id);
 
-  // Стани залишків товару на кінець кожного дня по ТТ
+  // Початкові залишки товару по ТТ (зі Старту обліку)
   const ttStock = {};
   activeOutletsList.forEach(o => {
-    ttStock[o.name] = { sell: 0, buy: 0 };
+    const stO = (startCfg && startCfg.outlets && startCfg.outlets[o.name]) ? startCfg.outlets[o.name] : { buy: 0, sell: 0 };
+    ttStock[o.name] = { sell: +stO.sell || 0, buy: +stO.buy || 0 };
   });
 
-  // Баланси гаманців партнерів на кінець кожного дня
+  // Початкові баланси гаманців партнерів (зі Старту обліку)
   const userCash = {};
   activeUsersList.forEach(u => {
-    userCash[u.display_name] = 0;
+    const stW = (startCfg && startCfg.wallets && startCfg.wallets[u.display_name] !== undefined) ? +startCfg.wallets[u.display_name] : 0;
+    userCash[u.display_name] = stW;
   });
 
   const dayRowsData = [];
+  dailyViewState.lastComputedDays = {};
 
   sortedDatesAsc.forEach(dStr => {
     const dayOps = posted.filter(j => j.op_date === dStr);
+    const moveLogs = {};
+    activeOutletsList.forEach(o => { moveLogs[o.name] = []; });
 
-    // 1. Оновлюємо залишки товару (надходження на початку/протягом дня перед розрахунком націнки)
+    // 1. Оновлюємо залишки товару від закупівель та переміщень (середньозважена націнка від закупівлі)
     dayOps.forEach(j => {
       const op = j.op_type || "";
       if ([...buyOps, "Стартовий залишок товару"].includes(op) && j.outlet_to && ttStock[j.outlet_to]) {
-        ttStock[j.outlet_to].sell += (+j.amount_sell || 0);
-        ttStock[j.outlet_to].buy += (+j.amount_buy || 0);
+        const addSell = +j.amount_sell || 0;
+        const addBuy = +j.amount_buy || 0;
+        ttStock[j.outlet_to].sell += addSell;
+        ttStock[j.outlet_to].buy += addBuy;
+        if (moveLogs[j.outlet_to]) {
+          moveLogs[j.outlet_to].push(`Закупівля: +${Math.round(addSell)} грн (прод.) / +${Math.round(addBuy)} грн (зак.)`);
+        }
       }
       if (moveOps.includes(op)) {
+        const sellFrom = +j.amount_sell || 0;
+        const sellTo = +j.amount_sell_to || sellFrom;
+        let buyMoved = +j.amount_buy || 0;
+        if (buyMoved <= 0 && j.outlet_from && ttStock[j.outlet_from] && ttStock[j.outlet_from].sell > 0) {
+          const curCoefFrom = ttStock[j.outlet_from].sell / Math.max(1, ttStock[j.outlet_from].buy);
+          buyMoved = sellFrom / curCoefFrom;
+        }
         if (j.outlet_from && ttStock[j.outlet_from]) {
-          ttStock[j.outlet_from].sell -= (+j.amount_sell || 0);
-          ttStock[j.outlet_from].buy -= (+j.amount_buy || 0);
+          ttStock[j.outlet_from].sell -= sellFrom;
+          ttStock[j.outlet_from].buy -= buyMoved;
+          if (moveLogs[j.outlet_from]) {
+            moveLogs[j.outlet_from].push(`Переміщення на ${j.outlet_to || "?"}: −${Math.round(sellFrom)} грн`);
+          }
         }
         if (j.outlet_to && ttStock[j.outlet_to]) {
-          ttStock[j.outlet_to].sell += (+j.amount_sell_to || +j.amount_sell || 0);
-          ttStock[j.outlet_to].buy += (+j.amount_buy || 0);
+          ttStock[j.outlet_to].sell += sellTo;
+          ttStock[j.outlet_to].buy += buyMoved;
+          if (moveLogs[j.outlet_to]) {
+            moveLogs[j.outlet_to].push(`Переміщення з ${j.outlet_from || "?"}: +${Math.round(sellTo)} грн`);
+          }
         }
       }
     });
 
-    // Фіксуємо поточну націнку (%) кожної точки на цей день
+    // Фіксуємо поточну середньозважену націнку (%) кожної точки на цей день
     const ttMarkupPct = {};
     const ttMarkupCoef = {};
     activeOutletsList.forEach(o => {
@@ -111,18 +392,21 @@ function renderDailyReport() {
         name: o.name,
         markupPct: ttMarkupPct[o.name],
         kasa: 0,
+        grossProfit: 0,
+        specNet: 0,
         zp: 0,
         expenses: 0,
-        specDiff: 0,
         writeoffLoss: 0,
         profit: 0,
-        stockSellEnd: 0
+        stockSellEnd: 0,
+        stockBuyEnd: 0,
+        expItems: [],
+        moveItems: moveLogs[o.name] || []
       };
     });
 
-    let generalExpenses = 0;
-
-    // Групуємо зміни продавців по (ТТ + продавець) для точного розрахунку ЗП
+    let generalOnceExpenses = 0;
+    const generalOnceItems = [];
     const shiftsMap = new Map();
 
     dayOps.forEach(j => {
@@ -135,8 +419,10 @@ function renderDailyReport() {
           perOutlet[ttFrom].kasa += rev;
         }
         if (ttFrom && ttStock[ttFrom]) {
+          const coef = ttMarkupCoef[ttFrom] || 1.4;
+          const buyUsed = (+j.amount_buy > 0) ? +j.amount_buy : (rev / coef);
           ttStock[ttFrom].sell -= rev;
-          ttStock[ttFrom].buy -= (+j.amount_buy || 0);
+          ttStock[ttFrom].buy -= buyUsed;
         }
         if (j.seller && ttFrom) {
           const sKey = `${ttFrom}__${j.seller}`;
@@ -149,19 +435,30 @@ function renderDailyReport() {
         }
       } else if (op === "Витрата") {
         const expAmt = +j.amount_cash || 0;
-        if (ttFrom && perOutlet[ttFrom]) {
-          perOutlet[ttFrom].expenses += expAmt;
-        } else {
-          generalExpenses += expAmt;
+        const catName = (j.expense_category || j.comment || "Витрата").trim();
+        const mode = catModeMap[(j.expense_category || "").trim().toLowerCase()] || "once";
+        // Щомісячні статті розподіляються рівномірно по днях (не б'ють в день оплати)
+        if (mode === "once") {
+          if (ttFrom && perOutlet[ttFrom]) {
+            perOutlet[ttFrom].expenses += expAmt;
+            perOutlet[ttFrom].expItems.push({ label: catName, amount: expAmt });
+          } else {
+            generalOnceExpenses += expAmt;
+            generalOnceItems.push({ label: catName, amount: expAmt });
+          }
         }
       } else if (op === "Спецціна") {
         const cashGot = (+j.amount_cash || 0) + (+j.amount_cashless || 0);
         const retailVal = +j.amount_sell || 0;
-        const buyVal = +j.amount_buy || 0;
+        const coef = (ttFrom && ttMarkupCoef[ttFrom]) ? ttMarkupCoef[ttFrom] : 1.4;
+        const buyVal = (+j.amount_buy > 0) ? +j.amount_buy : (retailVal / coef);
+        const isInKasa = j.payment_status === "in_kasa" || String(j.comment || "").includes("[В касі]");
+
         if (ttFrom && perOutlet[ttFrom]) {
-          perOutlet[ttFrom].kasa += cashGot;
-          // Валовий прибуток зі спецціни = отримана сума мінус собівартість
-          perOutlet[ttFrom].specDiff += (cashGot - buyVal);
+          if (!isInKasa) {
+            perOutlet[ttFrom].specNet += (cashGot - buyVal);
+          }
+          perOutlet[ttFrom].moveItems.push(`Спецціна: −${Math.round(retailVal)} грн (отримано ${Math.round(cashGot)} грн${isInKasa ? ", в касі" : ""})`);
         }
         if (ttFrom && ttStock[ttFrom]) {
           ttStock[ttFrom].sell -= retailVal;
@@ -169,15 +466,26 @@ function renderDailyReport() {
         }
       } else if (op === "Списання" || op === "Списання (грн)" || op === "Взяв додому") {
         const retailVal = +j.amount_sell || 0;
-        const buyVal = +j.amount_buy || 0;
+        const coef = (ttFrom && ttMarkupCoef[ttFrom]) ? ttMarkupCoef[ttFrom] : 1.4;
+        const buyVal = (+j.amount_buy > 0) ? +j.amount_buy : (retailVal / coef);
         if (ttFrom && perOutlet[ttFrom]) {
           perOutlet[ttFrom].writeoffLoss += buyVal;
+          perOutlet[ttFrom].moveItems.push(`${op}: −${Math.round(retailVal)} грн (собіварт. −${Math.round(buyVal)} грн)`);
         }
         if (ttFrom && ttStock[ttFrom]) {
           ttStock[ttFrom].sell -= retailVal;
           ttStock[ttFrom].buy -= buyVal;
         }
       }
+    });
+
+    // Додаємо розраховані денні норми щомісячних витрат по кожній ТТ
+    activeOutletsList.forEach(o => {
+      const proratedList = getDailyProratedExpensesForOutlet(dStr, o.name);
+      proratedList.forEach(pItem => {
+        perOutlet[o.name].expenses += pItem.amount;
+        perOutlet[o.name].expItems.push(pItem);
+      });
     });
 
     // Нарахування ЗП за зміни цього дня
@@ -198,8 +506,12 @@ function renderDailyReport() {
     dayOps.forEach(j => {
       const op = j.op_type || "";
       const p = j.responsible || "";
+      const isInKasa = j.payment_status === "in_kasa" || String(j.comment || "").includes("[В касі]");
       if (p && userCash.hasOwnProperty(p)) {
-        if (["Каса", "Каса б/г", "Спецціна", "Повернення боргу", "Стартовий залишок грошей"].includes(op)) {
+        if (["Каса", "Каса б/г", "Повернення боргу", "Стартовий залишок грошей"].includes(op)) {
+          userCash[p] += (+j.amount_cash || 0) + (+j.amount_cashless || 0);
+        }
+        if (op === "Спецціна" && !isInKasa) {
           userCash[p] += (+j.amount_cash || 0) + (+j.amount_cashless || 0);
         }
         if (["Витрата", "Виплата ЗП", ...withdrawOps, ...payOps].includes(op)) {
@@ -220,7 +532,7 @@ function renderDailyReport() {
     // Підрахунок заробітку по кожній точці та загалом за день
     let totalKasa = 0;
     let totalZp = 0;
-    let totalExp = generalExpenses;
+    let totalExp = generalOnceExpenses;
     let totalProfit = 0;
     let totalStockSell = 0;
     let totalStockBuy = 0;
@@ -228,27 +540,23 @@ function renderDailyReport() {
     activeOutletsList.forEach(o => {
       const item = perOutlet[o.name];
       const coef = ttMarkupCoef[o.name] || 1.4;
-      // Валовий прибуток від звичайної каси (без спецціни, бо спецціна врахована в specDiff)
-      const specCash = dayOps
-        .filter(j => j.op_type === "Спецціна" && j.outlet_from === o.name)
-        .reduce((acc, j) => acc + (+j.amount_cash || 0) + (+j.amount_cashless || 0), 0);
-      const regularKasa = Math.max(0, item.kasa - specCash);
-      const grossRegular = regularKasa - (regularKasa / coef);
+      const grossRegular = item.kasa - (item.kasa / coef);
+      item.grossProfit = grossRegular;
 
-      item.profit = grossRegular + item.specDiff - item.zp - item.expenses - item.writeoffLoss;
+      item.profit = grossRegular + item.specNet - item.zp - item.expenses - item.writeoffLoss;
       item.stockSellEnd = Math.max(0, ttStock[o.name].sell);
+      item.stockBuyEnd = Math.max(0, ttStock[o.name].buy);
 
       totalKasa += item.kasa;
       totalZp += item.zp;
       totalExp += item.expenses;
       totalProfit += item.profit;
 
-      totalStockSell += Math.max(0, ttStock[o.name].sell);
-      totalStockBuy += Math.max(0, ttStock[o.name].buy);
+      totalStockSell += item.stockSellEnd;
+      totalStockBuy += item.stockBuyEnd;
     });
 
-    // Віднімаємо загальні витрати дня від загального прибутку дня
-    totalProfit -= generalExpenses;
+    totalProfit -= generalOnceExpenses;
 
     const avgMarkupPct = totalStockBuy > 0 && totalStockSell > 0
       ? +(((totalStockSell / totalStockBuy) - 1) * 100).toFixed(1)
@@ -257,18 +565,21 @@ function renderDailyReport() {
     let totalWalletsEnd = 0;
     Object.values(userCash).forEach(v => { totalWalletsEnd += v; });
 
-    dayRowsData.push({
+    const dayObj = {
       date: dStr,
       markupPct: avgMarkupPct,
       kasa: totalKasa,
       zp: totalZp,
       expenses: totalExp,
-      generalExpenses,
+      generalExpenses: generalOnceExpenses,
       profit: totalProfit,
       stockSellEnd: totalStockSell,
+      walletsEnd: totalWalletsEnd,
       totalAssetsEnd: totalStockSell + totalWalletsEnd,
       perOutlet: activeOutletsList.map(o => perOutlet[o.name])
-    });
+    };
+    dayRowsData.push(dayObj);
+    dailyViewState.lastComputedDays[dStr] = dayObj;
   });
 
   // Застосовуємо фільтр дат та сортування
@@ -290,14 +601,17 @@ function renderDailyReport() {
     periodProfit += d.profit;
   });
 
+  const visCols = getDailyVisibleCols();
+  const activeDefs = DAILY_COLS_DEF.filter(c => visCols.includes(c.key));
+  const numColsCount = activeDefs.filter(c => c.key !== "date" && c.key !== "tt").length;
+  const numColPct = numColsCount > 0 ? (100 / numColsCount).toFixed(2) : "12";
+
   const sortBtnText = dailyViewState.sortOrder === "desc" ? "↓ Спочатку нові" : "↑ Спочатку старі";
   const hasDateFilter = !!(dailyViewState.dateFrom || dailyViewState.dateTo);
 
   const tblCfg = typeof getResponsiveTableConfig === "function"
     ? getResponsiveTableConfig(isMob)
     : {
-        wrapStyle: "overflow-x:auto; overflow-y:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;",
-        tableStyle: "width:100%; margin:0; border-collapse:collapse;",
         thPadding: "padding:6px 7px;",
         tdPadding: "padding:5px 7px;"
       };
@@ -307,23 +621,17 @@ function renderDailyReport() {
   const tdBase = `${tblCfg.tdPadding} ${cellBorder} white-space:nowrap;`;
   const tdNum = `${tdBase} text-align:right;`;
 
-  // Рівні ширини для всіх 7 числових колонок
-  const colGroupHtml = `
-    <colgroup>
-      <col style="width:110px;">
-      <col style="width:125px;">
-      <col style="width:11%;">
-      <col style="width:11%;">
-      <col style="width:11%;">
-      <col style="width:11%;">
-      <col style="width:11%;">
-      <col style="width:11%;">
-      <col style="width:11%;">
-    </colgroup>`;
+  const colGroupHtml = `<colgroup>${activeDefs.map(c => {
+    if (c.key === "date") return `<col style="width:105px;">`;
+    if (c.key === "tt") return `<col style="width:115px;">`;
+    return `<col style="width:${numColPct}%;">`;
+  }).join("")}</colgroup>`;
+
+  const theadHtml = `<tr>${activeDefs.map(c => `<th style="${thStyle}">${c.title}</th>`).join("")}</tr>`;
 
   let tbodyHtml = "";
   if (filteredDays.length === 0) {
-    tbodyHtml = `<tr><td colspan="9" style="${tdBase} text-align:center; color:#64748b; padding:14px;">Немає операцій за обраний період</td></tr>`;
+    tbodyHtml = `<tr><td colspan="${activeDefs.length}" style="${tdBase} text-align:center; color:#64748b; padding:14px;">Немає операцій за обраний період</td></tr>`;
   } else {
     filteredDays.forEach(day => {
       const isExp = !!dailyViewState.expandedDates[day.date];
@@ -334,71 +642,91 @@ function renderDailyReport() {
       const profitColor = Math.round(day.profit) < 0 ? "#dc2626" : (Math.round(day.profit) > 0 ? "#16a34a" : "#0f172a");
       const mainRowBg = isExp ? "background:#eff6ff;" : "background:#fff;";
 
-      tbodyHtml += `
-        <tr style="${mainRowBg} cursor:pointer;" onclick="toggleDailyExpand('${day.date}')">
-          <td rowspan="${rowSpanCount}" style="${tdBase} text-align:center; vertical-align:middle; background:#fff; font-weight:600;">${arrow} ${fmtDate(day.date)}</td>
-          <td style="${tdBase} font-weight:600; color:#1d4ed8;">Усі точки</td>
-          <td style="${tdNum}">${String(day.markupPct).replace(".", ",")}%</td>
-          <td style="${tdNum}">${formatDailyInt(day.kasa)}</td>
-          <td style="${tdNum}">${formatDailyInt(day.zp)}</td>
-          <td style="${tdNum}">${formatDailyInt(day.expenses)}</td>
-          <td style="${tdNum} font-weight:600; color:${profitColor};">${formatDailyInt(day.profit)}</td>
-          <td style="${tdNum}">${formatDailyInt(day.stockSellEnd)}</td>
-          <td style="${tdNum} font-weight:600;">${formatDailyInt(day.totalAssetsEnd)}</td>
-        </tr>`;
+      const mainCells = activeDefs.map(c => {
+        if (c.key === "date") {
+          return `<td rowspan="${rowSpanCount}" style="${tdBase} text-align:center; vertical-align:middle; background:#fff; font-weight:600; cursor:pointer;" onclick="toggleDailyExpand('${day.date}')">${arrow} ${fmtDate(day.date)}</td>`;
+        }
+        if (c.key === "tt") {
+          return `<td style="${tdBase} font-weight:700; color:#1d4ed8; cursor:pointer;" onclick="toggleDailyExpand('${day.date}')">Загалом:</td>`;
+        }
+        if (c.key === "markup") return `<td style="${tdNum}">${String(day.markupPct).replace(".", ",")}%</td>`;
+        if (c.key === "kasa") return `<td style="${tdNum}">${formatDailyInt(day.kasa)}</td>`;
+        if (c.key === "zp") return `<td style="${tdNum}">${formatDailyInt(day.zp)}</td>`;
+        if (c.key === "expenses") return `<td style="${tdNum}">${formatDailyInt(day.expenses)}</td>`;
+        if (c.key === "profit") return `<td style="${tdNum} font-weight:600; color:${profitColor};">${formatDailyInt(day.profit)}</td>`;
+        if (c.key === "stockSell") return `<td style="${tdNum}">${formatDailyInt(day.stockSellEnd)}</td>`;
+        if (c.key === "wallets") {
+          return `<td rowspan="${rowSpanCount}" style="${tdNum} vertical-align:middle; background:#fff; font-weight:500;">${formatDailyInt(day.walletsEnd)}</td>`;
+        }
+        if (c.key === "totalAssets") {
+          return `<td rowspan="${rowSpanCount}" style="${tdNum} vertical-align:middle; background:#fff; font-weight:600;">${formatDailyInt(day.totalAssetsEnd)}</td>`;
+        }
+        return "";
+      }).join("");
+
+      tbodyHtml += `<tr style="${mainRowBg} cursor:pointer;" onclick="toggleDailyExpand('${day.date}')">${mainCells}</tr>`;
 
       if (isExp) {
         day.perOutlet.forEach(tt => {
           const ttInfo = typeof getJoEntityInfo === "function" ? getJoEntityInfo(tt.name, "tt", isMob) : { text: tt.name, color: "" };
           const ttBg = ttInfo.color ? `background:${ttInfo.color};` : "background:#f8fafc;";
           const ttProfColor = Math.round(tt.profit) < 0 ? "#dc2626" : (Math.round(tt.profit) > 0 ? "#16a34a" : "#0f172a");
+          const safeTt = tt.name.replace(/'/g, "\'");
 
-          tbodyHtml += `
-            <tr style="background:#f8fafc;">
-              <td style="${tdBase} ${ttBg} font-weight:500;">${ttInfo.text}</td>
-              <td style="${tdNum}">${String(tt.markupPct).replace(".", ",")}%</td>
-              <td style="${tdNum}">${formatDailyInt(tt.kasa)}</td>
-              <td style="${tdNum}">${formatDailyInt(tt.zp)}</td>
-              <td style="${tdNum}">${formatDailyInt(tt.expenses)}</td>
-              <td style="${tdNum} color:${ttProfColor};">${formatDailyInt(tt.profit)}</td>
-              <td style="${tdNum}">${formatDailyInt(tt.stockSellEnd)}</td>
-              <td style="${tdNum} color:#94a3b8;">—</td>
-            </tr>`;
+          const subCells = activeDefs.map(c => {
+            if (c.key === "date" || c.key === "wallets" || c.key === "totalAssets") return "";
+            if (c.key === "tt") return `<td style="${tdBase} ${ttBg} font-weight:600;">${ttInfo.text}</td>`;
+            if (c.key === "markup") return `<td style="${tdNum}">${String(tt.markupPct).replace(".", ",")}%</td>`;
+            if (c.key === "kasa") return `<td style="${tdNum}">${formatDailyInt(tt.kasa)}</td>`;
+            if (c.key === "zp") return `<td style="${tdNum}">${formatDailyInt(tt.zp)}</td>`;
+            if (c.key === "expenses") return `<td style="${tdNum}">${formatDailyInt(tt.expenses)}</td>`;
+            if (c.key === "profit") return `<td style="${tdNum} color:${ttProfColor};">${formatDailyInt(tt.profit)}</td>`;
+            if (c.key === "stockSell") return `<td style="${tdNum}">${formatDailyInt(tt.stockSellEnd)}</td>`;
+            return "";
+          }).join("");
+
+          tbodyHtml += `<tr style="background:#f8fafc; cursor:pointer;" onclick="openDailyOutletDetailModal('${day.date}', '${safeTt}')" title="Натисніть для детальної статистики дня">${subCells}</tr>`;
         });
 
         if (hasGenExpRow) {
-          tbodyHtml += `
-            <tr style="background:#fef2f2;">
-              <td style="${tdBase} color:#991b1b;">Загальні витрати</td>
-              <td style="${tdNum} color:#94a3b8;">—</td>
-              <td style="${tdNum} color:#94a3b8;">—</td>
-              <td style="${tdNum} color:#94a3b8;">—</td>
-              <td style="${tdNum} color:#dc2626;">${formatDailyInt(day.generalExpenses)}</td>
-              <td style="${tdNum} color:#dc2626;">${formatDailyInt(-day.generalExpenses)}</td>
-              <td style="${tdNum} color:#94a3b8;">—</td>
-              <td style="${tdNum} color:#94a3b8;">—</td>
-            </tr>`;
+          const genCells = activeDefs.map(c => {
+            if (c.key === "date" || c.key === "wallets" || c.key === "totalAssets") return "";
+            if (c.key === "tt") return `<td style="${tdBase} color:#991b1b;">Загальні витрати</td>`;
+            if (c.key === "expenses") return `<td style="${tdNum} color:#dc2626;">${formatDailyInt(day.generalExpenses)}</td>`;
+            if (c.key === "profit") return `<td style="${tdNum} color:#dc2626;">${formatDailyInt(-day.generalExpenses)}</td>`;
+            return `<td style="${tdNum} color:#94a3b8;">—</td>`;
+          }).join("");
+
+          tbodyHtml += `<tr style="background:#fef2f2;">${genCells}</tr>`;
         }
       }
     });
 
     const periodProfitColor = Math.round(periodProfit) < 0 ? "#dc2626" : (Math.round(periodProfit) > 0 ? "#16a34a" : "#0f172a");
-    tbodyHtml += `
-      <tr style="background:#f1f5f9; font-weight:700;">
-        <td colspan="2" style="${tdBase}">Разом за період</td>
-        <td style="${tdNum}">—</td>
-        <td style="${tdNum}">${formatDailyInt(periodKasa)}</td>
-        <td style="${tdNum}">${formatDailyInt(periodZp)}</td>
-        <td style="${tdNum}">${formatDailyInt(periodExp)}</td>
-        <td style="${tdNum} color:${periodProfitColor};">${formatDailyInt(periodProfit)}</td>
-        <td style="${tdNum}">—</td>
-        <td style="${tdNum}">—</td>
-      </tr>`;
+    const totalCells = activeDefs.map(c => {
+      if (c.key === "date") return `<td style="${tdBase}">Разом за період</td>`;
+      if (c.key === "tt") return `<td style="${tdBase}">—</td>`;
+      if (c.key === "kasa") return `<td style="${tdNum}">${formatDailyInt(periodKasa)}</td>`;
+      if (c.key === "zp") return `<td style="${tdNum}">${formatDailyInt(periodZp)}</td>`;
+      if (c.key === "expenses") return `<td style="${tdNum}">${formatDailyInt(periodExp)}</td>`;
+      if (c.key === "profit") return `<td style="${tdNum} color:${periodProfitColor};">${formatDailyInt(periodProfit)}</td>`;
+      return `<td style="${tdNum}">—</td>`;
+    }).join("");
+
+    tbodyHtml += `<tr style="background:#f1f5f9; font-weight:700;">${totalCells}</tr>`;
   }
 
-  const wrapStyle = isMob
-    ? "overflow:auto; max-height:calc(100vh - 200px); border:1px solid #000; border-radius:8px;"
-    : "overflow-x:auto; overflow-y:auto; max-height:calc(100vh - 200px); border:1px solid #000; border-radius:8px;";
+  const toggleableDefs = DAILY_COLS_DEF.filter(c => !c.locked);
+  const allSelected = visCols.length === DAILY_COLS_DEF.length;
+  const noneSelected = visCols.length === 2;
+  const colsChecks = `
+    <label style="display:flex; align-items:center; gap:6px; padding:5px 8px; cursor:pointer; font-size:13px; font-weight:700; white-space:nowrap;"><input type="checkbox" ${allSelected ? "checked" : ""} onchange="selectAllDailyCols()"> Вибрати усі</label>
+    <label style="display:flex; align-items:center; gap:6px; padding:5px 8px; cursor:pointer; font-size:13px; font-weight:700; white-space:nowrap;"><input type="checkbox" ${noneSelected ? "checked" : ""} onchange="clearAllDailyCols()"> Очистити усі</label>
+    <hr style="margin:4px 0; border:none; border-top:1px solid #cbd5e1;">
+    ${toggleableDefs.map(c => `<label style="display:flex; align-items:center; gap:6px; padding:4px 8px; cursor:pointer; font-size:13px; white-space:nowrap;"><input type="checkbox" ${visCols.includes(c.key) ? "checked" : ""} onchange="toggleDailyCol('${c.key}', this.checked)"> ${c.label}</label>`).join("")}`;
+
+  const wrapStyle = "overflow:auto; max-height:calc(100vh - 200px); border:1px solid #000; border-radius:8px;";
+  const minTblWidth = Math.max(420, 220 + numColsCount * 85);
 
   container.innerHTML = `
     <div style="margin-bottom:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -411,23 +739,17 @@ function renderDailyReport() {
         <input type="date" value="${dailyViewState.dateTo}" onchange="dailyViewState.dateTo=this.value; renderDailyReport();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;">
       </div>
       <button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:13px;" onclick="toggleDailySortOrder()">${sortBtnText}</button>
+      <div id="dailyColsWrap" style="position:relative; display:inline-block;">
+        <button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:13px;" onclick="toggleDailyColsMenu(event)">Стовпці ▾</button>
+        <div id="dailyColsDrop" class="${keepDropOpen ? '' : 'hidden'}" style="position:absolute; top:100%; left:0; margin-top:4px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:6px 4px; box-shadow:0 4px 12px rgba(0,0,0,0.12); z-index:50; min-width:210px;">${colsChecks}</div>
+      </div>
       ${hasDateFilter ? `<button type="button" class="btn btn-red" style="padding:6px 10px; font-size:13px;" onclick="resetDailyDateFilter()">Скинути дати</button>` : ""}
     </div>
     <div style="${wrapStyle}">
-      <table style="width:100%; min-width:860px; margin:0; border-collapse:collapse; table-layout:fixed;">
+      <table style="width:100%; min-width:${minTblWidth}px; margin:0; border-collapse:collapse; table-layout:fixed;">
         ${colGroupHtml}
         <thead>
-          <tr>
-            <th style="${thStyle}">Дата</th>
-            <th style="${thStyle}">Точка</th>
-            <th style="${thStyle}">Націнка,<br>%</th>
-            <th style="${thStyle}">Каса</th>
-            <th style="${thStyle}">ЗП,<br>грн</th>
-            <th style="${thStyle}">Витрати,<br>грн</th>
-            <th style="${thStyle}">Заробіток<br>за день</th>
-            <th style="${thStyle}">Залишок в<br>прод. цінах</th>
-            <th style="${thStyle}">Залишок +<br>гроші в гаманцях</th>
-          </tr>
+          ${theadHtml}
         </thead>
         <tbody>
           ${tbodyHtml}

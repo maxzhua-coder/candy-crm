@@ -1,5 +1,26 @@
 let editExpensesMode = false, showDeletedExpenses = false, fullExpensesCache = null, draftExpenses = null, draftExtraGroups = [], expenseCategories = [];
 
+function getExpenseCalcMode(catObj) {
+  if (!catObj) return "once";
+  if (catObj.calc_mode === "avg3" || catObj.calc_mode === "last1" || catObj.calc_mode === "once") {
+    return catObj.calc_mode;
+  }
+  const saved = localStorage.getItem("candy_exp_mode_" + catObj.id);
+  if (saved === "avg3" || saved === "last1" || saved === "once") return saved;
+  return "once";
+}
+
+function setExpenseCalcModeLocal(catId, mode) {
+  if (!catId) return;
+  localStorage.setItem("candy_exp_mode_" + catId, mode);
+}
+
+function getExpenseCalcModeLabel(mode) {
+  if (mode === "avg3") return "3 міс.";
+  if (mode === "last1") return "Ост. міс.";
+  return "Разова";
+}
+
 async function syncExpensesCache() {
   const { data } = await db.from("expense_categories").select("*").order("id");
   if (data) {
@@ -174,6 +195,7 @@ function startEditExpenses() {
     group_name: c.group_name || "Інші витрати",
     is_frequent: !!c.is_frequent,
     is_cashless_fee: !!c.is_cashless_fee,
+    calc_mode: getExpenseCalcMode(c),
     _isNew: false,
     _toHardDelete: false
   }));
@@ -200,6 +222,11 @@ function selectDraftExpCashlessFee(id) {
   renderSettings();
 }
 
+function changeDraftExpCalcMode(id, mode) {
+  const item = (draftExpenses || []).find(c => String(c.id) === String(id));
+  if (item) item.calc_mode = mode;
+}
+
 function hasExpensesChanges() {
   if (!draftExpenses) return false;
   const base = fullExpensesCache || [];
@@ -214,6 +241,7 @@ function hasExpensesChanges() {
       || origGroup !== curGroup
       || !!orig.is_frequent !== !!c.is_frequent
       || !!orig.is_cashless_fee !== !!c.is_cashless_fee
+      || getExpenseCalcMode(orig) !== (c.calc_mode || "once")
       || (orig.is_active !== false) !== (c.is_active !== false)) return true;
   }
   return false;
@@ -324,6 +352,7 @@ function confirmAddExpItem(groupName) {
     is_active: true,
     is_frequent: false,
     is_cashless_fee: false,
+    calc_mode: "once",
     _isNew: true,
     _toHardDelete: false
   });
@@ -436,10 +465,10 @@ function renderExpensesTab() {
 
     const safeGrp = grp.replace(/'/g, "\'");
     if (!isEdit) {
-      rows += `<tr style="background:#e2e8f0;"><td colspan="3" style="font-weight:700; color:#1e293b;">📁 ${grp}</td></tr>`;
+      rows += `<tr style="background:#e2e8f0;"><td colspan="4" style="font-weight:700; color:#1e293b;">📁 ${grp}</td></tr>`;
     } else {
       rows += `<tr style="background:#e2e8f0;">
-        <td colspan="3" style="font-weight:700; color:#1e293b; cursor:pointer;" onclick="openEditExpGroupModal('${safeGrp}')" title="Натисніть, щоб змінити назву групи">📁 ${grp}</td>
+        <td colspan="4" style="font-weight:700; color:#1e293b; cursor:pointer;" onclick="openEditExpGroupModal('${safeGrp}')" title="Натисніть, щоб змінити назву групи">📁 ${grp}</td>
         <td style="${actCellStyle}">
           <div style="display:inline-flex; gap:${btnGap};">
             <button type="button" class="btn btn-blue" style="${iconBtnStyle}" onclick="openAddExpItemModal('${safeGrp}')" title="Додати статтю в групу">+</button>
@@ -450,19 +479,24 @@ function renderExpensesTab() {
     }
     grpItems.forEach(c => {
       const active = c.is_active !== false;
+      const mode = isEdit ? (c.calc_mode || "once") : getExpenseCalcMode(c);
+      const modeColor = mode === "avg3" ? "#15803d" : (mode === "last1" ? "#1d4ed8" : "#64748b");
       if (!isEdit) {
         const p = active ? "" : "UD_";
         const st = active ? "" : "style='color:#94a3b8; background:#f8fafc;'";
         const freqMark = (active && c.is_frequent) ? "★" : "—";
         const feeMark = (active && c.is_cashless_fee) ? "●" : "—";
+        const modeTxt = active ? getExpenseCalcModeLabel(mode) : "—";
         rows += `<tr ${st}>
           <td style="${subTextPad}"><b>${p}${c.name}</b></td>
+          <td style="${optCellStyle} font-size:12px; font-weight:600; color:${modeColor};">${modeTxt}</td>
           <td style="${optCellStyle} color:#d97706;">${freqMark}</td>
           <td style="${optCellStyle} color:#2563eb;">${feeMark}</td>
         </tr>`;
       } else if (!active) {
         rows += `<tr style="color:#94a3b8; background:#f8fafc;">
           <td style="${subTextPad}">UD_${c.name}</td>
+          <td style="${optCellStyle}">—</td>
           <td style="${optCellStyle}">—</td>
           <td style="${optCellStyle}">—</td>
           <td style="${actCellStyle}">
@@ -473,6 +507,13 @@ function renderExpensesTab() {
       } else {
         rows += `<tr>
           <td style="${subTextPad} cursor:pointer;" onclick="openEditExpItemModal('${c.id}')" title="Натисніть, щоб редагувати"><b>${c.name}</b></td>
+          <td style="${optCellStyle}">
+            <select style="padding:3px 5px; font-size:12px; border-radius:4px; border:1px solid #cbd5e1;" onchange="changeDraftExpCalcMode('${c.id}', this.value)">
+              <option value="once" ${mode === "once" ? "selected" : ""}>Разова</option>
+              <option value="avg3" ${mode === "avg3" ? "selected" : ""}>Середня 3 міс.</option>
+              <option value="last1" ${mode === "last1" ? "selected" : ""}>За ост. міс.</option>
+            </select>
+          </td>
           <td style="${optCellStyle}"><input type="checkbox" style="${ctrlSize}" ${c.is_frequent ? "checked" : ""} onchange="toggleDraftExpFrequent('${c.id}', this.checked)"></td>
           <td style="${optCellStyle}"><input type="radio" name="expCashlessFeeRadio" style="${ctrlSize}" ${c.is_cashless_fee ? "checked" : ""} onchange="selectDraftExpCashlessFee('${c.id}')"></td>
           <td style="${actCellStyle}">
@@ -490,11 +531,13 @@ function renderExpensesTab() {
   const tableHead = !isEdit
     ? `<tr>
          <th>Група / Стаття витрат</th>
+         <th style="${optCellStyle}">Режим</th>
          <th style="${optCellStyle}">Часті</th>
          <th style="${optCellStyle}">Коміс.<br>б/г</th>
        </tr>`
     : `<tr>
          <th>Група / Стаття витрат</th>
+         <th style="${optCellStyle}">Режим</th>
          <th style="${optCellStyle}">Часті</th>
          <th style="${optCellStyle}">Коміс.<br>б/г</th>
          <th style="${actCellStyle}">
@@ -605,15 +648,18 @@ async function saveAllExpenses() {
   for (const c of draftExpenses) {
     const newGroup = (c.group_name || "Інші витрати").trim(), newName = c.name.trim();
     const isFreq = !!c.is_frequent, isFee = !!c.is_cashless_fee;
+    const mode = c.calc_mode || "once";
     if (c._isNew) {
       if (!c._toHardDelete) {
-        const { error } = await db.from("expense_categories").insert({ group_name: newGroup, name: newName, is_active: true, is_frequent: isFreq, is_cashless_fee: isFee });
+        const { data: insData, error } = await db.from("expense_categories").insert({ group_name: newGroup, name: newName, is_active: true, is_frequent: isFreq, is_cashless_fee: isFee }).select();
         if (error) { showAlertModal(`Помилка для "${newName}": така назва вже існує!`); return; }
+        if (insData && insData[0]) setExpenseCalcModeLocal(insData[0].id, mode);
       }
       continue;
     }
     const orig = (fullExpensesCache || []).find(o => o.id === c.id);
     if (c._toHardDelete) { await db.from("expense_categories").delete().eq("id", c.id); continue; }
+    setExpenseCalcModeLocal(c.id, mode);
     const origGroup = (orig && orig.group_name ? orig.group_name : "Інші витрати").trim(), newActive = c.is_active !== false;
     if (orig && (orig.name !== newName || origGroup !== newGroup || !!orig.is_frequent !== isFreq || !!orig.is_cashless_fee !== isFee || (orig.is_active !== false) !== newActive)) {
       const { error } = await db.from("expense_categories").update({ group_name: newGroup, name: newName, is_active: newActive, is_frequent: isFreq, is_cashless_fee: isFee }).eq("id", c.id);
