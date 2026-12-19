@@ -322,14 +322,13 @@ function renderDailyReport() {
     const ttMarkupCoef = {};
     activeOutletsList.forEach(o => {
       const st = ttStock[o.name];
-      if (st && st.buy > 0 && st.sell > 0) {
+      if (st && st.buy > 0.004 && st.sell > 0.004) {
         const coef = st.sell / st.buy;
         ttMarkupCoef[o.name] = coef;
         ttMarkupPct[o.name] = +((coef - 1) * 100).toFixed(1);
       } else {
-        const fallbackCoef = typeof getCoef === "function" ? getCoef(o.name) : 1.4;
-        ttMarkupCoef[o.name] = fallbackCoef;
-        ttMarkupPct[o.name] = +((fallbackCoef - 1) * 100).toFixed(1);
+        ttMarkupCoef[o.name] = 1;
+        ttMarkupPct[o.name] = 0;
       }
     });
 
@@ -518,8 +517,8 @@ function renderDailyReport() {
 
     activeOutletsList.forEach(o => {
       const item = perOutlet[o.name];
-      const coef = ttMarkupCoef[o.name] || 1.4;
-      const grossRegular = item.kasa - (item.kasa / coef);
+      const coef = ttMarkupCoef[o.name] || 1;
+      const grossRegular = coef > 1 ? (item.kasa - (item.kasa / coef)) : 0;
       item.grossRegular = grossRegular;
 
       item.profit = grossRegular + item.specDiff - item.zp - item.expenses - item.writeoffLoss;
@@ -536,7 +535,7 @@ function renderDailyReport() {
 
     totalProfit -= generalOnceExpenses;
 
-    const avgMarkupPct = totalStockBuy > 0 && totalStockSell > 0
+    const avgMarkupPct = totalStockBuy > 0.004 && totalStockSell > 0.004
       ? +(((totalStockSell / totalStockBuy) - 1) * 100).toFixed(1)
       : 0;
 
@@ -589,15 +588,24 @@ function renderDailyReport() {
   const cellBorder = "border:1px solid #000;";
   const thPad = isMob ? "padding:6px 5px;" : "padding:6px 7px;";
   const tdPad = isMob ? "padding:5px 5px;" : "padding:5px 7px;";
+
+  const stickyLeftTh = isMob ? "left:0; z-index:20;" : "";
+  const stickyLeftTd = isMob ? "position:sticky; left:0; z-index:6;" : "";
+  const stickyLeftFoot = isMob ? "left:0; z-index:15;" : "";
+
   const thStyle = `position:sticky; top:0; z-index:10; text-align:center; ${thPad} ${cellBorder} background:#f1f5f9; font-weight:600;`;
+  const thDateStyle = `position:sticky; top:0; ${stickyLeftTh} z-index:${isMob ? 20 : 10}; text-align:center; ${thPad} ${cellBorder} background:#f1f5f9; font-weight:600;`;
   const tdBase = `${tdPad} ${cellBorder} white-space:nowrap;`;
   const tdNum = `${tdBase} text-align:right;`;
 
-  const numColPct = activeNumDefs.length > 0 ? +(86 / activeNumDefs.length).toFixed(2) : 10;
+  const dateColW = isMob ? 112 : 124;
+  const numColW = isMob ? 88 : 108;
+  const tableTotalW = dateColW + activeNumDefs.length * numColW;
+
   const colGroupHtml = `
     <colgroup>
-      <col style="width:128px;">
-      ${activeNumDefs.map(() => `<col style="width:${numColPct}%;">`).join("")}
+      <col style="width:${dateColW}px;">
+      ${activeNumDefs.map(() => `<col style="width:${numColW}px;">`).join("")}
     </colgroup>`;
 
   const getCellValForDay = (day, key) => {
@@ -649,7 +657,7 @@ function renderDailyReport() {
 
       tbodyHtml += `
         <tr style="${mainRowBg} cursor:pointer;" onclick="toggleDailyExpand('${day.date}')">
-          <td style="${tdBase} font-weight:700; color:#1d4ed8;">${arrow} ${fmtDate(day.date)}</td>
+          <td style="${tdBase} ${stickyLeftTd} ${mainRowBg} font-weight:700; color:#1d4ed8;">${arrow} ${fmtDate(day.date)}</td>
           ${mainCells}
         </tr>`;
 
@@ -671,7 +679,7 @@ function renderDailyReport() {
 
           tbodyHtml += `
             <tr style="background:#f8fafc; cursor:pointer;" onclick="openDailyOutletDetailsModal('${day.date}', '${safeTt}')" title="Натисніть для деталізації дня по точці">
-              <td style="${tdBase} ${ttBg} padding-left:18px; font-weight:500;">${ttInfo.text}</td>
+              <td style="${tdBase} ${stickyLeftTd} ${ttBg} padding-left:${isMob ? 12 : 18}px; font-weight:500;">${ttInfo.text}</td>
               ${ttCells}
             </tr>`;
         });
@@ -687,7 +695,7 @@ function renderDailyReport() {
 
           tbodyHtml += `
             <tr style="background:#fef2f2;">
-              <td style="${tdBase} padding-left:18px; color:#991b1b;">Загальні</td>
+              <td style="${tdBase} ${stickyLeftTd} background:#fef2f2; padding-left:${isMob ? 12 : 18}px; color:#991b1b;">Загальні</td>
               ${genCells}
             </tr>`;
         }
@@ -709,45 +717,54 @@ function renderDailyReport() {
     tfootHtml = `
       <tfoot>
         <tr>
-          <td style="${tdBase} ${stickFoot}">Разом:</td>
+          <td style="${tdBase} ${stickFoot} ${stickyLeftFoot} z-index:${isMob ? 15 : 9};">Разом:</td>
           ${totalCells}
         </tr>
       </tfoot>`;
   }
 
-  const wrapStyle = isMob
-    ? "overflow:auto; max-height:calc(100vh - 200px); border:1px solid #000; border-radius:8px;"
-    : "overflow-x:auto; overflow-y:auto; max-height:calc(100vh - 200px); border:1px solid #000; border-radius:8px;";
+  const outerAlign = isMob ? "" : "display:flex; flex-direction:column; align-items:center;";
+  const controlsStyle = isMob
+    ? "margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; width:100%;"
+    : "margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:center;";
 
-  const minTableW = Math.max(420, 128 + activeNumDefs.length * 95);
+  const wrapStyle = isMob
+    ? "overflow:auto; max-height:calc(100vh - 200px); border:1px solid #000; border-radius:8px; width:100%;"
+    : "display:inline-block; max-width:100%; overflow:auto; max-height:calc(100vh - 200px); border:1px solid #000; border-radius:8px;";
+
+  const tableStyle = isMob
+    ? `width:${tableTotalW}px; min-width:${tableTotalW}px; margin:0; border-collapse:collapse; table-layout:fixed;`
+    : `width:${tableTotalW}px !important; table-layout:fixed !important; margin:0; border-collapse:collapse;`;
 
   container.innerHTML = `
-    <div style="margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-      <div style="display:flex; align-items:center; gap:4px;">
-        <span style="font-size:13px; color:#475569;">З</span>
-        <input type="date" value="${dailyViewState.dateFrom}" onchange="dailyViewState.dateFrom=this.value; renderDailyReport();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;">
+    <div style="${outerAlign}">
+      <div style="${controlsStyle}">
+        <div style="display:flex; align-items:center; gap:4px;">
+          <span style="font-size:13px; color:#475569;">З</span>
+          <input type="date" value="${dailyViewState.dateFrom}" onchange="dailyViewState.dateFrom=this.value; renderDailyReport();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;">
+        </div>
+        <div style="display:flex; align-items:center; gap:4px;">
+          <span style="font-size:13px; color:#475569;">По</span>
+          <input type="date" value="${dailyViewState.dateTo}" onchange="dailyViewState.dateTo=this.value; renderDailyReport();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;">
+        </div>
+        ${hasDateFilter ? `<button type="button" class="btn btn-gray jo-icon-btn" title="Скинути дати" onclick="resetDailyDateFilter()">✕</button>` : ""}
+        <button type="button" class="btn btn-gray jo-icon-btn" title="${sortTitle}" onclick="toggleDailySortOrder()">${sortIcon}</button>
+        <button type="button" class="btn btn-gray jo-icon-btn" title="Налаштування звіту «По днях»" onclick="openDailySettingsModal()">⚙</button>
       </div>
-      <div style="display:flex; align-items:center; gap:4px;">
-        <span style="font-size:13px; color:#475569;">По</span>
-        <input type="date" value="${dailyViewState.dateTo}" onchange="dailyViewState.dateTo=this.value; renderDailyReport();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;">
+      <div style="${wrapStyle}">
+        <table style="${tableStyle}">
+          ${colGroupHtml}
+          <thead>
+            <tr>
+              <th style="${thDateStyle}">Дата</th>
+              ${activeNumDefs.map(c => `<th style="${thStyle}">${c.title}</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>
+            ${tbodyHtml}
+          </tbody>
+          ${tfootHtml}
+        </table>
       </div>
-      ${hasDateFilter ? `<button type="button" class="btn btn-gray jo-icon-btn" title="Скинути дати" onclick="resetDailyDateFilter()">✕</button>` : ""}
-      <button type="button" class="btn btn-gray jo-icon-btn" title="${sortTitle}" onclick="toggleDailySortOrder()">${sortIcon}</button>
-      <button type="button" class="btn btn-gray jo-icon-btn" title="Налаштування звіту «По днях»" onclick="openDailySettingsModal()">⚙</button>
-    </div>
-    <div style="${wrapStyle}">
-      <table style="width:100%; min-width:${minTableW}px; margin:0; border-collapse:collapse; table-layout:fixed;">
-        ${colGroupHtml}
-        <thead>
-          <tr>
-            <th style="${thStyle}">Дата</th>
-            ${activeNumDefs.map(c => `<th style="${thStyle}">${c.title}</th>`).join("")}
-          </tr>
-        </thead>
-        <tbody>
-          ${tbodyHtml}
-        </tbody>
-        ${tfootHtml}
-      </table>
     </div>`;
 }
