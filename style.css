@@ -90,6 +90,47 @@ tr.deleted { background: #fee2e2; color: #991b1b; }
   background: #fef08a;
 }
 
+.jo-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  border-radius: 6px;
+}
+.jo-act-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  border-radius: 5px;
+  vertical-align: middle;
+}
+
+@keyframes flashNewPosted {
+  0% { background-color: #22c55e; }
+  100% { background-color: #dcfce7; }
+}
+@keyframes flashNewDraft {
+  0% { background-color: #facc15; }
+  100% { background-color: #fef9c3; }
+}
+tr.posted.jo-new-flash {
+  animation: flashNewPosted 1s ease-out forwards;
+}
+tr.draft.jo-new-flash {
+  animation: flashNewDraft 1s ease-out forwards;
+}
+
 @media (max-width: 768px) {
   .nav {
     display: grid;

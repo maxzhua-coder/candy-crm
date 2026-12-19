@@ -55,8 +55,69 @@ function clearAllJoCols() {
 
 function toggleJoColsMenu(e) {
   if (e) e.stopPropagation();
-  const menu = document.getElementById("joColsDrop");
-  if (menu) menu.classList.toggle("hidden");
+  openJoSettingsModal();
+}
+
+function openJoSettingsModal() {
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const visCols = getJoVisibleCols();
+  const shortPrefs = typeof getUserShortNamesPrefs === "function"
+    ? getUserShortNamesPrefs()
+    : { jo: true, daily: true, debts: true, salary: true };
+
+  const colsHtml = JO_COLS_DEF.map(c => `
+    <label style="display:flex; align-items:center; gap:8px; padding:5px 4px; cursor:pointer; font-size:14px;">
+      <input type="checkbox" class="jo-set-col-cb" value="${c.key}" style="width:auto;" ${visCols.includes(c.key) ? "checked" : ""}>
+      <span>${c.label}</span>
+    </label>`).join("");
+
+  const mobShortHtml = isMob
+    ? `<div class="form-group" style="margin-top:12px;">
+         <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; font-weight:600; background:#f8fafc; padding:8px 10px; border:1px solid #cbd5e1; border-radius:6px;">
+           <input type="checkbox" id="joSetShortMob" style="width:auto;" ${shortPrefs.jo ? "checked" : ""}>
+           <span>Скорочувати назви точок та імен на телефоні</span>
+         </label>
+       </div>`
+    : "";
+
+  openAppModal({
+    title: "Налаштування таблиці ЖО",
+    bodyHtml: `
+      <div class="form-group" style="margin-bottom:8px;">
+        <label>Відображувані стовпці</label>
+        <div style="border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; max-height:260px; overflow-y:auto;">
+          <div style="display:flex; gap:8px; margin-bottom:6px;">
+            <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="document.querySelectorAll('.jo-set-col-cb').forEach(cb=>cb.checked=true)">Вибрати усі</button>
+            <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="document.querySelectorAll('.jo-set-col-cb').forEach((cb,i)=>cb.checked=(i===0))">Очистити усі</button>
+          </div>
+          ${colsHtml}
+        </div>
+      </div>
+      ${mobShortHtml}`,
+    buttons: [
+      {
+        text: "Зберегти",
+        type: "green",
+        primary: true,
+        onClick: () => {
+          const checkedCols = Array.from(document.querySelectorAll(".jo-set-col-cb:checked")).map(cb => cb.value);
+          if (checkedCols.length === 0) checkedCols.push("date");
+          localStorage.setItem("candy_jo_cols", JSON.stringify(checkedCols));
+
+          if (isMob && typeof getUserShortNamesPrefs === "function" && typeof setUserShortNamesPrefs === "function") {
+            const curPrefs = getUserShortNamesPrefs();
+            const shCb = document.getElementById("joSetShortMob");
+            curPrefs.jo = shCb ? !!shCb.checked : curPrefs.jo;
+            setUserShortNamesPrefs(curPrefs);
+          }
+
+          closeAppModal();
+          renderJournal();
+        }
+      },
+      { text: "Відміна", type: "gray", onClick: closeAppModal }
+    ]
+  });
 }
 
 function toggleMobileMoreOps(e, prefix) {
@@ -72,13 +133,6 @@ function toggleMobileMoreOps(e, prefix) {
     btn.innerText = willOpen ? "Ще ▴" : "Ще ▾";
   }
 }
-
-document.addEventListener("click", (e) => {
-  const menu = document.getElementById("joColsDrop");
-  if (menu && !menu.classList.contains("hidden") && !e.target.closest("#joColsWrap")) {
-    menu.classList.add("hidden");
-  }
-});
 
 function getOpButtonsHtml(prefix) {
   const p = prefix || "home";
@@ -100,7 +154,7 @@ function getOpButtonsHtml(prefix) {
       </div>`;
   }
 
-  const pos = typeof getUserMobileOpBarPos === "function" ? getUserMobileOpBarPos() : "top";
+  const pos = typeof getUserMobOpsPos === "function" ? getUserMobOpsPos() : "top";
   const isBottom = pos === "bottom";
   if (document.body) {
     document.body.classList.toggle("has-bottom-opbar", isBottom);
@@ -198,6 +252,13 @@ function syncJoFilterMasterCbs() {
   const noneCb = document.getElementById("jfNoneCb");
   if (allCb) allCb.checked = items.length > 0 && items.every(cb => cb.checked);
   if (noneCb) noneCb.checked = items.every(cb => !cb.checked);
+}
+
+function resetJoDateFilter() {
+  joFilters.dateFrom = "";
+  joFilters.dateTo = "";
+  joFilters.exactDate = "";
+  renderJournal();
 }
 
 function resetAllJoFilters() {

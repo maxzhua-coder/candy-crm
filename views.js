@@ -1,4 +1,4 @@
-function renderJournal(keepDropOpen) {
+function renderJournal() {
   const stEl = document.getElementById("fStatus");
   const st = stEl ? stEl.value : "all";
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
@@ -16,7 +16,8 @@ function renderJournal(keepDropOpen) {
 
   const defaultSort = typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc";
   const sortOrder = (joFilters && joFilters.sortOrder) || defaultSort;
-  const sortBtnText = sortOrder === "desc" ? "↓ Спочатку нові" : "↑ Спочатку старі";
+  const sortIcon = sortOrder === "desc" ? "↓" : "↑";
+  const sortTitle = sortOrder === "desc" ? "Спочатку нові (натисніть для зміни)" : "Спочатку старі (натисніть для зміни)";
 
   const rows = journal
     .filter(j => {
@@ -39,7 +40,9 @@ function renderJournal(keepDropOpen) {
 
   const visCols = getJoVisibleCols();
   const isAdmin = curUser && curUser.role === "admin";
-  const hasActiveFilters = !!(joFilters.dateFrom || joFilters.dateTo || joFilters.exactDate || Object.keys(joFilters.cols).length > 0 || st !== "all");
+  const hasDateFilter = !!(joFilters.dateFrom || joFilters.dateTo || joFilters.exactDate);
+  const draftIds = rows.filter(j => j.status === "draft").map(j => j.id);
+  const showPostAllBtn = isAdmin && st === "draft" && draftIds.length >= 2;
 
   const activeDefs = JO_COLS_DEF.filter(c => visCols.includes(c.key));
   let ths = activeDefs.map(c => {
@@ -55,11 +58,19 @@ function renderJournal(keepDropOpen) {
   }).join("");
   if (isAdmin) ths += `<th style="position:sticky; top:0; z-index:10; text-align:center; ${tblCfg.thPadding} ${JO_CELL_BORDER} background:#f1f5f9; width:1%; white-space:nowrap;">Дії</th>`;
 
+  let totalSum = 0;
+  let totalGoods = 0;
+
   let trs = `<thead><tr>${ths}</tr></thead><tbody>`;
   rows.forEach(j => {
     const vals = getJoRowValues(j, useShortMob);
     const hatchedKeys = JO_HATCH_MAP[j.op_type] || [];
     const errKeys = getJoRowErrors(j, vals);
+
+    if (j.status !== "deleted") {
+      totalSum += (+vals.sumNum || 0);
+      totalGoods += (+vals.goodsNum || 0);
+    }
 
     let tds = activeDefs.map(c => {
       const wStyle = c.key === "comment" ? tblCfg.commentCellStyle : "white-space:nowrap;";
@@ -83,52 +94,107 @@ function renderJournal(keepDropOpen) {
     if (isAdmin) {
       let btns = "";
       if (j.status === "draft") {
-        btns += `<button class="btn btn-green" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'posted')">Провести</button> `;
-        btns += `<button class="btn btn-red" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'deleted')">Вид.</button>`;
+        btns += `<button type="button" class="btn btn-green jo-act-btn" title="Провести" onclick="event.stopPropagation(); setStatus(${j.id},'posted')">✓</button> `;
+        btns += `<button type="button" class="btn btn-red jo-act-btn" title="Видалити" onclick="event.stopPropagation(); setStatus(${j.id},'deleted')">✕</button>`;
       } else if (j.status === "posted") {
-        btns += `<button class="btn btn-yellow" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'draft')">Розпровести</button> `;
-        btns += `<button class="btn btn-red" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'deleted')">Вид.</button>`;
+        btns += `<button type="button" class="btn btn-yellow jo-act-btn" title="Розпровести" onclick="event.stopPropagation(); setStatus(${j.id},'draft')">↩</button> `;
+        btns += `<button type="button" class="btn btn-red jo-act-btn" title="Видалити" onclick="event.stopPropagation(); setStatus(${j.id},'deleted')">✕</button>`;
       } else if (j.status === "deleted") {
-        btns += `<button class="btn btn-blue" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'draft')">Відновити</button> `;
-        btns += `<button class="btn btn-red" style="padding:3px 7px" onclick="event.stopPropagation(); hardDeleteOp(${j.id})">Знищити</button>`;
+        btns += `<button type="button" class="btn btn-blue jo-act-btn" title="Відновити" onclick="event.stopPropagation(); setStatus(${j.id},'draft')">↺</button> `;
+        btns += `<button type="button" class="btn btn-red jo-act-btn" title="Знищити назавжди" onclick="event.stopPropagation(); hardDeleteOp(${j.id})">🗑</button>`;
       }
-      tds += `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} white-space:nowrap; text-align:left">${btns}</td>`;
+      tds += `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} white-space:nowrap; text-align:center;">${btns}</td>`;
     }
 
-    trs += `<tr class="${j.status}" style="cursor:pointer" onclick="openEditOpModal(${j.id})">${tds}</tr>`;
+    const isNewRow = typeof newlyAddedJournalIds !== "undefined" && newlyAddedJournalIds.has(j.id);
+    const rowCls = `${j.status}${isNewRow ? " jo-new-flash" : ""}`;
+    trs += `<tr class="${rowCls}" style="cursor:pointer" onclick="openEditOpModal(${j.id})">${tds}</tr>`;
   });
   trs += `</tbody>`;
 
-  const allSelected = visCols.length === JO_COLS_DEF.length;
-  const noneSelected = visCols.length === 1 && visCols[0] === "date";
-  const colsChecks = `
-    <label style="display:flex; align-items:center; gap:6px; padding:5px 8px; cursor:pointer; font-size:13px; font-weight:700; white-space:nowrap;"><input type="checkbox" ${allSelected ? "checked" : ""} onchange="selectAllJoCols()"> Вибрати усі</label>
-    <label style="display:flex; align-items:center; gap:6px; padding:5px 8px; cursor:pointer; font-size:13px; font-weight:700; white-space:nowrap;"><input type="checkbox" ${noneSelected ? "checked" : ""} onchange="clearAllJoCols()"> Очистити усі</label>
-    <hr style="margin:4px 0; border:none; border-top:1px solid #cbd5e1;">
-    ${JO_COLS_DEF.map(c => `<label style="display:flex; align-items:center; gap:6px; padding:4px 8px; cursor:pointer; font-size:13px; white-space:nowrap;"><input type="checkbox" ${visCols.includes(c.key) ? "checked" : ""} onchange="toggleJoCol('${c.key}', this.checked)"> ${c.label}</label>`).join("")}`;
+  if (rows.length > 0) {
+    let tfootTds = activeDefs.map((c, idx) => {
+      const stickStyle = "position:sticky; bottom:0; z-index:9; background:#f1f5f9; font-weight:700;";
+      if (idx === 0) {
+        return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${stickStyle} white-space:nowrap;">Разом:</td>`;
+      }
+      if (c.key === "sum") {
+        const sColor = totalSum < 0 ? "#dc2626" : "#0f172a";
+        const sStr = Math.abs(totalSum) > 0.004 ? formatJoNum(totalSum, 2) : "0,00";
+        return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${stickStyle} white-space:nowrap; text-align:right; color:${sColor};">${sStr}</td>`;
+      }
+      if (c.key === "goods") {
+        const gColor = totalGoods < 0 ? "#dc2626" : "#0f172a";
+        const gStr = Math.abs(totalGoods) > 0.004 ? formatJoNum(totalGoods, 2) : "0,00";
+        return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${stickStyle} white-space:nowrap; text-align:right; color:${gColor};">${gStr}</td>`;
+      }
+      return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${stickStyle}"></td>`;
+    }).join("");
+
+    if (isAdmin) {
+      tfootTds += `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} position:sticky; bottom:0; z-index:9; background:#f1f5f9;"></td>`;
+    }
+    trs += `<tfoot><tr>${tfootTds}</tr></tfoot>`;
+  }
 
   document.getElementById("tabJournal").innerHTML = `
     ${getOpButtonsHtml('jo')}
-    <div style="margin-bottom:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-      <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">З</span><input type="date" id="fDateFrom" value="${joFilters.dateFrom}" onchange="joFilters.dateFrom=this.value; renderJournal();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;"></div>
-      <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">По</span><input type="date" id="fDateTo" value="${joFilters.dateTo}" onchange="joFilters.dateTo=this.value; renderJournal();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;"></div>
-      <select id="fStatus" onchange="renderJournal()" style="padding:6px 10px; border-radius:6px; border:1px solid #cbd5e1;">
+    <div style="margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+      <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">З</span><input type="date" id="fDateFrom" value="${joFilters.dateFrom}" onchange="joFilters.dateFrom=this.value; renderJournal();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;"></div>
+      <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">По</span><input type="date" id="fDateTo" value="${joFilters.dateTo}" onchange="joFilters.dateTo=this.value; renderJournal();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;"></div>
+      ${hasDateFilter ? `<button type="button" class="btn btn-gray jo-icon-btn" title="Скинути дати" onclick="resetJoDateFilter()">✕</button>` : ""}
+      <select id="fStatus" onchange="renderJournal()" style="padding:0 8px; height:30px; border-radius:6px; border:1px solid #cbd5e1;">
         <option value="all" ${st==='all'?'selected':''}>Усі статуси</option>
         <option value="posted" ${st==='posted'?'selected':''}>Проведені (Зелені)</option>
         <option value="draft" ${st==='draft'?'selected':''}>Записані (Жовті)</option>
         <option value="deleted" ${st==='deleted'?'selected':''}>Видалені (Червоні)</option>
         <option value="errors" ${st==='errors'?'selected':''}>З помилками</option>
       </select>
-      <button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:13px;" onclick="toggleJoSortOrder()">${sortBtnText}</button>
-      <div id="joColsWrap" style="position:relative; display:inline-block;">
-        <button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:13px;" onclick="toggleJoColsMenu(event)">Стовпці ▾</button>
-        <div id="joColsDrop" class="${keepDropOpen ? '' : 'hidden'}" style="position:absolute; top:100%; left:0; margin-top:4px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:6px 4px; box-shadow:0 4px 12px rgba(0,0,0,0.12); z-index:50; min-width:185px;">${colsChecks}</div>
-      </div>
-      ${hasActiveFilters ? `<button type="button" class="btn btn-red" style="padding:6px 10px; font-size:13px;" onclick="resetAllJoFilters()">Скинути фільтри</button>` : ""}
+      <button type="button" class="btn btn-gray jo-icon-btn" title="${sortTitle}" onclick="toggleJoSortOrder()">${sortIcon}</button>
+      <button type="button" class="btn btn-gray jo-icon-btn" title="Налаштування таблиці ЖО" onclick="openJoSettingsModal()">⚙</button>
+      ${showPostAllBtn ? `<button type="button" class="btn btn-green" style="height:30px; padding:0 10px; font-size:13px;" onclick="postAllFilteredDrafts()">✓ Провести всі (${draftIds.length})</button>` : ""}
     </div>
     <div style="${tblCfg.wrapStyle}">
       <table class="tbl-compact" style="${tblCfg.tableStyle}">${trs}</table>
     </div>`;
+}
+
+function postAllFilteredDrafts() {
+  if (!curUser || curUser.role !== "admin") return;
+  const stEl = document.getElementById("fStatus");
+  const st = stEl ? stEl.value : "all";
+  const draftIds = journal
+    .filter(j => {
+      if (j.status !== "draft") return false;
+      if (st !== "draft" && st !== "all") return false;
+      if (joFilters.dateFrom && (j.op_date || "") < joFilters.dateFrom) return false;
+      if (joFilters.dateTo && (j.op_date || "") > joFilters.dateTo) return false;
+      if (joFilters.exactDate && (j.op_date || "") !== joFilters.exactDate) return false;
+      for (const key of Object.keys(joFilters.cols)) {
+        const allowed = joFilters.cols[key];
+        if (Array.isArray(allowed) && !allowed.includes(getJoRawFilterVal(j, key))) return false;
+      }
+      return true;
+    })
+    .map(j => j.id);
+
+  if (draftIds.length < 2) return;
+
+  openConfirmModal({
+    title: "Проведення всіх записів",
+    message: `Провести всі відфільтровані непроведені записи (${draftIds.length} шт.)?`,
+    okText: `Провести всі (${draftIds.length})`,
+    cancelText: "Відміна",
+    danger: false,
+    onConfirm: async () => {
+      const { error } = await db.from("journal").update({ status: "posted" }).in("id", draftIds);
+      if (error) {
+        showAlertModal("Помилка масового проведення: " + error.message);
+        return;
+      }
+      loadAll();
+    }
+  });
 }
 
 async function setStatus(id, status) {

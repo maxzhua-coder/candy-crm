@@ -3,6 +3,9 @@ const SUPABASE_KEY = "sb_publishable_SfCCI_o55Uz4d6Qmfth6mA_JUgw2Ba6";
 
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let curUser = null, outlets = [], allOutlets = [], outletPrices = [], sellers = [], allSellers = [], suppliers = [], users = [], allUsers = [], rates = [], journal = [];
+let hasLoadedJournalOnce = false;
+let lastKnownMaxJournalId = 0;
+let newlyAddedJournalIds = new Set();
 
 function fmtDate(d) {
   if (!d) return "—";
@@ -266,14 +269,43 @@ async function loadAll() {
   users = allUsers.filter(u => u.is_active);
   rates = r6.data || [];
   journal = r7.data || [];
+
+  const curMaxId = journal.reduce((m, j) => (j && j.id > m ? j.id : m), 0);
+  let hasNewOps = false;
+  if (!hasLoadedJournalOnce) {
+    hasLoadedJournalOnce = true;
+    lastKnownMaxJournalId = curMaxId;
+  } else if (curMaxId > lastKnownMaxJournalId) {
+    const added = journal.filter(j => j && j.id > lastKnownMaxJournalId);
+    added.forEach(j => newlyAddedJournalIds.add(j.id));
+    lastKnownMaxJournalId = curMaxId;
+    hasNewOps = added.length > 0;
+  }
+
   if (typeof fullExpensesCache !== "undefined") {
     fullExpensesCache = r8.data || [];
     expenseCategories = fullExpensesCache
       .filter(c => c.is_active !== false)
       .sort((a, b) => (a.group_name || "Інші витрати").localeCompare(b.group_name || "Інші витрати", "uk") || a.name.localeCompare(b.name, "uk"));
   }
+
+  if (hasNewOps) {
+    const activeTab = localStorage.getItem("candy_tab") || "tabHome";
+    if (activeTab !== "tabDebts" && activeTab !== "tabSalary") {
+      if (typeof showTab === "function") {
+        showTab("tabJournal");
+      }
+    }
+  }
+
   renderDashboard(); renderJournal(); renderCalc(); renderSettings();
   if (typeof updateExpensesAlertBadges === "function") updateExpensesAlertBadges();
+
+  if (hasNewOps && newlyAddedJournalIds.size > 0) {
+    setTimeout(() => {
+      newlyAddedJournalIds.clear();
+    }, 1200);
+  }
 }
 
 function getOutletPrice(ttName, onDate) {
