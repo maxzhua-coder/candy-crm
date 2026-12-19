@@ -34,24 +34,20 @@ function parseNum(val) {
 function lockBackgroundScroll() {
   document.documentElement.style.overflow = 'hidden';
   document.body.style.overflow = 'hidden';
-  document.body.style.touchAction = 'none';
 }
 
-function unlockBackgroundScrollIfNoneOpen() {
-  const bg = document.getElementById('modalBg');
-  const alertBg = document.getElementById('appAlertBg');
-  const confBg = document.getElementById('appConfirmBg');
-  const subBg = document.getElementById('subCalcBg');
-
-  const mainOpen = bg && (bg.classList.contains('open') || bg.style.display === 'flex' || bg.style.display === 'block');
-  const alertOpen = alertBg && alertBg.style.display === 'flex';
-  const confOpen = confBg && confBg.style.display === 'flex';
-  const subOpen = subBg && subBg.style.display === 'flex';
-
-  if (!mainOpen && !alertOpen && !confOpen && !subOpen) {
+function unlockBackgroundScroll() {
+  const mBg = document.getElementById('modalBg');
+  const aBg = document.getElementById('appAlertBg');
+  const cBg = document.getElementById('appConfirmBg');
+  const sBg = document.getElementById('subCalcBg');
+  const anyOpen = (mBg && (mBg.classList.contains('open') || mBg.style.display === 'flex'))
+    || (aBg && aBg.style.display === 'flex')
+    || (cBg && cBg.style.display === 'flex')
+    || (sBg && sBg.style.display === 'flex');
+  if (!anyOpen) {
     document.documentElement.style.overflow = '';
     document.body.style.overflow = '';
-    document.body.style.touchAction = '';
   }
 }
 
@@ -64,8 +60,6 @@ function applyCompactModalSize(body, isMob, customMaxWidth) {
     body.style.padding = '16px';
     body.style.maxHeight = '92vh';
     body.style.overflowY = 'auto';
-    body.style.overscrollBehavior = 'contain';
-    body.style.touchAction = 'pan-y';
     body.style.boxSizing = 'border-box';
   } else {
     body.style.width = 'fit-content';
@@ -74,9 +68,66 @@ function applyCompactModalSize(body, isMob, customMaxWidth) {
     body.style.padding = '20px 22px';
     body.style.maxHeight = '90vh';
     body.style.overflowY = 'auto';
-    body.style.overscrollBehavior = 'contain';
     body.style.boxSizing = 'border-box';
   }
+}
+
+function getQuickDateIso(offsetDays) {
+  const dt = new Date();
+  dt.setDate(dt.getDate() + offsetDays);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function injectQuickDateButtons(container, isMob) {
+  if (!container) return;
+  const dateInp = container.querySelector('#mDate');
+  if (!dateInp || container.querySelector('.mc-quick-dates')) return;
+
+  const rowParent = dateInp.closest('div[style*="justify-content:space-between"]') || dateInp.parentElement;
+  if (!rowParent || !rowParent.parentElement) return;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'mc-quick-dates';
+  wrap.style.cssText = 'display:flex; gap:6px; margin:-4px 0 10px 0; justify-content:flex-end;';
+
+  const presets = [
+    { label: 'Позавчора', offset: -2 },
+    { label: 'Вчора', offset: -1 },
+    { label: 'Сьогодні', offset: 0 }
+  ];
+
+  const updateActiveStyles = () => {
+    const curVal = dateInp.value;
+    wrap.querySelectorAll('button').forEach(b => {
+      const isAct = b.dataset.iso === curVal;
+      b.style.background = isAct ? '#2563eb' : '#f1f5f9';
+      b.style.color = isAct ? '#ffffff' : '#334155';
+      b.style.borderColor = isAct ? '#1d4ed8' : '#cbd5e1';
+    });
+  };
+
+  presets.forEach(p => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.iso = getQuickDateIso(p.offset);
+    btn.textContent = p.label;
+    btn.style.cssText = isMob
+      ? 'padding:6px 10px; font-size:13px; font-weight:600; border:1px solid #cbd5e1; border-radius:6px; cursor:pointer;'
+      : 'padding:4px 9px; font-size:12px; font-weight:600; border:1px solid #cbd5e1; border-radius:5px; cursor:pointer;';
+    btn.onclick = () => {
+      dateInp.value = btn.dataset.iso;
+      dateInp.dispatchEvent(new Event('change', { bubbles: true }));
+      updateActiveStyles();
+    };
+    wrap.appendChild(btn);
+  });
+
+  dateInp.addEventListener('change', updateActiveStyles);
+  rowParent.insertAdjacentElement('afterend', wrap);
+  updateActiveStyles();
 }
 
 function openAppModal(opts) {
@@ -130,6 +181,7 @@ function openAppModal(opts) {
   lockBackgroundScroll();
 
   applyModalFieldRules(body, isMob);
+  injectQuickDateButtons(body, isMob);
 
   if (typeof opts.onOpen === 'function') {
     opts.onOpen(body, isMob);
@@ -141,7 +193,7 @@ function showAlertModal(message, titleText, onOk) {
   if (!alertBg) {
     alertBg = document.createElement('div');
     alertBg.id = 'appAlertBg';
-    alertBg.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:400; align-items:center; justify-content:center; padding:12px; touch-action:none;';
+    alertBg.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:400; align-items:center; justify-content:center; padding:12px;';
     document.body.appendChild(alertBg);
   }
 
@@ -150,7 +202,7 @@ function showAlertModal(message, titleText, onOk) {
   const actBtnStyle = isMob ? 'width:100%; padding:13px; font-size:16px;' : 'padding:8px 20px; font-size:14px;';
 
   alertBg.innerHTML = `
-    <div style="background:#fff; border-radius:12px; width:${boxWidth}; max-width:400px; padding:${isMob ? '18px' : '20px'}; box-shadow:0 12px 30px rgba(0,0,0,0.28); box-sizing:border-box; touch-action:pan-y;">
+    <div style="background:#fff; border-radius:12px; width:${boxWidth}; max-width:400px; padding:${isMob ? '18px' : '20px'}; box-shadow:0 12px 30px rgba(0,0,0,0.28); box-sizing:border-box;">
       <h3 style="margin-top:0; margin-bottom:10px; font-size:${isMob ? '19px' : '17px'}; color:#dc2626;">${titleText || 'Увага'}</h3>
       <p style="margin:0 0 16px 0; font-size:15px; line-height:1.45; color:#1e293b;">${message || ''}</p>
       <div style="display:flex; justify-content:flex-end;">
@@ -174,7 +226,7 @@ function showAlertModal(message, titleText, onOk) {
 function closeAlertModal() {
   const alertBg = document.getElementById('appAlertBg');
   if (alertBg) alertBg.style.display = 'none';
-  unlockBackgroundScrollIfNoneOpen();
+  unlockBackgroundScroll();
 }
 
 function openSubCalcModal(targetInputId, titleText, onApply) {
@@ -182,7 +234,7 @@ function openSubCalcModal(targetInputId, titleText, onApply) {
   if (!subBg) {
     subBg = document.createElement('div');
     subBg.id = 'subCalcBg';
-    subBg.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:350; align-items:center; justify-content:center; padding:12px; touch-action:none;';
+    subBg.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:350; align-items:center; justify-content:center; padding:12px;';
     document.body.appendChild(subBg);
   }
 
@@ -200,7 +252,7 @@ function openSubCalcModal(targetInputId, titleText, onApply) {
   const actBtnStyle = isMob ? 'flex:1; padding:14px; font-size:16px;' : 'flex:1; padding:9px 14px; font-size:14px;';
 
   subBg.innerHTML = `
-    <div id="subCalcBox" style="background:#fff; border-radius:12px; width:${boxWidth}; max-width:380px; padding:${isMob ? '18px' : '20px'}; box-shadow:0 12px 30px rgba(0,0,0,0.25); box-sizing:border-box; touch-action:pan-y;">
+    <div id="subCalcBox" style="background:#fff; border-radius:12px; width:${boxWidth}; max-width:380px; padding:${isMob ? '18px' : '20px'}; box-shadow:0 12px 30px rgba(0,0,0,0.25); box-sizing:border-box;">
       <h3 style="margin-top:0; margin-bottom:12px; font-size:${isMob ? '19px' : '17px'};">${titleText || 'Калькулятор'}</h3>
       <input id="subCalcInp" type="text" inputmode="decimal" autocomplete="off" value="${String(startVal).replace(/"/g, '&quot;')}"
         style="width:100%; height:${inpH}; font-size:${inpFont}; font-weight:600; padding:8px 12px; border:1px solid #94a3b8; border-radius:8px; box-sizing:border-box; margin-bottom:12px;">
@@ -265,7 +317,7 @@ function subCalcPress(ch) {
 function closeSubCalcModal() {
   const subBg = document.getElementById('subCalcBg');
   if (subBg) subBg.style.display = 'none';
-  unlockBackgroundScrollIfNoneOpen();
+  unlockBackgroundScroll();
 }
 
 function openConfirmModal(opts) {
@@ -274,7 +326,7 @@ function openConfirmModal(opts) {
   if (!confBg) {
     confBg = document.createElement('div');
     confBg.id = 'appConfirmBg';
-    confBg.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:380; align-items:center; justify-content:center; padding:12px; touch-action:none;';
+    confBg.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:380; align-items:center; justify-content:center; padding:12px;';
     document.body.appendChild(confBg);
   }
 
@@ -285,7 +337,7 @@ function openConfirmModal(opts) {
   const titleColor = isDanger ? '#dc2626' : '#0f172a';
 
   confBg.innerHTML = `
-    <div style="background:#fff; border-radius:12px; width:${boxWidth}; max-width:420px; padding:${isMob ? '18px' : '20px'}; box-shadow:0 12px 30px rgba(0,0,0,0.28); box-sizing:border-box; touch-action:pan-y;">
+    <div style="background:#fff; border-radius:12px; width:${boxWidth}; max-width:420px; padding:${isMob ? '18px' : '20px'}; box-shadow:0 12px 30px rgba(0,0,0,0.28); box-sizing:border-box;">
       <h3 style="margin-top:0; margin-bottom:10px; font-size:${isMob ? '19px' : '17px'}; color:${titleColor};">${opts.title || 'Підтвердження дії'}</h3>
       <p style="margin:0 0 16px 0; font-size:15px; line-height:1.45; color:#1e293b;">${opts.message || ''}</p>
       <div style="display:flex; gap:8px; justify-content:flex-end;">
@@ -314,19 +366,19 @@ function openConfirmModal(opts) {
 function closeConfirmModal() {
   const confBg = document.getElementById('appConfirmBg');
   if (confBg) confBg.style.display = 'none';
-  unlockBackgroundScrollIfNoneOpen();
+  unlockBackgroundScroll();
 }
 
 function closeAppModal() {
-  closeSubCalcModal();
-  closeConfirmModal();
-  closeAlertModal();
   const bg = document.getElementById('modalBg');
   if (bg) {
     bg.classList.remove('open');
     bg.style.display = '';
   }
-  unlockBackgroundScrollIfNoneOpen();
+  closeSubCalcModal();
+  closeConfirmModal();
+  closeAlertModal();
+  unlockBackgroundScroll();
 }
 
 function applyModalFieldRules(container, isMob) {
@@ -476,7 +528,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const bg = document.getElementById('modalBg');
   if (!bg) return;
 
-  bg.style.touchAction = 'none';
   bg.removeAttribute('onclick');
   ['click', 'mousedown', 'touchstart'].forEach(evtName => {
     bg.addEventListener(evtName, (e) => {

@@ -100,6 +100,10 @@ function renderSettings() {
   const unmappedCount = (isAdmin && typeof getUnmappedExpenseItems === "function") ? getUnmappedExpenseItems().length : 0;
   const redDot = unmappedCount > 0 ? ` <span style="color:#ef4444; font-size:14px; font-weight:900;">●</span>` : "";
 
+  const adminStartBtn = isAdmin
+    ? `<button type="button" onclick="if(typeof openStartBalanceModal==='function') openStartBalanceModal();" style="border-top:1px solid #e2e8f0; margin-top:4px; padding-top:10px; color:#1e293b;">🔒 Старт обліку</button>`
+    : "";
+
   tabSetEl.innerHTML = `
     <div class="set-layout">
       <div class="set-menu">
@@ -108,6 +112,7 @@ function renderSettings() {
         <button class="${activeSetTab==='stSellers'?'active':''}" onclick="showSetTab('stSellers', this)">Продавці</button>
         <button class="${activeSetTab==='stSuppliers'?'active':''}" onclick="showSetTab('stSuppliers', this)">Постачальники</button>
         <button class="${activeSetTab==='stExpenses'?'active':''}" onclick="showSetTab('stExpenses', this)">Види витрат${redDot}</button>
+        ${adminStartBtn}
       </div>
       <div style="min-width:0;">
         <div id="stUsers" class="card ${activeSetTab==='stUsers'?'':'hidden'}">${renderUsersTab()}</div>

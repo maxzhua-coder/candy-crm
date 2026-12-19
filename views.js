@@ -1,150 +1,305 @@
-function renderJournal(keepDropOpen) {
+function getJoDefaultSortOrder() {
+  return typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc";
+}
+
+function getJoDefaultDates() {
+  if (typeof getUserDefaultDateRange === "function") {
+    return getUserDefaultDateRange();
+  }
+  return { from: "", to: "" };
+}
+
+let joFiltersInitialized = false;
+function ensureJoFiltersInit() {
+  if (joFiltersInitialized) return;
+  joFiltersInitialized = true;
+  if (typeof joFilters !== "undefined") {
+    joFilters.sortOrder = getJoDefaultSortOrder();
+    const defRange = getJoDefaultDates();
+    if (!joFilters.dateFrom && defRange.from) joFilters.dateFrom = defRange.from;
+    if (!joFilters.dateTo && defRange.to) joFilters.dateTo = defRange.to;
+  }
+}
+
+function openJoTableSettingsModal() {
+  const visCols = typeof getJoVisibleCols === "function" ? getJoVisibleCols() : JO_COLS_DEF.map(c => c.key);
+  const useShort = typeof shouldUseMobileShort === "function" ? shouldUseMobileShort("jo") : true;
+
+  const colsHtml = JO_COLS_DEF.map(c => `
+    <label style="display:flex; align-items:center; gap:8px; padding:5px 2px; cursor:pointer; font-size:14px;">
+      <input type="checkbox" class="jo-set-col-cb" value="${c.key}" ${visCols.includes(c.key) ? "checked" : ""}>
+      <span>${c.label}</span>
+    </label>
+  `).join("");
+
+  openAppModal({
+    title: "Налаштування таблиці ЖО",
+    bodyHtml: `
+      <div style="margin-bottom:12px; padding:8px 10px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px;">
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; font-weight:600; color:#1e293b; margin:0;">
+          <input type="checkbox" id="joSetMobShort" ${useShort ? "checked" : ""}>
+          <span>Використовувати скорочення назв на телефоні</span>
+        </label>
+      </div>
+      <div style="font-size:13px; font-weight:700; color:#475569; margin-bottom:6px;">Видимі стовпці:</div>
+      <div style="border:1px solid #cbd5e1; border-radius:6px; padding:6px 10px; max-height:260px; overflow-y:auto;">
+        <div style="display:flex; gap:12px; margin-bottom:6px; padding-bottom:6px; border-bottom:1px solid #e2e8f0;">
+          <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="document.querySelectorAll('.jo-set-col-cb').forEach(cb=>cb.checked=true)">Вибрати усі</button>
+          <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="document.querySelectorAll('.jo-set-col-cb').forEach(cb=>cb.checked=false)">Очистити усі</button>
+        </div>
+        ${colsHtml}
+      </div>
+    `,
+    buttons: [
+      {
+        text: "Зберегти",
+        type: "green",
+        primary: true,
+        onClick: () => {
+          const checked = Array.from(document.querySelectorAll(".jo-set-col-cb:checked")).map(cb => cb.value);
+          const finalCols = checked.length > 0 ? checked : ["date"];
+          localStorage.setItem("candy_jo_cols", JSON.stringify(finalCols));
+
+          const shortCb = document.getElementById("joSetMobShort");
+          if (shortCb && typeof setUserMobileShort === "function") {
+            setUserMobileShort("jo", shortCb.checked);
+          }
+
+          closeAppModal();
+          renderJournal();
+        }
+      },
+      { text: "Відміна", type: "gray", onClick: closeAppModal }
+    ]
+  });
+}
+
+function resetJoDateInputsOnly() {
+  if (typeof joFilters !== "undefined") {
+    joFilters.dateFrom = "";
+    joFilters.dateTo = "";
+    joFilters.exactDate = "";
+  }
+  renderJournal();
+}
+
+function postAllFilteredDrafts(draftIds) {
+  if (!Array.isArray(draftIds) || draftIds.length === 0) return;
+  openConfirmModal({
+    title: "Провести всі записи?",
+    message: `Перевести всі відфільтровані чернетки (${draftIds.length} шт.) у статус «Проведені»?`,
+    okText: "Так, провести всі",
+    cancelText: "Відміна",
+    danger: false,
+    onConfirm: async () => {
+      const { error } = await db.from("journal").update({ status: "posted" }).in("id", draftIds);
+      if (error) {
+        showAlertModal("Помилка проведення: " + error.message);
+        return;
+      }
+      loadAll();
+    }
+  });
+}
+
+function renderJournal(keepMenuOpen) {
+  ensureJoFiltersInit();
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const useShort = typeof shouldUseMobileShort === "function" ? shouldUseMobileShort("jo") : isMob;
+  const isAdmin = curUser && curUser.role === "admin";
   const stEl = document.getElementById("fStatus");
   const st = stEl ? stEl.value : "all";
-  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const visCols = getJoVisibleCols();
+  const activeCols = JO_COLS_DEF.filter(c => visCols.includes(c.key));
+  const sortOrder = (joFilters && joFilters.sortOrder) || getJoDefaultSortOrder();
+  const sortBtnText = sortOrder === "desc" ? "↓" : "↑";
+  const sortBtnTitle = sortOrder === "desc" ? "Спочатку нові" : "Спочатку старі";
+
+  const hasDateFilter = !!(joFilters.dateFrom || joFilters.dateTo || joFilters.exactDate);
+  const hasAnyFilter = hasDateFilter || st !== "all" || Object.keys(joFilters.cols || {}).length > 0;
+
+  let filtered = (journal || []).filter(j => {
+    const vals = getJoRowValues(j, useShort);
+    if (st === "errors") {
+      if (getJoRowErrors(j, vals).length === 0) return false;
+    } else if (st !== "all" && j.status !== st) {
+      return false;
+    }
+    if (joFilters.dateFrom && (j.op_date || "") < joFilters.dateFrom) return false;
+    if (joFilters.dateTo && (j.op_date || "") > joFilters.dateTo) return false;
+    if (joFilters.exactDate && (j.op_date || "") !== joFilters.exactDate) return false;
+
+    for (const key of Object.keys(joFilters.cols || {})) {
+      const allowed = joFilters.cols[key];
+      if (Array.isArray(allowed) && !allowed.includes(getJoRawFilterVal(j, key))) return false;
+    }
+    return true;
+  });
+
+  if (sortOrder === "asc") {
+    filtered = filtered.slice().reverse();
+  }
+
+  const draftIdsInView = filtered.filter(j => j.status === "draft").map(j => j.id);
+  const showPostAllBtn = isAdmin && st === "draft" && draftIdsInView.length >= 2;
+
   const tblCfg = typeof getResponsiveTableConfig === "function"
     ? getResponsiveTableConfig(isMob)
     : {
-        wrapStyle: "overflow:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;",
+        wrapStyle: "overflow-x:hidden; overflow-y:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;",
         tableStyle: "width:100%; margin:0; border-collapse:collapse;",
         thPadding: "padding:6px 7px;",
         tdPadding: "padding:5px 7px;",
         commentColStyle: "width:auto;",
-        commentCellStyle: "white-space:normal; word-break:break-word;"
+        commentCellStyle: "white-space:normal; word-break:break-word; min-width:110px;"
       };
 
-  const defaultSort = typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc";
-  const sortOrder = (joFilters && joFilters.sortOrder) || defaultSort;
-  const sortBtnText = sortOrder === "desc" ? "↓ Спочатку нові" : "↑ Спочатку старі";
+  const thStyle = `position:sticky; top:0; z-index:10; text-align:center; ${tblCfg.thPadding} ${JO_CELL_BORDER} background:#f1f5f9;`;
 
-  const rows = journal
-    .filter(j => {
-      if (st === "errors") { if (getJoRowErrors(j, getJoRowValues(j, false)).length === 0) return false; }
-      else if (st !== "all" && j.status !== st) return false;
-      if (joFilters.dateFrom && (j.op_date || "") < joFilters.dateFrom) return false;
-      if (joFilters.dateTo && (j.op_date || "") > joFilters.dateTo) return false;
-      if (joFilters.exactDate && (j.op_date || "") !== joFilters.exactDate) return false;
-      for (const key of Object.keys(joFilters.cols)) {
-        const allowed = joFilters.cols[key];
-        if (Array.isArray(allowed) && !allowed.includes(getJoRawFilterVal(j, key))) return false;
+  const colGroupHtml = `<colgroup>
+    ${activeCols.map(c => c.key === "comment"
+      ? `<col style="${tblCfg.commentColStyle}">`
+      : `<col style="width:1%; white-space:nowrap;">`
+    ).join("")}
+    <col style="width:1%; white-space:nowrap;">
+  </colgroup>`;
+
+  const thHtml = activeCols.map(c => {
+    const isFiltered = (c.key === "date" && !!joFilters.exactDate) || Array.isArray((joFilters.cols || {})[c.key]);
+    const labelText = (useShort && c.mobTitle) ? c.mobTitle : c.title;
+    if (c.filterType === "none") return `<th style="${thStyle}">${labelText}</th>`;
+    const colorSt = isFiltered ? "color:#2563eb; background:#dbeafe;" : "";
+    const arrow = isFiltered ? " ▾" : "";
+    return `<th style="${thStyle} cursor:pointer; user-select:none; ${colorSt}" onclick="openJoHeaderFilter('${c.key}')" title="Натисніть для фільтрації">${labelText}${arrow}</th>`;
+  }).join("") + `<th style="${thStyle}">Дії</th>`;
+
+  let totalSum = 0;
+  let totalGoods = 0;
+
+  const sqBtnSize = isMob ? "width:30px; height:30px; font-size:15px;" : "width:26px; height:26px; font-size:14px;";
+  const sqBtnBase = `${sqBtnSize} padding:0; display:inline-flex; align-items:center; justify-content:center; border-radius:5px; line-height:1;`;
+
+  const flashId = typeof window !== "undefined" ? window.__lastInsertedJournalId : null;
+
+  const rowsHtml = filtered.map(j => {
+    const vals = getJoRowValues(j, useShort);
+    const errs = getJoRowErrors(j, vals);
+    const hatched = JO_HATCH_MAP[j.op_type] || [];
+
+    if (j.status !== "deleted") {
+      totalSum += (+vals.sumNum || 0);
+      totalGoods += (+vals.goodsNum || 0);
+    }
+
+    let acts = "";
+    if (isAdmin) {
+      if (j.status === "draft") {
+        acts = `<div style="display:inline-flex; gap:4px;">
+          <button type="button" class="btn btn-green" style="${sqBtnBase}" onclick="event.stopPropagation(); setStatus(${j.id},'posted')" title="Провести">✓</button>
+          <button type="button" class="btn btn-red" style="${sqBtnBase}" onclick="event.stopPropagation(); setStatus(${j.id},'deleted')" title="Видалити">✕</button>
+        </div>`;
+      } else if (j.status === "posted") {
+        acts = `<div style="display:inline-flex; gap:4px;">
+          <button type="button" class="btn btn-yellow" style="${sqBtnBase}" onclick="event.stopPropagation(); setStatus(${j.id},'draft')" title="Розпровести">↩</button>
+          <button type="button" class="btn btn-red" style="${sqBtnBase}" onclick="event.stopPropagation(); setStatus(${j.id},'deleted')" title="Видалити">✕</button>
+        </div>`;
+      } else if (j.status === "deleted") {
+        acts = `<div style="display:inline-flex; gap:4px;">
+          <button type="button" class="btn btn-blue" style="${sqBtnBase}" onclick="event.stopPropagation(); setStatus(${j.id},'draft')" title="Відновити">↺</button>
+          <button type="button" class="btn btn-red" style="${sqBtnBase}" onclick="event.stopPropagation(); hardDelete(${j.id})" title="Знищити назавжди">🗑</button>
+        </div>`;
       }
-      return true;
-    })
-    .slice()
-    .sort((a, b) => {
-      const cmp = (a.op_date || "").localeCompare(b.op_date || "") || (a.id - b.id);
-      return sortOrder === "desc" ? -cmp : cmp;
-    });
+    }
 
-  const visCols = getJoVisibleCols();
-  const isAdmin = curUser && curUser.role === "admin";
-  const hasActiveFilters = !!(joFilters.dateFrom || joFilters.dateTo || joFilters.exactDate || Object.keys(joFilters.cols).length > 0 || st !== "all");
+    const canEdit = isAdmin || j.status === "draft";
+    const rowClick = canEdit ? `onclick="openEditModal(${j.id})" style="cursor:pointer"` : "";
+    const isFlashRow = flashId && String(j.id) === String(flashId);
+    const rowClasses = [j.status, isFlashRow ? "jo-row-flash" : ""].filter(Boolean).join(" ");
+    const rowAttrId = isFlashRow ? `id="joFlashRowTarget"` : "";
 
-  const activeDefs = JO_COLS_DEF.filter(c => visCols.includes(c.key));
-  let ths = activeDefs.map(c => {
-    const isFiltered = (c.key === "date" && !!joFilters.exactDate) || Array.isArray(joFilters.cols[c.key]);
-    const clickable = c.filterType !== "none";
-    const cursor = clickable ? "cursor:pointer; user-select:none;" : "";
-    const bg = isFiltered ? "background:#dbeafe; color:#1d4ed8;" : "background:#f1f5f9;";
-    const mark = isFiltered ? " ▾" : "";
-    const onclick = clickable ? `onclick="openJoHeaderFilter('${c.key}')"` : "";
-    const colTitle = (isMob && c.mobTitle) ? c.mobTitle : c.title;
-    const widthStyle = c.key === "comment" ? tblCfg.commentColStyle : "width:1%; white-space:nowrap;";
-    return `<th style="position:sticky; top:0; z-index:10; text-align:center; ${tblCfg.thPadding} ${JO_CELL_BORDER} ${bg} ${cursor} ${widthStyle}" ${onclick}>${colTitle}${mark}</th>`;
-  }).join("");
-  if (isAdmin) ths += `<th style="position:sticky; top:0; z-index:10; text-align:center; ${tblCfg.thPadding} ${JO_CELL_BORDER} background:#f1f5f9; width:1%; white-space:nowrap;">Дії</th>`;
+    const tdsHtml = activeCols.map(c => {
+      const isErr = errs.includes(c.key);
+      const isHatch = hatched.includes(c.key);
+      let cellBg = "";
+      if (isErr) cellBg = JO_ERR_STYLE;
+      else if (isHatch) cellBg = JO_HATCH_STYLE;
+      else if (c.key === "tt1" && vals.tt1Color) cellBg = `background:${vals.tt1Color};`;
+      else if (c.key === "tt2" && vals.tt2Color) cellBg = `background:${vals.tt2Color};`;
+      else if (c.key === "resp" && vals.respColor) cellBg = `background:${vals.respColor};`;
 
-  let trs = `<thead><tr>${ths}</tr></thead><tbody>`;
-  rows.forEach(j => {
-    const vals = getJoRowValues(j, isMob);
-    const hatchedKeys = JO_HATCH_MAP[j.op_type] || [];
-    const errKeys = getJoRowErrors(j, vals);
-
-    let tds = activeDefs.map(c => {
-      const wStyle = c.key === "comment" ? tblCfg.commentCellStyle : "white-space:nowrap;";
-      if (hatchedKeys.includes(c.key)) return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wStyle} ${JO_HATCH_STYLE}"></td>`;
-      const isErr = errKeys.includes(c.key);
-      let badgeBg = "";
-      if (!isErr) {
-        if (c.key === "tt1" && vals.tt1Color) badgeBg = `background:${vals.tt1Color};`;
-        else if (c.key === "tt2" && vals.tt2Color) badgeBg = `background:${vals.tt2Color};`;
-        else if (c.key === "resp" && vals.respColor) badgeBg = `background:${vals.respColor};`;
-      }
-      const cellStyle = isErr ? JO_ERR_STYLE : badgeBg;
-      if (c.key === "sum" || c.key === "goods") {
-        const num = c.key === "sum" ? vals.sumNum : vals.goodsNum;
-        const color = num < 0 ? "#dc2626" : "#0f172a";
-        return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wStyle} text-align:right; font-weight:500; color:${color}; ${cellStyle}">${vals[c.key]}</td>`;
-      }
-      return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wStyle} ${cellStyle}">${vals[c.key]}</td>`;
+      const align = (c.key === "sum" || c.key === "goods") ? "text-align:right;" : "";
+      const wrapRule = c.key === "comment" ? tblCfg.commentCellStyle : "white-space:nowrap;";
+      const tdStyle = `${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wrapRule} ${align} ${cellBg}`;
+      return `<td style="${tdStyle}">${vals[c.key] || ""}</td>`;
     }).join("");
 
-    if (isAdmin) {
-      let btns = "";
-      if (j.status === "draft") {
-        btns += `<button class="btn btn-green" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'posted')">Провести</button> `;
-        btns += `<button class="btn btn-red" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'deleted')">Вид.</button>`;
-      } else if (j.status === "posted") {
-        btns += `<button class="btn btn-yellow" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'draft')">Розпровести</button> `;
-        btns += `<button class="btn btn-red" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'deleted')">Вид.</button>`;
-      } else if (j.status === "deleted") {
-        btns += `<button class="btn btn-blue" style="padding:3px 7px" onclick="event.stopPropagation(); setStatus(${j.id},'draft')">Відновити</button> `;
-        btns += `<button class="btn btn-red" style="padding:3px 7px" onclick="event.stopPropagation(); hardDeleteOp(${j.id})">Знищити</button>`;
-      }
-      tds += `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} white-space:nowrap; text-align:left">${btns}</td>`;
-    }
+    return `<tr ${rowAttrId} class="${rowClasses}" ${rowClick}>${tdsHtml}<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} white-space:nowrap; text-align:center;">${acts}</td></tr>`;
+  }).join("");
 
-    trs += `<tr class="${j.status}" style="cursor:pointer" onclick="openEditOpModal(${j.id})">${tds}</tr>`;
-  });
-  trs += `</tbody>`;
+  let tfootHtml = "";
+  if (filtered.length > 0) {
+    const footStyle = `position:sticky; bottom:0; z-index:9; background:#f1f5f9; font-weight:700; ${tblCfg.tdPadding} ${JO_CELL_BORDER} white-space:nowrap;`;
+    const footCells = activeCols.map((c, idx) => {
+      if (idx === 0) return `<td style="${footStyle}">Разом:</td>`;
+      if (c.key === "sum") return `<td style="${footStyle} text-align:right;">${formatJoNum(totalSum, 2) || "0,00"}</td>`;
+      if (c.key === "goods") return `<td style="${footStyle} text-align:right;">${formatJoNum(totalGoods, 2) || "0,00"}</td>`;
+      return `<td style="${footStyle}"></td>`;
+    }).join("") + `<td style="${footStyle}"></td>`;
+    tfootHtml = `<tfoot><tr>${footCells}</tr></tfoot>`;
+  }
 
-  const allSelected = visCols.length === JO_COLS_DEF.length;
-  const noneSelected = visCols.length === 1 && visCols[0] === "date";
-  const colsChecks = `
-    <label style="display:flex; align-items:center; gap:6px; padding:5px 8px; cursor:pointer; font-size:13px; font-weight:700; white-space:nowrap;"><input type="checkbox" ${allSelected ? "checked" : ""} onchange="selectAllJoCols()"> Вибрати усі</label>
-    <label style="display:flex; align-items:center; gap:6px; padding:5px 8px; cursor:pointer; font-size:13px; font-weight:700; white-space:nowrap;"><input type="checkbox" ${noneSelected ? "checked" : ""} onchange="clearAllJoCols()"> Очистити усі</label>
-    <hr style="margin:4px 0; border:none; border-top:1px solid #cbd5e1;">
-    ${JO_COLS_DEF.map(c => `<label style="display:flex; align-items:center; gap:6px; padding:4px 8px; cursor:pointer; font-size:13px; white-space:nowrap;"><input type="checkbox" ${visCols.includes(c.key) ? "checked" : ""} onchange="toggleJoCol('${c.key}', this.checked)"> ${c.label}</label>`).join("")}`;
+  const ctrlBtnStyle = "padding:6px 10px; font-size:13px; min-width:34px; display:inline-flex; align-items:center; justify-content:center;";
+  const opBtnsHtml = typeof getOpButtonsHtml === "function" ? getOpButtonsHtml("jo") : "";
+  const mobBottomPad = (isMob && typeof getUserMobileOpsPos === "function" && getUserMobileOpsPos() === "bottom")
+    ? "padding-bottom:76px;"
+    : "";
 
   document.getElementById("tabJournal").innerHTML = `
-    ${getOpButtonsHtml('jo')}
-    <div style="margin-bottom:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-      <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">З</span><input type="date" id="fDateFrom" value="${joFilters.dateFrom}" onchange="joFilters.dateFrom=this.value; renderJournal();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;"></div>
-      <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">По</span><input type="date" id="fDateTo" value="${joFilters.dateTo}" onchange="joFilters.dateTo=this.value; renderJournal();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;"></div>
-      <select id="fStatus" onchange="renderJournal()" style="padding:6px 10px; border-radius:6px; border:1px solid #cbd5e1;">
-        <option value="all" ${st==='all'?'selected':''}>Усі статуси</option>
-        <option value="posted" ${st==='posted'?'selected':''}>Проведені (Зелені)</option>
-        <option value="draft" ${st==='draft'?'selected':''}>Записані (Жовті)</option>
-        <option value="deleted" ${st==='deleted'?'selected':''}>Видалені (Червоні)</option>
-        <option value="errors" ${st==='errors'?'selected':''}>З помилками</option>
-      </select>
-      <button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:13px;" onclick="toggleJoSortOrder()">${sortBtnText}</button>
-      <div id="joColsWrap" style="position:relative; display:inline-block;">
-        <button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:13px;" onclick="toggleJoColsMenu(event)">Стовпці ▾</button>
-        <div id="joColsDrop" class="${keepDropOpen ? '' : 'hidden'}" style="position:absolute; top:100%; left:0; margin-top:4px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:6px 4px; box-shadow:0 4px 12px rgba(0,0,0,0.12); z-index:50; min-width:185px;">${colsChecks}</div>
+    <div style="${mobBottomPad}">
+      ${opBtnsHtml}
+      <div style="margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:4px;">
+          <span style="font-size:13px; color:#475569;">З</span>
+          <input type="date" value="${joFilters.dateFrom || ""}" onchange="joFilters.dateFrom=this.value; renderJournal();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1;">
+        </div>
+        <div style="display:flex; align-items:center; gap:4px;">
+          <span style="font-size:13px; color:#475569;">По</span>
+          <input type="date" value="${joFilters.dateTo || ""}" onchange="joFilters.dateTo=this.value; renderJournal();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1;">
+          ${hasDateFilter ? `<button type="button" class="btn btn-gray" style="${ctrlBtnStyle}" onclick="resetJoDateInputsOnly()" title="Скинути дати">✕</button>` : ""}
+        </div>
+        <select id="fStatus" onchange="renderJournal()" style="padding:6px 8px; border-radius:6px; border:1px solid #cbd5e1;">
+          <option value="all" ${st==='all'?'selected':''}>Усі статуси</option>
+          <option value="posted" ${st==='posted'?'selected':''}>Проведені (Зелені)</option>
+          <option value="draft" ${st==='draft'?'selected':''}>Записані (Жовті)</option>
+          <option value="deleted" ${st==='deleted'?'selected':''}>Видалені (Червоні)</option>
+          <option value="errors" ${st==='errors'?'selected':''}>З помилками</option>
+        </select>
+        <button type="button" class="btn btn-gray" style="${ctrlBtnStyle}" onclick="toggleJoSortOrder()" title="${sortBtnTitle}">${sortBtnText}</button>
+        <button type="button" class="btn btn-gray" style="${ctrlBtnStyle}" onclick="openJoTableSettingsModal()" title="Налаштування таблиці">⚙</button>
+        ${showPostAllBtn ? `<button type="button" class="btn btn-green" style="padding:6px 10px; font-size:13px;" onclick="postAllFilteredDrafts([${draftIdsInView.join(",")}])">✓ Провести всі (${draftIdsInView.length})</button>` : ""}
+        ${hasAnyFilter ? `<button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:13px;" onclick="resetAllJoFilters()">Скинути все</button>` : ""}
       </div>
-      ${hasActiveFilters ? `<button type="button" class="btn btn-red" style="padding:6px 10px; font-size:13px;" onclick="resetAllJoFilters()">Скинути фільтри</button>` : ""}
-    </div>
-    <div style="${tblCfg.wrapStyle}">
-      <table class="tbl-compact" style="${tblCfg.tableStyle}">${trs}</table>
+      <div style="${tblCfg.wrapStyle}">
+        <table style="${tblCfg.tableStyle}">
+          ${colGroupHtml}
+          <thead><tr>${thHtml}</tr></thead>
+          <tbody>${rowsHtml}</tbody>
+          ${tfootHtml}
+        </table>
+      </div>
     </div>`;
-}
 
-async function setStatus(id, status) {
-  await db.from("journal").update({ status }).eq("id", id);
-  loadAll();
-}
-
-function hardDeleteOp(id) {
-  openConfirmModal({
-    title: "Знищення запису",
-    message: "Видалити цей запис назавжди з бази даних? Відновити його буде неможливо.",
-    okText: "Знищити",
-    cancelText: "Відміна",
-    danger: true,
-    onConfirm: async () => {
-      await db.from("journal").delete().eq("id", id);
-      loadAll();
+  if (flashId) {
+    const targetRow = document.getElementById("joFlashRowTarget");
+    if (targetRow && typeof targetRow.scrollIntoView === "function") {
+      targetRow.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
-  });
+    setTimeout(() => {
+      if (window.__lastInsertedJournalId === flashId) {
+        window.__lastInsertedJournalId = null;
+      }
+      const rEl = document.getElementById("joFlashRowTarget");
+      if (rEl) rEl.classList.remove("jo-row-flash");
+    }, 1100);
+  }
 }

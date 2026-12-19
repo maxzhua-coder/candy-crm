@@ -1,4 +1,19 @@
-let joFilters = { dateFrom: "", dateTo: "", exactDate: "", sortOrder: "desc", cols: {} };
+let joFilters = { dateFrom: "", dateTo: "", exactDate: "", sortOrder: "desc", cols: {}, _inited: false };
+
+function ensureJoDefaultDates() {
+  if (joFilters._inited) return;
+  joFilters._inited = true;
+  if (typeof getUserDateSortOrder === "function") {
+    joFilters.sortOrder = getUserDateSortOrder();
+  }
+  if (typeof getUserDefaultDateRange === "function") {
+    const r = getUserDefaultDateRange();
+    if (r) {
+      joFilters.dateFrom = r.dateFrom || "";
+      joFilters.dateTo = r.dateTo || "";
+    }
+  }
+}
 
 function toggleJoSortOrder() {
   joFilters.sortOrder = joFilters.sortOrder === "desc" ? "asc" : "desc";
@@ -53,17 +68,11 @@ function clearAllJoCols() {
   renderJournal(true);
 }
 
-function toggleJoColsMenu(e) {
-  if (e) e.stopPropagation();
-  const menu = document.getElementById("joColsDrop");
-  if (menu) menu.classList.toggle("hidden");
-}
-
 function toggleMobileMoreOps(e, prefix) {
   if (e) e.stopPropagation();
   const p = prefix || "home";
-  const box = document.getElementById(`opMoreMob_${p}`) || document.getElementById("opMoreMob");
-  const btn = document.getElementById(`btnMoreMob_${p}`) || document.getElementById("btnMoreMob");
+  const box = document.getElementById(`opMoreMob_${p}`);
+  const btn = document.getElementById(`btnMoreMob_${p}`);
   if (!box) return;
   const willOpen = box.classList.contains("hidden");
   box.classList.toggle("hidden", !willOpen);
@@ -73,15 +82,7 @@ function toggleMobileMoreOps(e, prefix) {
   }
 }
 
-document.addEventListener("click", (e) => {
-  const menu = document.getElementById("joColsDrop");
-  if (menu && !menu.classList.contains("hidden") && !e.target.closest("#joColsWrap")) {
-    menu.classList.add("hidden");
-  }
-});
-
 function getOpButtonsHtml(prefix) {
-  const p = prefix || "home";
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   if (!isMob) {
     return `
@@ -99,24 +100,32 @@ function getOpButtonsHtml(prefix) {
       </div>`;
   }
 
-  return `
-    <div class="op-bar-mob">
-      <div class="op-row-main">
-        <button type="button" class="btn btn-blue" onclick="openModal('kasa')">Каса</button>
-        <button type="button" class="btn btn-blue" onclick="openModal('move')">Переміщення</button>
-        <button type="button" class="btn btn-blue" onclick="openModal('exp')">Витрати</button>
-        <button type="button" id="btnMoreMob_${p}" class="btn btn-blue" onclick="toggleMobileMoreOps(event, '${p}')">Ще ▾</button>
-      </div>
-      <div id="opMoreMob_${p}" class="op-more-grid hidden">
-        <button type="button" class="btn btn-blue" onclick="openModal('buy')">Закупівля</button>
-        <button type="button" class="btn btn-blue" onclick="openModal('salary')">Виплата ЗП</button>
-        <button type="button" class="btn btn-blue" onclick="openModal('transfer')">Передача коштів</button>
-        <button type="button" class="btn btn-blue" onclick="openModal('advance')">Опл. пост.</button>
-        <button type="button" class="btn btn-blue" onclick="openModal('specprice')">Спецціна</button>
-        <button type="button" class="btn btn-blue" onclick="openModal('writeoff')">Списання</button>
-        <button type="button" class="btn btn-blue op-span-2" onclick="openModal('withdraw')">Виведення коштів</button>
-      </div>
+  const p = prefix || "home";
+  const isBottom = typeof getUserMobOpsPos === "function" && getUserMobOpsPos() === "bottom";
+  const barCls = isBottom ? "op-bar-mob op-bar-bottom" : "op-bar-mob";
+
+  const mainRowHtml = `
+    <div class="op-row-main">
+      <button type="button" class="btn btn-blue" onclick="openModal('kasa')">Каса</button>
+      <button type="button" class="btn btn-blue" onclick="openModal('move')">Переміщення</button>
+      <button type="button" class="btn btn-blue" onclick="openModal('exp')">Витрати</button>
+      <button type="button" id="btnMoreMob_${p}" class="btn btn-blue" onclick="toggleMobileMoreOps(event, '${p}')">Ще ▾</button>
     </div>`;
+
+  const moreGridHtml = `
+    <div id="opMoreMob_${p}" class="op-more-grid hidden">
+      <button type="button" class="btn btn-blue" onclick="openModal('buy')">Закупівля</button>
+      <button type="button" class="btn btn-blue" onclick="openModal('salary')">Виплата ЗП</button>
+      <button type="button" class="btn btn-blue" onclick="openModal('transfer')">Передача коштів</button>
+      <button type="button" class="btn btn-blue" onclick="openModal('advance')">Опл. пост.</button>
+      <button type="button" class="btn btn-blue" onclick="openModal('specprice')">Спецціна</button>
+      <button type="button" class="btn btn-blue" onclick="openModal('writeoff')">Списання</button>
+      <button type="button" class="btn btn-blue op-span-2" onclick="openModal('withdraw')">Виведення коштів</button>
+    </div>`;
+
+  return isBottom
+    ? `<div class="${barCls}">${moreGridHtml}${mainRowHtml}</div>`
+    : `<div class="${barCls}">${mainRowHtml}${moreGridHtml}</div>`;
 }
 
 function openJoHeaderFilter(key) {
@@ -193,8 +202,8 @@ function syncJoFilterMasterCbs() {
 }
 
 function resetAllJoFilters() {
-  const prevSort = joFilters.sortOrder || (typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc");
-  joFilters = { dateFrom: "", dateTo: "", exactDate: "", sortOrder: prevSort, cols: {} };
+  const prevSort = joFilters.sortOrder || "desc";
+  joFilters = { dateFrom: "", dateTo: "", exactDate: "", sortOrder: prevSort, cols: {}, _inited: true };
   const stEl = document.getElementById("fStatus");
   if (stEl) stEl.value = "all";
   renderJournal();
