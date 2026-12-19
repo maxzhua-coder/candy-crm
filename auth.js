@@ -169,13 +169,6 @@ function openUserProfileModal() {
   const curPeriod = getUserPeriodPreset();
   const shortPrefs = getUserShortNamesPrefs();
   const mobOpsPos = getUserMobOpsPos();
-  const isAdmin = curUser.role === "admin";
-
-  const adminBlock = isAdmin
-    ? `<hr style="margin:12px 0; border:none; border-top:1px solid #cbd5e1;">
-       <div style="font-size:13px; font-weight:700; color:#475569; margin-bottom:8px;">Адміністрування</div>
-       <button type="button" class="btn btn-blue" style="width:100%;" onclick="closeAppModal(); if(typeof openStartBalanceModal==='function') openStartBalanceModal();">Старт обліку (Початкові залишки)</button>`
-    : "";
 
   const cbRowStyle = "display:flex; align-items:center; gap:8px; padding:4px 0; cursor:pointer; font-size:13.5px; font-weight:400;";
 
@@ -214,8 +207,7 @@ function openUserProfileModal() {
           <option value="top" ${mobOpsPos === "top" ? "selected" : ""}>Зверху екрана</option>
           <option value="bottom" ${mobOpsPos === "bottom" ? "selected" : ""}>Знизу екрана (закріплені)</option>
         </select>
-      </div>
-      ${adminBlock}`,
+      </div>`,
     buttons: [
       {
         text: "Зберегти",
