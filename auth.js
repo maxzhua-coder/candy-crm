@@ -129,7 +129,7 @@ function applyUserMobOpBarLayout() {
 function setupUserHeaderClick() {
   const uEl = document.getElementById("uName");
   if (!uEl || typeof curUser === "undefined" || !curUser) return;
-  uEl.innerText = curUser.display_name || curUser.login || "Користувач";
+  uEl.innerText = curUser.display_name || curUser.username || "Користувач";
   uEl.style.cursor = "pointer";
   uEl.title = "Особисті налаштування";
   uEl.onclick = openUserSettingsModal;
@@ -150,7 +150,7 @@ function openUserSettingsModal() {
   const bodyHtml = `
     <div style="font-size:13.5px;">
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; margin-bottom:12px;">
-        <div><b>Користувач:</b> ${curUser.display_name || curUser.login}</div>
+        <div><b>Користувач:</b> ${curUser.display_name || curUser.username}</div>
         <div style="color:#64748b; font-size:12px; margin-top:2px;">Роль: ${isAdmin ? "Адміністратор" : "Користувач"}</div>
       </div>
 
@@ -288,7 +288,7 @@ async function doLogin() {
     const { data, error } = await db
       .from("users")
       .select("*")
-      .eq("login", loginVal)
+      .eq("username", loginVal)
       .eq("password", passVal)
       .limit(1);
 

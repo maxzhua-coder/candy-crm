@@ -21,6 +21,52 @@ function ensureJoFiltersInit() {
   }
 }
 
+async function setStatus(id, newStatus) {
+  if (newStatus === "deleted") {
+    openConfirmModal({
+      title: "Видалення запису",
+      message: `Перенести запис №${id} у видалені (червоні)?`,
+      okText: "Видалити",
+      cancelText: "Відміна",
+      danger: true,
+      onConfirm: async () => {
+        const { error } = await db.from("journal").update({ status: "deleted" }).eq("id", id);
+        if (error) {
+          showAlertModal("Помилка зміни статусу: " + error.message);
+          return;
+        }
+        loadAll();
+      }
+    });
+    return;
+  }
+
+  const { error } = await db.from("journal").update({ status: newStatus }).eq("id", id);
+  if (error) {
+    showAlertModal("Помилка зміни статусу: " + error.message);
+    return;
+  }
+  loadAll();
+}
+
+function hardDelete(id) {
+  openConfirmModal({
+    title: "Знищення запису назавжди",
+    message: `Ви впевнені, що хочете безповоротно знищити запис №${id}? Цю дію неможливо скасувати.`,
+    okText: "Знищити",
+    cancelText: "Відміна",
+    danger: true,
+    onConfirm: async () => {
+      const { error } = await db.from("journal").delete().eq("id", id);
+      if (error) {
+        showAlertModal("Помилка видалення: " + error.message);
+        return;
+      }
+      loadAll();
+    }
+  });
+}
+
 function openJoTableSettingsModal() {
   const visCols = typeof getJoVisibleCols === "function" ? getJoVisibleCols() : JO_COLS_DEF.map(c => c.key);
   const useShort = typeof shouldUseMobileShort === "function" ? shouldUseMobileShort("jo") : true;
@@ -45,7 +91,7 @@ function openJoTableSettingsModal() {
       <div style="border:1px solid #cbd5e1; border-radius:6px; padding:6px 10px; max-height:260px; overflow-y:auto;">
         <div style="display:flex; gap:12px; margin-bottom:6px; padding-bottom:6px; border-bottom:1px solid #e2e8f0;">
           <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="document.querySelectorAll('.jo-set-col-cb').forEach(cb=>cb.checked=true)">Вибрати усі</button>
-          <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="document.querySelectorAll('.jo-set-col-cb').forEach(cb=>cb.checked=false)">Очистити усі</button>
+          <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="document.querySelectorAll('.jo-set-col-cb').forEach(cb=>cb.checked=false)">Очитити усі</button>
         </div>
         ${colsHtml}
       </div>
@@ -212,7 +258,7 @@ function renderJournal(keepMenuOpen) {
     }
 
     const canEdit = isAdmin || j.status === "draft";
-    const rowClick = canEdit ? `onclick="openEditModal(${j.id})" style="cursor:pointer"` : "";
+    const rowClick = canEdit ? `onclick="openEditOpModal(${j.id})" style="cursor:pointer"` : "";
     const isFlashRow = flashId && String(j.id) === String(flashId);
     const rowClasses = [j.status, isFlashRow ? "jo-row-flash" : ""].filter(Boolean).join(" ");
     const rowAttrId = isFlashRow ? `id="joFlashRowTarget"` : "";
