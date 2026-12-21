@@ -60,6 +60,59 @@ th.sb-sticky-col {
   z-index: 4;
 }
 
+/* Звіт «По днях»: підсумковий рядок дня, розгорнутий стан та клікабельні клітинки */
+tr.daily-summary-row td {
+  font-weight: 700;
+  font-size: 14.5px;
+  background: #ffffff;
+}
+tr.daily-summary-row td.daily-date-cell {
+  background: #ffffff;
+}
+tr.daily-summary-row.is-expanded td {
+  background: #dbeafe !important;
+  color: #0f172a;
+  border-bottom: 2px solid #93c5fd !important;
+}
+tr.daily-summary-row.is-expanded td.daily-date-cell {
+  background: #dbeafe !important;
+  color: #1e3a8a;
+  border-bottom: 2px solid #93c5fd !important;
+}
+tr.daily-summary-row.is-expanded td.daily-span-cell {
+  background: #ffffff !important;
+  border-bottom: 1px solid #000 !important;
+}
+td.daily-cell-clickable {
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+@media (hover: hover) {
+  td.daily-cell-clickable:hover {
+    filter: brightness(0.95);
+    text-decoration: underline;
+  }
+}
+.daily-ord-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #1e293b;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.daily-ord-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .op-bar-mob { margin-bottom: 12px; }
 .op-row-main { display: grid; grid-template-columns: 1fr 1.45fr 1fr 0.85fr; gap: 5px; }
 .op-row-main .btn { width: 100%; padding: 10px 4px; font-size: 12.5px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
