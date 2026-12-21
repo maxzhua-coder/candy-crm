@@ -20,13 +20,17 @@ function getStartBalanceConfig() {
     const raw = localStorage.getItem("candy_start_balance_v1");
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") return parsed;
+      if (parsed && typeof parsed === "object") {
+        if (!parsed.userParity) parsed.userParity = {};
+        return parsed;
+      }
     }
   } catch (e) {}
   return {
     startDate: "",
     outlets: {},
     wallets: {},
+    userParity: {},
     suppliers: {},
     monthlyExpenses: {}
   };
@@ -155,7 +159,7 @@ function renderStartBalanceTab() {
     : `<div class="sub-actions"><button type="button" class="btn btn-green" onclick="saveStartBalanceFromPage(false)">Готово</button><button type="button" class="btn btn-gray" onclick="cancelEditStartBalance()">Відміна</button></div>`;
 
   const dateCellHtml = isEdit
-    ? `<input id="sbStartDate" type="date" onchange="startBalanceDirty=true" style="width:150px;" value="${cfg.startDate || ""}">`
+    ? `<input id="sbStartDate" type="date" onchange="startBalanceDirty=true; this.style.borderColor='';" style="width:150px;" value="${cfg.startDate || ""}">`
     : `<b>${cfg.startDate ? fmtDate(cfg.startDate) : "Не вказано"}</b>`;
 
   const outletRows = (allOutlets || []).map(o => {
@@ -188,6 +192,20 @@ function renderStartBalanceTab() {
     </tr>`;
   }).join("");
 
+  const parityRows = (allUsers || []).map(u => {
+    const val = (cfg.userParity && cfg.userParity[u.display_name]) || 0;
+    if (!isEdit) {
+      return `<tr>
+        <td><b>${u.display_name}</b></td>
+        <td style="${numCellStyle}">${formatSbViewMoney(val)}</td>
+      </tr>`;
+    }
+    return `<tr>
+      <td><b>${u.display_name}</b></td>
+      <td><input class="num-only sb-parity" data-user="${escAttr(u.display_name)}" data-allow-negative="1" style="text-align:right;" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>
+    </tr>`;
+  }).join("");
+
   const supRows = (suppliers || []).map(s => {
     const val = (cfg.suppliers && cfg.suppliers[s.name]) || 0;
     if (!isEdit) {
@@ -207,7 +225,7 @@ function renderStartBalanceTab() {
 
   if (monthlyCats.length === 0) {
     expSectionHtml = `
-      <h4 style="${subTitleStyle}">4. Щомісячні витрати на старті обліку</h4>
+      <h4 style="${subTitleStyle}">5. Щомісячні витрати на старті обліку</h4>
       <p style="font-size:13px; color:#64748b; margin:0 0 10px 0;"><i>Щомісячних статей витрат у довіднику ще не позначено.</i></p>`;
   } else {
     const outletColsTh = activeOutletsList.map(o => `<th style="text-align:center;">${o.name}</th>`).join("");
@@ -223,14 +241,14 @@ function renderStartBalanceTab() {
         if (!isEdit) {
           return `<td style="${numCellStyle}">${formatSbViewMoney(val)}</td>`;
         }
-        return `<td><input class="num-only sb-mexp" data-key="${escAttr(key)}" style="text-align:right; width:95px;" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>`;
+        return `<td><input class="num-only sb-mexp" data-cat="${escAttr(cleanName)}" data-trg="${escAttr(o.name)}" data-key="${escAttr(key)}" style="text-align:right; width:95px;" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>`;
       }).join("");
 
       const genKey = `${cleanName}__Загальні`;
       const genVal = (cfg.monthlyExpenses && cfg.monthlyExpenses[genKey]) || 0;
       const genCell = !isEdit
         ? `<td style="${numCellStyle}">${formatSbViewMoney(genVal)}</td>`
-        : `<td><input class="num-only sb-mexp" data-key="${escAttr(genKey)}" style="text-align:right; width:95px;" oninput="startBalanceDirty=true" value="${fmtEditNum(genVal)}"></td>`;
+        : `<td><input class="num-only sb-mexp" data-cat="${escAttr(cleanName)}" data-trg="Загальні" data-key="${escAttr(genKey)}" style="text-align:right; width:95px;" oninput="startBalanceDirty=true" value="${fmtEditNum(genVal)}"></td>`;
 
       return `<tr>
         <td class="sb-sticky-col"><b>${cleanName}</b></td>
@@ -241,7 +259,7 @@ function renderStartBalanceTab() {
     }).join("");
 
     expSectionHtml = `
-      <h4 style="${subTitleStyle}">4. Щомісячні витрати на старті обліку (грн/міс)</h4>
+      <h4 style="${subTitleStyle}">5. Щомісячні витрати на старті обліку (грн/міс)</h4>
       <div style="${scrollWrapStyle}">
         <table class="tbl-compact">
           <tr>
@@ -262,7 +280,7 @@ function renderStartBalanceTab() {
     <div style="${scrollWrapStyle}">
       <table class="tbl-compact">
         <tr>
-          <th>Дата початку обліку (на кінець дня)</th>
+          <th>Дата початку обліку (на кінець дня) <span style="color:#dc2626;">*</span></th>
           <td>${dateCellHtml}</td>
         </tr>
       </table>
@@ -291,7 +309,18 @@ function renderStartBalanceTab() {
       </table>
     </div>
 
-    <h4 style="${subTitleStyle}">3. Сальдо постачальників (+ борг / − аванс)</h4>
+    <h4 style="${subTitleStyle}">3. Початкове сальдо користувачів (для паритету)</h4>
+    <div style="${scrollWrapStyle}">
+      <table class="tbl-compact">
+        <tr>
+          <th>Користувач</th>
+          <th style="${numCellStyle}">Сальдо (+ до виведення / − аванс)</th>
+        </tr>
+        ${parityRows}
+      </table>
+    </div>
+
+    <h4 style="${subTitleStyle}">4. Сальдо постачальників (+ борг / − аванс)</h4>
     <div style="${scrollWrapStyle}">
       <table class="tbl-compact">
         <tr>
@@ -306,21 +335,13 @@ function renderStartBalanceTab() {
   `;
 }
 
-function saveStartBalanceFromPage(silent) {
-  if (!curUser || curUser.role !== "admin") {
-    if (!silent && typeof showAlertModal === "function") {
-      showAlertModal("Доступ дозволено лише адміністратору!", "Немає доступу");
-    }
-    return;
-  }
-
+function collectStartBalanceFormValues() {
   const dateInp = document.getElementById("sbStartDate");
-  if (!dateInp) return;
-
   const newCfg = {
-    startDate: dateInp.value || "",
+    startDate: dateInp ? (dateInp.value || "").trim() : "",
     outlets: {},
     wallets: {},
+    userParity: {},
     suppliers: {},
     monthlyExpenses: {}
   };
@@ -338,6 +359,9 @@ function saveStartBalanceFromPage(silent) {
   document.querySelectorAll(".sb-wallet").forEach(inp => {
     newCfg.wallets[inp.dataset.user] = parseNum(inp.value);
   });
+  document.querySelectorAll(".sb-parity").forEach(inp => {
+    newCfg.userParity[inp.dataset.user] = parseNum(inp.value);
+  });
   document.querySelectorAll(".sb-sup").forEach(inp => {
     newCfg.suppliers[inp.dataset.sup] = parseNum(inp.value);
   });
@@ -345,6 +369,119 @@ function saveStartBalanceFromPage(silent) {
     newCfg.monthlyExpenses[inp.dataset.key] = parseNum(inp.value);
   });
 
+  return newCfg;
+}
+
+function buildStartBalanceWarningsHtml(newCfg) {
+  const blocks = [];
+
+  // 1. Залишки товару на точках
+  const ttKeys = Object.keys(newCfg.outlets || {});
+  if (ttKeys.length > 0) {
+    let anyFilled = false;
+    const missingItems = [];
+    ttKeys.forEach(tt => {
+      const b = Math.abs(+newCfg.outlets[tt].buy || 0);
+      const s = Math.abs(+newCfg.outlets[tt].sell || 0);
+      if (b > 0 || s > 0) anyFilled = true;
+      const missingCols = [];
+      if (b === 0) missingCols.push("закупівля");
+      if (s === 0) missingCols.push("продажні ціни");
+      if (missingCols.length > 0) {
+        missingItems.push(`${tt} — ${missingCols.join(" та ")}`);
+      }
+    });
+    if (!anyFilled) {
+      blocks.push(`<div style="margin-bottom:8px;"><b>1. Залишки товару на точках:</b><br><span style="color:#b45309;">Група не заповнена</span></div>`);
+    } else if (missingItems.length > 0) {
+      blocks.push(`<div style="margin-bottom:8px;"><b>1. Залишки товару на точках (не всі дані заповнено):</b><ul style="margin:4px 0 0 18px; padding:0;">${missingItems.map(x => `<li>${x}</li>`).join("")}</ul></div>`);
+    }
+  }
+
+  // 2. Гроші в гаманцях партнерів
+  const walletKeys = Object.keys(newCfg.wallets || {});
+  if (walletKeys.length > 0) {
+    let anyFilled = false;
+    const missingUsers = [];
+    walletKeys.forEach(u => {
+      const v = Math.abs(+newCfg.wallets[u] || 0);
+      if (v > 0) anyFilled = true;
+      else missingUsers.push(u);
+    });
+    if (!anyFilled) {
+      blocks.push(`<div style="margin-bottom:8px;"><b>2. Гроші в гаманцях партнерів:</b><br><span style="color:#b45309;">Група не заповнена</span></div>`);
+    } else if (missingUsers.length > 0) {
+      blocks.push(`<div style="margin-bottom:8px;"><b>2. Гроші в гаманцях партнерів (не заповнено):</b><br>${missingUsers.join(", ")}</div>`);
+    }
+  }
+
+  // 3. Початкове сальдо користувачів (для паритету)
+  const parityKeys = Object.keys(newCfg.userParity || {});
+  if (parityKeys.length > 0) {
+    let anyFilled = false;
+    const missingParity = [];
+    parityKeys.forEach(u => {
+      const v = Math.abs(+newCfg.userParity[u] || 0);
+      if (v > 0) anyFilled = true;
+      else missingParity.push(u);
+    });
+    if (!anyFilled) {
+      blocks.push(`<div style="margin-bottom:8px;"><b>3. Початкове сальдо користувачів (паритет):</b><br><span style="color:#b45309;">Група не заповнена</span></div>`);
+    } else if (missingParity.length > 0) {
+      blocks.push(`<div style="margin-bottom:8px;"><b>3. Початкове сальдо користувачів (не заповнено):</b><br>${missingParity.join(", ")}</div>`);
+    }
+  }
+
+  // 4. Сальдо постачальників
+  const supKeys = Object.keys(newCfg.suppliers || {});
+  if (supKeys.length > 0) {
+    let anyFilled = false;
+    const missingSups = [];
+    supKeys.forEach(s => {
+      const v = Math.abs(+newCfg.suppliers[s] || 0);
+      if (v > 0) anyFilled = true;
+      else missingSups.push(s);
+    });
+    if (!anyFilled) {
+      blocks.push(`<div style="margin-bottom:8px;"><b>4. Сальдо постачальників:</b><br><span style="color:#b45309;">Група не заповнена</span></div>`);
+    } else if (missingSups.length > 0) {
+      blocks.push(`<div style="margin-bottom:8px;"><b>4. Сальдо постачальників (не заповнено):</b><br>${missingSups.join(", ")}</div>`);
+    }
+  }
+
+  // 5. Щомісячні витрати на старті обліку
+  const mexpKeys = Object.keys(newCfg.monthlyExpenses || {});
+  if (mexpKeys.length > 0) {
+    let anyFilled = false;
+    const byCat = {};
+    mexpKeys.forEach(k => {
+      const v = Math.abs(+newCfg.monthlyExpenses[k] || 0);
+      if (v > 0) anyFilled = true;
+      const parts = k.split("__");
+      const catName = parts[0] || k;
+      const trgName = parts[1] || "";
+      if (!byCat[catName]) byCat[catName] = [];
+      if (v === 0 && trgName) byCat[catName].push(trgName);
+    });
+    if (!anyFilled) {
+      blocks.push(`<div style="margin-bottom:4px;"><b>5. Щомісячні витрати на старті обліку:</b><br><span style="color:#b45309;">Група не заповнена</span></div>`);
+    } else {
+      const missingExpLines = [];
+      Object.keys(byCat).forEach(catName => {
+        if (byCat[catName].length > 0) {
+          missingExpLines.push(`${catName} — ${byCat[catName].join(", ")}`);
+        }
+      });
+      if (missingExpLines.length > 0) {
+        blocks.push(`<div style="margin-bottom:4px;"><b>5. Щомісячні витрати (не всі колонки заповнено):</b><ul style="margin:4px 0 0 18px; padding:0;">${missingExpLines.map(x => `<li>${x}</li>`).join("")}</ul></div>`);
+      }
+    }
+  }
+
+  return blocks.join("");
+}
+
+function finalizeSaveStartBalance(newCfg, silent) {
   saveStartBalanceConfig(newCfg);
   editStartBalanceMode = false;
   startBalanceDirty = false;
@@ -356,6 +493,69 @@ function saveStartBalanceFromPage(silent) {
   if (!silent && typeof showAlertModal === "function") {
     showAlertModal("Початкові залишки та налаштування старту обліку збережено", "Збережено");
   }
+}
+
+function saveStartBalanceFromPage(silent) {
+  if (!curUser || curUser.role !== "admin") {
+    if (!silent && typeof showAlertModal === "function") {
+      showAlertModal("Доступ дозволено лише адміністратору!", "Немає доступу");
+    }
+    return;
+  }
+
+  const dateInp = document.getElementById("sbStartDate");
+  if (!dateInp) return;
+
+  const newCfg = collectStartBalanceFormValues();
+
+  // Обов'язкова перевірка дати початку обліку
+  if (!newCfg.startDate) {
+    dateInp.style.borderColor = "#dc2626";
+    if (typeof showAlertModal === "function") {
+      showAlertModal("Обов'язково вкажіть дату початку обліку!", "Не вказано дату");
+    }
+    dateInp.focus();
+    return;
+  }
+
+  if (silent) {
+    finalizeSaveStartBalance(newCfg, true);
+    return;
+  }
+
+  const warningsHtml = buildStartBalanceWarningsHtml(newCfg);
+  if (warningsHtml && typeof openAppModal === "function") {
+    openAppModal({
+      title: "Перевірте заповнення старту обліку",
+      maxWidth: "520px",
+      bodyHtml: `
+        <div style="font-size:13.5px; line-height:1.45; color:#1e293b;">
+          ${warningsHtml}
+          <div style="margin-top:10px; padding-top:8px; border-top:1px solid #e2e8f0; font-weight:600;">
+            Зберегти дані у поточному вигляді?
+          </div>
+        </div>`,
+      buttons: [
+        {
+          text: "Так, зберегти",
+          type: "green",
+          primary: true,
+          onClick: () => {
+            closeAppModal();
+            finalizeSaveStartBalance(newCfg, false);
+          }
+        },
+        {
+          text: "Повернутись",
+          type: "gray",
+          onClick: closeAppModal
+        }
+      ]
+    });
+    return;
+  }
+
+  finalizeSaveStartBalance(newCfg, false);
 }
 
 function openStartBalanceModal() {
