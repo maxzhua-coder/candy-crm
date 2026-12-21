@@ -49,101 +49,15 @@ tr.deleted { background: #fee2e2; color: #991b1b; }
 .tbl-compact select { width: auto; }
 .sub-actions { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 
-.sb-page-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 14px;
-  margin-bottom: 14px;
-  align-items: start;
-}
-.sb-section-box {
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  padding: 12px;
-}
-.sb-section-title {
-  margin: 0 0 8px 0;
-  font-size: 14.5px;
-  font-weight: 700;
-  color: #1e3a8a;
-}
-.sb-table {
-  width: 100%;
-  border-collapse: collapse;
-  background: #fff;
-  font-size: 13px;
-}
-.sb-table th, .sb-table td {
-  padding: 6px 8px;
-  border: 1px solid #cbd5e1;
-}
-.sb-table th {
-  background: #f1f5f9;
-  font-weight: 700;
-  color: #334155;
-}
-.sb-inp {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 6px 8px;
-  margin: 0;
-  border: 1px solid #cbd5e1;
-  border-radius: 5px;
-  font-size: 13.5px;
-  text-align: right;
-  background: #fff;
-}
-.sb-inp:focus {
-  outline: none;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
-}
-.sb-mexp-wrap {
-  width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background: #fff;
-}
-.sb-mexp-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.sb-mexp-table th, .sb-mexp-table td {
-  padding: 6px 8px;
-  border: 1px solid #cbd5e1;
-  white-space: nowrap;
-}
-.sb-mexp-table th {
-  background: #f1f5f9;
-  font-weight: 700;
-  text-align: center;
-}
-.sb-mexp-sticky {
+.sb-sticky-col {
   position: sticky;
   left: 0;
-  z-index: 4;
+  z-index: 3;
   background: #fff;
-  text-align: left !important;
-  min-width: 165px;
-  max-width: 230px;
-  white-space: normal !important;
 }
-.sb-mexp-table th.sb-mexp-sticky {
-  background: #f1f5f9;
-  z-index: 5;
-}
-@media (max-width: 700px) {
-  .sb-page-grid {
-    grid-template-columns: 1fr;
-  }
-  .sb-mexp-sticky {
-    min-width: 140px;
-    max-width: 175px;
-  }
+th.sb-sticky-col {
+  background: #f8fafc;
+  z-index: 4;
 }
 
 .op-bar-mob { margin-bottom: 12px; }

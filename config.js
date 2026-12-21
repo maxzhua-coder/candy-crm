@@ -6,6 +6,7 @@ let curUser = null, outlets = [], allOutlets = [], outletPrices = [], sellers = 
 let hasLoadedJournalOnce = false;
 let lastKnownMaxJournalId = 0;
 let newlyAddedJournalIds = new Set();
+let editStartBalanceMode = false;
 let startBalanceDirty = false;
 
 function fmtDate(d) {
@@ -86,15 +87,51 @@ function validateOpDateRules(opDate, onSuccess) {
   }
 }
 
+function resolveCatCalcMode(c) {
+  if (!c) return "once";
+  if (typeof getExpenseCalcMode === "function") {
+    return getExpenseCalcMode(c);
+  }
+  if (c.calc_mode === "avg3" || c.calc_mode === "last1" || c.calc_mode === "once") {
+    return c.calc_mode;
+  }
+  if (c.id) {
+    const saved = localStorage.getItem("candy_exp_mode_" + c.id);
+    if (saved === "avg3" || saved === "last1" || saved === "once") return saved;
+  }
+  return "once";
+}
+
 function getMonthlyExpenseCatsList() {
   const sourceList = (typeof fullExpensesCache !== "undefined" && Array.isArray(fullExpensesCache) && fullExpensesCache.length > 0)
     ? fullExpensesCache
     : ((typeof expenseCategories !== "undefined" && Array.isArray(expenseCategories)) ? expenseCategories : []);
 
   return sourceList
-    .filter(c => c && c.is_active !== false && (c.calc_mode === "avg3" || c.calc_mode === "last1"))
+    .filter(c => {
+      if (!c || c.is_active === false) return false;
+      const mode = resolveCatCalcMode(c);
+      return mode === "avg3" || mode === "last1";
+    })
     .slice()
     .sort((a, b) => (a.group_name || "Інші витрати").localeCompare(b.group_name || "Інші витрати", "uk") || (a.name || "").localeCompare(b.name || "", "uk"));
+}
+
+function startEditStartBalance() {
+  editStartBalanceMode = true;
+  startBalanceDirty = false;
+  if (typeof renderSettings === "function") renderSettings();
+}
+
+function cancelEditStartBalance() {
+  editStartBalanceMode = false;
+  startBalanceDirty = false;
+  if (typeof renderSettings === "function") renderSettings();
+}
+
+function formatSbViewMoney(val) {
+  const n = +val || 0;
+  return fmtEditNum(n) + " грн";
 }
 
 function renderStartBalanceTab() {
@@ -102,168 +139,170 @@ function renderStartBalanceTab() {
     return `<p style="color:#dc2626; font-weight:600;">Доступ дозволено лише адміністратору!</p>`;
   }
 
+  if (typeof fullExpensesCache !== "undefined" && fullExpensesCache === null && typeof syncExpensesCache === "function") {
+    syncExpensesCache();
+  }
+
   const cfg = getStartBalanceConfig();
-  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const isEdit = !!editStartBalanceMode;
   const activeOutletsList = (outlets || []).slice().sort((a, b) => a.id - b.id);
+  const scrollWrapStyle = "overflow-x:auto; max-width:100%; margin-bottom:16px;";
+  const subTitleStyle = "margin:14px 0 6px 0; font-size:14px; font-weight:700; color:#1e293b;";
+  const numCellStyle = "text-align:right;";
+
+  const actionsHtml = !isEdit
+    ? `<div class="sub-actions"><button type="button" class="btn btn-blue" onclick="startEditStartBalance()">Редагувати таблицю</button></div>`
+    : `<div class="sub-actions"><button type="button" class="btn btn-green" onclick="saveStartBalanceFromPage(false)">Готово</button><button type="button" class="btn btn-gray" onclick="cancelEditStartBalance()">Відміна</button></div>`;
+
+  const dateCellHtml = isEdit
+    ? `<input id="sbStartDate" type="date" onchange="startBalanceDirty=true" style="width:150px;" value="${cfg.startDate || ""}">`
+    : `<b>${cfg.startDate ? fmtDate(cfg.startDate) : "Не вказано"}</b>`;
 
   const outletRows = (allOutlets || []).map(o => {
     const cur = (cfg.outlets && cfg.outlets[o.name]) || { buy: 0, sell: 0 };
-    return `
-      <tr>
-        <td style="font-weight:600;">${o.name}</td>
-        <td style="padding:4px;"><input class="num-only sb-inp sb-tt-buy" data-tt="${escAttr(o.name)}" oninput="startBalanceDirty=true" value="${fmtEditNum(cur.buy)}"></td>
-        <td style="padding:4px;"><input class="num-only sb-inp sb-tt-sell" data-tt="${escAttr(o.name)}" oninput="startBalanceDirty=true" value="${fmtEditNum(cur.sell)}"></td>
+    if (!isEdit) {
+      return `<tr>
+        <td><b>${o.name}</b></td>
+        <td style="${numCellStyle}">${formatSbViewMoney(cur.buy)}</td>
+        <td style="${numCellStyle}">${formatSbViewMoney(cur.sell)}</td>
       </tr>`;
+    }
+    return `<tr>
+      <td><b>${o.name}</b></td>
+      <td><input class="num-only sb-tt-buy" data-tt="${escAttr(o.name)}" style="text-align:right;" oninput="startBalanceDirty=true" value="${fmtEditNum(cur.buy)}"></td>
+      <td><input class="num-only sb-tt-sell" data-tt="${escAttr(o.name)}" style="text-align:right;" oninput="startBalanceDirty=true" value="${fmtEditNum(cur.sell)}"></td>
+    </tr>`;
   }).join("");
 
   const walletRows = (allUsers || []).map(u => {
     const val = (cfg.wallets && cfg.wallets[u.display_name]) || 0;
-    return `
-      <tr>
-        <td style="font-weight:600;">${u.display_name}</td>
-        <td style="padding:4px;"><input class="num-only sb-inp sb-wallet" data-user="${escAttr(u.display_name)}" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>
+    if (!isEdit) {
+      return `<tr>
+        <td><b>${u.display_name}</b></td>
+        <td style="${numCellStyle}">${formatSbViewMoney(val)}</td>
       </tr>`;
+    }
+    return `<tr>
+      <td><b>${u.display_name}</b></td>
+      <td><input class="num-only sb-wallet" data-user="${escAttr(u.display_name)}" style="text-align:right;" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>
+    </tr>`;
   }).join("");
 
   const supRows = (suppliers || []).map(s => {
     const val = (cfg.suppliers && cfg.suppliers[s.name]) || 0;
-    return `
-      <tr>
-        <td style="font-weight:600;">${s.name}</td>
-        <td style="padding:4px;"><input class="num-only sb-inp sb-sup" data-sup="${escAttr(s.name)}" data-allow-negative="1" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>
+    if (!isEdit) {
+      return `<tr>
+        <td><b>${s.name}</b></td>
+        <td style="${numCellStyle}">${formatSbViewMoney(val)}</td>
       </tr>`;
+    }
+    return `<tr>
+      <td><b>${s.name}</b></td>
+      <td><input class="num-only sb-sup" data-sup="${escAttr(s.name)}" data-allow-negative="1" style="text-align:right;" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>
+    </tr>`;
   }).join("");
 
   const monthlyCats = getMonthlyExpenseCatsList();
-
   let expSectionHtml = "";
+
   if (monthlyCats.length === 0) {
     expSectionHtml = `
-      <div class="sb-section-box" style="margin-bottom:14px;">
-        <h4 class="sb-section-title">4. Щомісячні витрати на старті обліку (грн/міс)</h4>
-        <p style="font-size:12.5px; color:#64748b; margin:0;"><i>Щомісячних статей витрат у довіднику ще не позначено.</i></p>
-      </div>`;
+      <h4 style="${subTitleStyle}">4. Щомісячні витрати на старті обліку</h4>
+      <p style="font-size:13px; color:#64748b; margin:0 0 10px 0;"><i>Щомісячних статей витрат у довіднику ще не позначено.</i></p>`;
   } else {
-    const outletColsTh = activeOutletsList.map(o => `<th style="min-width:110px;">${o.name}</th>`).join("");
+    const outletColsTh = activeOutletsList.map(o => `<th style="text-align:center;">${o.name}</th>`).join("");
     const expRowsHtml = monthlyCats.map(cat => {
       const cleanName = (cat.name || "").trim();
-      const modeBadge = cat.calc_mode === "last1"
-        ? `<span style="display:inline-block; font-size:11px; background:#e0e7ff; color:#1e40af; padding:1px 5px; border-radius:4px; margin-left:4px;">Ост. міс.</span>`
-        : `<span style="display:inline-block; font-size:11px; background:#fef3c7; color:#92400e; padding:1px 5px; border-radius:4px; margin-left:4px;">Сер. 3 міс.</span>`;
+      const mode = resolveCatCalcMode(cat);
+      const modeTxt = mode === "last1" ? "Ост. міс." : "3 міс.";
+      const modeColor = mode === "last1" ? "#1d4ed8" : "#15803d";
 
       const outletCells = activeOutletsList.map(o => {
         const key = `${cleanName}__${o.name}`;
         const val = (cfg.monthlyExpenses && cfg.monthlyExpenses[key]) || 0;
-        return `<td style="padding:4px;"><input class="num-only sb-inp sb-mexp" data-key="${escAttr(key)}" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>`;
+        if (!isEdit) {
+          return `<td style="${numCellStyle}">${formatSbViewMoney(val)}</td>`;
+        }
+        return `<td><input class="num-only sb-mexp" data-key="${escAttr(key)}" style="text-align:right; width:95px;" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>`;
       }).join("");
 
       const genKey = `${cleanName}__Загальні`;
       const genVal = (cfg.monthlyExpenses && cfg.monthlyExpenses[genKey]) || 0;
-      const genCell = `<td style="padding:4px; background:#fefce8;"><input class="num-only sb-inp sb-mexp" data-key="${escAttr(genKey)}" oninput="startBalanceDirty=true" value="${fmtEditNum(genVal)}"></td>`;
+      const genCell = !isEdit
+        ? `<td style="${numCellStyle}">${formatSbViewMoney(genVal)}</td>`
+        : `<td><input class="num-only sb-mexp" data-key="${escAttr(genKey)}" style="text-align:right; width:95px;" oninput="startBalanceDirty=true" value="${fmtEditNum(genVal)}"></td>`;
 
-      return `
-        <tr>
-          <td class="sb-mexp-sticky"><b>${cleanName}</b>${modeBadge}</td>
-          ${outletCells}
-          ${genCell}
-        </tr>`;
+      return `<tr>
+        <td class="sb-sticky-col"><b>${cleanName}</b></td>
+        <td style="text-align:center; font-size:12px; font-weight:600; color:${modeColor};">${modeTxt}</td>
+        ${outletCells}
+        ${genCell}
+      </tr>`;
     }).join("");
 
     expSectionHtml = `
-      <div class="sb-section-box" style="margin-bottom:14px;">
-        <h4 class="sb-section-title">4. Щомісячні витрати на старті обліку (грн/міс)</h4>
-        <p style="font-size:12.5px; color:#475569; margin:0 0 10px 0;">
-          Вкажіть орієнтовну місячну суму до старту обліку для кожної точки (або в колонку «Загальні», якщо витрата ділиться порівну на всі точки). У звіті «По днях» ці суми плавно заміняться реальними проведеними витратами з ЖО.
-        </p>
-        <div class="sb-mexp-wrap">
-          <table class="sb-mexp-table">
-            <thead>
-              <tr>
-                <th class="sb-mexp-sticky">Стаття витрат</th>
-                ${outletColsTh}
-                <th style="min-width:115px; background:#fef9c3; color:#854d0e;">Загальні</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${expRowsHtml}
-            </tbody>
-          </table>
-        </div>
+      <h4 style="${subTitleStyle}">4. Щомісячні витрати на старті обліку (грн/міс)</h4>
+      <div style="${scrollWrapStyle}">
+        <table class="tbl-compact">
+          <tr>
+            <th class="sb-sticky-col">Стаття витрат</th>
+            <th style="text-align:center;">Режим</th>
+            ${outletColsTh}
+            <th style="text-align:center;">Загальні</th>
+          </tr>
+          ${expRowsHtml}
+        </table>
       </div>`;
   }
 
   return `
-    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px; border-bottom:1px solid #e2e8f0; padding-bottom:10px;">
-      <div>
-        <h3 style="margin:0; font-size:17px; color:#1e293b;">🔒 Старт обліку (Початкові залишки)</h3>
-        <div style="font-size:12.5px; color:#64748b; margin-top:2px;">Базова точка відліку залишків товару, грошей, боргів та щомісячних витрат</div>
-      </div>
-      ${isMob ? `<button type="button" class="btn btn-gray" style="padding:6px 10px; font-size:12.5px;" onclick="showSetTab('stUsers')">← До списку довідників</button>` : ""}
+    <h3 style="margin-top:0; margin-bottom:8px">Старт обліку</h3>
+    ${actionsHtml}
+
+    <div style="${scrollWrapStyle}">
+      <table class="tbl-compact">
+        <tr>
+          <th>Дата початку обліку (на кінець дня)</th>
+          <td>${dateCellHtml}</td>
+        </tr>
+      </table>
     </div>
 
-    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; background:#eff6ff; padding:12px; border-radius:8px; border:1px solid #bfdbfe;">
-      <div>
-        <label for="sbStartDate" style="margin:0; font-weight:700; color:#1e3a8a; font-size:14px;">Дата початку обліку в додатку (на кінець дня):</label>
-        <div style="font-size:12px; color:#3b82f6; margin-top:2px;">Операції в ЖО дозволяється вносити починаючи з наступного дня після цієї дати</div>
-      </div>
-      <div style="width:175px;">
-        <input id="sbStartDate" type="date" onchange="startBalanceDirty=true" style="width:100%; box-sizing:border-box; padding:7px 9px; border:1px solid #93c5fd; border-radius:6px; font-size:14px; font-weight:600;" value="${cfg.startDate || ""}">
-      </div>
+    <h4 style="${subTitleStyle}">1. Залишки товару на точках</h4>
+    <div style="${scrollWrapStyle}">
+      <table class="tbl-compact">
+        <tr>
+          <th>Точка</th>
+          <th style="${numCellStyle}">Закупівля</th>
+          <th style="${numCellStyle}">Прод. ціни</th>
+        </tr>
+        ${outletRows}
+      </table>
     </div>
 
-    <div class="sb-page-grid">
-      <div class="sb-section-box">
-        <h4 class="sb-section-title">1. Залишки товару на точках (грн)</h4>
-        <table class="sb-table">
-          <thead>
-            <tr>
-              <th>Точка</th>
-              <th style="width:115px; text-align:right;">Закупівля</th>
-              <th style="width:115px; text-align:right;">Прод. ціни</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${outletRows || `<tr><td colspan="3" style="color:#64748b;">Немає точок</td></tr>`}
-          </tbody>
-        </table>
-      </div>
+    <h4 style="${subTitleStyle}">2. Гроші в гаманцях партнерів</h4>
+    <div style="${scrollWrapStyle}">
+      <table class="tbl-compact">
+        <tr>
+          <th>Користувач</th>
+          <th style="${numCellStyle}">Залишок</th>
+        </tr>
+        ${walletRows}
+      </table>
+    </div>
 
-      <div class="sb-section-box">
-        <h4 class="sb-section-title">2. Гроші в гаманцях партнерів (грн)</h4>
-        <table class="sb-table">
-          <thead>
-            <tr>
-              <th>Користувач</th>
-              <th style="width:130px; text-align:right;">Залишок, грн</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${walletRows || `<tr><td colspan="2" style="color:#64748b;">Немає користувачів</td></tr>`}
-          </tbody>
-        </table>
-      </div>
-
-      <div class="sb-section-box">
-        <h4 class="sb-section-title">3. Сальдо постачальників (+ борг / − аванс)</h4>
-        <table class="sb-table">
-          <thead>
-            <tr>
-              <th>Постачальник</th>
-              <th style="width:130px; text-align:right;">Сальдо, грн</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${supRows || `<tr><td colspan="2" style="color:#64748b;">Немає постачальників</td></tr>`}
-          </tbody>
-        </table>
-      </div>
+    <h4 style="${subTitleStyle}">3. Сальдо постачальників (+ борг / − аванс)</h4>
+    <div style="${scrollWrapStyle}">
+      <table class="tbl-compact">
+        <tr>
+          <th>Постачальник</th>
+          <th style="${numCellStyle}">Сальдо</th>
+        </tr>
+        ${supRows}
+      </table>
     </div>
 
     ${expSectionHtml}
-
-    <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:flex-start; padding-top:4px;">
-      <button type="button" class="btn btn-green" style="padding:10px 18px; font-size:14px;" onclick="saveStartBalanceFromPage(false)">Зберегти старт обліку</button>
-    </div>
   `;
 }
 
@@ -307,8 +346,10 @@ function saveStartBalanceFromPage(silent) {
   });
 
   saveStartBalanceConfig(newCfg);
+  editStartBalanceMode = false;
   startBalanceDirty = false;
 
+  if (typeof renderSettings === "function") renderSettings();
   if (typeof renderDashboard === "function") renderDashboard();
   if (typeof renderCalc === "function") renderCalc();
 

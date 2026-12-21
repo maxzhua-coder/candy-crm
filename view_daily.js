@@ -141,6 +141,18 @@ function isSpecPriceInKasa(j) {
   return comm.includes("[В касі]");
 }
 
+function getDailyCatMode(c) {
+  if (!c) return "once";
+  if (typeof resolveCatCalcMode === "function") return resolveCatCalcMode(c);
+  if (typeof getExpenseCalcMode === "function") return getExpenseCalcMode(c);
+  if (c.calc_mode === "avg3" || c.calc_mode === "last1" || c.calc_mode === "once") return c.calc_mode;
+  if (c.id) {
+    const saved = localStorage.getItem("candy_exp_mode_" + c.id);
+    if (saved === "avg3" || saved === "last1" || saved === "once") return saved;
+  }
+  return "once";
+}
+
 let lastCalculatedDailyMap = {};
 
 function openDailyOutletDetailsModal(dateStr, ttName) {
@@ -218,7 +230,7 @@ function renderDailyReport() {
 
   const catModeMap = {};
   allCats.forEach(c => {
-    if (c && c.name) catModeMap[c.name.trim()] = c.calc_mode || "once";
+    if (c && c.name) catModeMap[c.name.trim()] = getDailyCatMode(c);
   });
 
   const activeOutletsList = (outlets || []).slice().sort((a, b) => a.id - b.id);
@@ -369,26 +381,23 @@ function renderDailyReport() {
       }
     });
 
-    // Розрахунок щомісячних витрат ('last1' та 'avg3') по кожній точці та загальних
     const getMonthTotalForCatAndTarget = (targetYm, cleanCatName, trg) => {
       const key = `${cleanCatName}__${trg}`;
       const startVal = (sb.monthlyExpenses && sb.monthlyExpenses[key] !== undefined)
         ? (+sb.monthlyExpenses[key] || 0)
         : 0;
 
-      // Якщо місяць був ДО місяця початку обліку в додатку — підставляємо стартову суму
       if (startYm && targetYm < startYm) {
         return startVal;
       }
 
-      // Інакше беремо чистий факт проведених витрат за цей місяць (навіть якщо 0)
       return (monthlyFactByYm[targetYm] && monthlyFactByYm[targetYm][key])
         ? (+monthlyFactByYm[targetYm][key] || 0)
         : 0;
     };
 
     allCats.forEach(cat => {
-      const mode = cat.calc_mode || "once";
+      const mode = getDailyCatMode(cat);
       if (cat.is_active === false || (mode !== "avg3" && mode !== "last1")) return;
 
       const cleanCatName = (cat.name || "").trim();
@@ -399,12 +408,10 @@ function renderDailyReport() {
         let monthNormGen = 0;
 
         if (isClosedMonth) {
-          // Закритий місяць (настало 1-ше число наступного місяця): беремо чистий факт за цей місяць
           const ttKey = `${cleanCatName}__${o.name}`;
           monthNormTt = (monthlyFactByYm[ym] && monthlyFactByYm[ym][ttKey]) ? (+monthlyFactByYm[ym][ttKey] || 0) : 0;
           monthNormGen = (monthlyFactByYm[ym] && monthlyFactByYm[ym][genKey]) ? (+monthlyFactByYm[ym][genKey] || 0) : 0;
         } else {
-          // Поточний (незакритий) місяць: плановий розрахунок за M-1 (для last1) або (M-3 + M-2 + M-1)/3 (для avg3)
           if (mode === "last1") {
             const prev1 = getPrevMonthsList(ym, 1)[0];
             monthNormTt = getMonthTotalForCatAndTarget(prev1, cleanCatName, o.name);
@@ -424,7 +431,7 @@ function renderDailyReport() {
           perOutlet[o.name].expenses += dailyShare;
           const modeLabel = isClosedMonth
             ? "факт міс."
-            : (mode === "last1" ? "ост. міс." : "сер. 3 міс.");
+            : (mode === "last1" ? "ост. міс." : "3 міс.");
           perOutlet[o.name].expDetails.push({
             label: `${cleanCatName} (${modeLabel})`,
             amount: dailyShare
