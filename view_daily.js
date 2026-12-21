@@ -16,31 +16,122 @@ const DAILY_COLS_DEF = [
   { key: "totalAssets", label: "Залишок + гроші в гаманцях", title: "Залишок +<br>гроші в гаманцях" }
 ];
 
+function getDailyColsOrder() {
+  const defaultKeys = DAILY_COLS_DEF.map(c => c.key);
+  try {
+    const saved = JSON.parse(localStorage.getItem("candy_daily_cols_order"));
+    if (Array.isArray(saved) && saved.length > 0) {
+      const valid = saved.filter(k => defaultKeys.includes(k));
+      defaultKeys.forEach(k => {
+        if (!valid.includes(k)) valid.push(k);
+      });
+      return valid;
+    }
+  } catch (e) {}
+  return defaultKeys;
+}
+
 function getDailyVisibleCols() {
+  const defaultKeys = DAILY_COLS_DEF.map(c => c.key);
   try {
     const saved = JSON.parse(localStorage.getItem("candy_daily_cols"));
-    if (Array.isArray(saved) && saved.length > 0) return saved;
+    if (Array.isArray(saved) && saved.length > 0) {
+      const valid = saved.filter(k => defaultKeys.includes(k));
+      if (valid.length > 0) return valid;
+    }
   } catch (e) {}
-  return DAILY_COLS_DEF.map(c => c.key);
+  return defaultKeys;
+}
+
+function getOrderedDailyActiveCols() {
+  const order = getDailyColsOrder();
+  const visSet = new Set(getDailyVisibleCols());
+  const map = {};
+  DAILY_COLS_DEF.forEach(c => { map[c.key] = c; });
+  const res = order.filter(k => visSet.has(k) && map[k]).map(k => map[k]);
+  if (res.length === 0 && map.profit) return [map.profit];
+  return res;
+}
+
+let dailySettingsDraftOrder = [];
+
+function renderDailySettingsRows() {
+  const listEl = document.getElementById("dailySetColsList");
+  if (!listEl) return;
+
+  const checkedMap = {};
+  listEl.querySelectorAll(".daily-set-col-cb").forEach(cb => {
+    checkedMap[cb.value] = cb.checked;
+  });
+
+  const defMap = {};
+  DAILY_COLS_DEF.forEach(c => { defMap[c.key] = c; });
+
+  const fixedDateRow = `
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 6px; border-bottom:1px solid #e2e8f0; background:#f8fafc; border-radius:4px; margin-bottom:4px;">
+      <div style="display:flex; align-items:center; gap:8px; font-size:14px; font-weight:700; color:#334155;">
+        <input type="checkbox" checked disabled style="width:16px; height:16px; opacity:0.6;">
+        <span>Дата <span style="font-size:11px; font-weight:500; color:#64748b;">(закріплено)</span></span>
+      </div>
+      <span style="font-size:11px; color:#94a3b8; padding-right:4px;">Перший стовпець</span>
+    </div>`;
+
+  const itemsHtml = dailySettingsDraftOrder.map((key, idx) => {
+    const col = defMap[key];
+    if (!col) return "";
+    const isChecked = checkedMap.hasOwnProperty(key) ? checkedMap[key] : true;
+    const isFirst = idx === 0;
+    const isLast = idx === dailySettingsDraftOrder.length - 1;
+    return `
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:5px 4px; border-bottom:1px dashed #e2e8f0;">
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; flex:1; margin:0;">
+          <input type="checkbox" class="daily-set-col-cb" value="${col.key}" style="width:16px; height:16px; cursor:pointer;" ${isChecked ? "checked" : ""}>
+          <span>${col.label}</span>
+        </label>
+        <div style="display:inline-flex; gap:4px; flex-shrink:0;">
+          <button type="button" class="daily-ord-btn" title="Перемістити вище (лівіше)" onclick="moveDailySettingCol(${idx}, -1)" ${isFirst ? "disabled" : ""}>▲</button>
+          <button type="button" class="daily-ord-btn" title="Перемістити нижче (правіше)" onclick="moveDailySettingCol(${idx}, 1)" ${isLast ? "disabled" : ""}>▼</button>
+        </div>
+      </div>`;
+  }).join("");
+
+  listEl.innerHTML = fixedDateRow + itemsHtml;
+}
+
+function moveDailySettingCol(idx, dir) {
+  const targetIdx = idx + dir;
+  if (targetIdx < 0 || targetIdx >= dailySettingsDraftOrder.length) return;
+  const tmp = dailySettingsDraftOrder[idx];
+  dailySettingsDraftOrder[idx] = dailySettingsDraftOrder[targetIdx];
+  dailySettingsDraftOrder[targetIdx] = tmp;
+  renderDailySettingsRows();
+}
+
+function resetDailySettingsDefaults() {
+  dailySettingsDraftOrder = DAILY_COLS_DEF.map(c => c.key);
+  const listEl = document.getElementById("dailySetColsList");
+  if (listEl) {
+    listEl.innerHTML = "";
+    renderDailySettingsRows();
+    listEl.querySelectorAll(".daily-set-col-cb").forEach(cb => { cb.checked = true; });
+  }
+  const shCb = document.getElementById("dailySetShortMob");
+  if (shCb) shCb.checked = true;
 }
 
 function openDailySettingsModal() {
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   const visCols = getDailyVisibleCols();
+  dailySettingsDraftOrder = getDailyColsOrder().slice();
+
   const shortPrefs = typeof getUserShortNamesPrefs === "function"
     ? getUserShortNamesPrefs()
     : { jo: true, daily: true, debts: true, salary: true };
 
-  const colsHtml = DAILY_COLS_DEF.map(c => `
-    <label style="display:flex; align-items:center; gap:8px; padding:5px 4px; cursor:pointer; font-size:14px;">
-      <input type="checkbox" class="daily-set-col-cb" value="${c.key}" style="width:auto;" ${visCols.includes(c.key) ? "checked" : ""}>
-      <span>${c.label}</span>
-    </label>`).join("");
-
   const mobShortHtml = isMob
     ? `<div class="form-group" style="margin-top:12px;">
          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; font-weight:600; background:#f8fafc; padding:8px 10px; border:1px solid #cbd5e1; border-radius:6px;">
-           <input type="checkbox" id="dailySetShortMob" style="width:auto;" ${shortPrefs.daily ? "checked" : ""}>
+           <input type="checkbox" id="dailySetShortMob" style="width:16px; height:16px;" ${shortPrefs.daily ? "checked" : ""}>
            <span>Скорочувати назви точок на телефоні</span>
          </label>
        </div>`
@@ -50,14 +141,13 @@ function openDailySettingsModal() {
     title: "Налаштування звіту «По днях»",
     bodyHtml: `
       <div class="form-group" style="margin-bottom:8px;">
-        <label>Відображувані стовпці</label>
-        <div style="border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; max-height:260px; overflow-y:auto;">
-          <div style="display:flex; gap:8px; margin-bottom:6px;">
-            <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="document.querySelectorAll('.daily-set-col-cb').forEach(cb=>cb.checked=true)">Вибрати усі</button>
-            <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="document.querySelectorAll('.daily-set-col-cb').forEach(cb=>cb.checked=(cb.value==='profit'))">Очистити усі</button>
-          </div>
-          ${colsHtml}
+        <label>Порядок та видимість стовпців</label>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+          <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="document.querySelectorAll('.daily-set-col-cb').forEach(cb=>cb.checked=true)">Вибрати усі</button>
+          <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="document.querySelectorAll('.daily-set-col-cb').forEach(cb=>cb.checked=(cb.value==='profit'))">Очистити усі</button>
+          <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="resetDailySettingsDefaults()">Скинути за замовчуванням</button>
         </div>
+        <div id="dailySetColsList" style="border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; max-height:290px; overflow-y:auto;"></div>
       </div>
       ${mobShortHtml}`,
     buttons: [
@@ -68,6 +158,7 @@ function openDailySettingsModal() {
         onClick: () => {
           const checkedCols = Array.from(document.querySelectorAll(".daily-set-col-cb:checked")).map(cb => cb.value);
           if (checkedCols.length === 0) checkedCols.push("profit");
+          localStorage.setItem("candy_daily_cols_order", JSON.stringify(dailySettingsDraftOrder));
           localStorage.setItem("candy_daily_cols", JSON.stringify(checkedCols));
 
           if (isMob && typeof getUserShortNamesPrefs === "function" && typeof setUserShortNamesPrefs === "function") {
@@ -82,7 +173,16 @@ function openDailySettingsModal() {
         }
       },
       { text: "Відміна", type: "gray", onClick: closeAppModal }
-    ]
+    ],
+    onOpen: () => {
+      renderDailySettingsRows();
+      const listEl = document.getElementById("dailySetColsList");
+      if (listEl) {
+        listEl.querySelectorAll(".daily-set-col-cb").forEach(cb => {
+          cb.checked = visCols.includes(cb.value);
+        });
+      }
+    }
   });
 }
 
@@ -100,6 +200,16 @@ function resetDailyDateFilter() {
 function toggleDailyExpand(dateStr) {
   if (!dateStr) return;
   dailyViewState.expandedDates[dateStr] = !dailyViewState.expandedDates[dateStr];
+  renderDailyReport();
+}
+
+function toggleAllDailyExpand(expandAll) {
+  const dates = Object.keys(lastCalculatedDailyMap || {});
+  if (expandAll) {
+    dates.forEach(d => { dailyViewState.expandedDates[d] = true; });
+  } else {
+    dailyViewState.expandedDates = {};
+  }
   renderDailyReport();
 }
 
@@ -155,6 +265,56 @@ function getDailyCatMode(c) {
 
 let lastCalculatedDailyMap = {};
 
+function openDailyNetworkProfitModal(dateStr) {
+  const dayObj = lastCalculatedDailyMap[dateStr];
+  if (!dayObj) return;
+
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const rowCss = "display:flex; justify-content:space-between; gap:12px; padding:5px 0; border-bottom:1px dashed #e2e8f0; font-size:14px;";
+  const secTitle = "font-weight:700; color:#1e3a8a; margin:10px 0 4px 0; font-size:14px;";
+
+  const ttRowsHtml = (dayObj.perOutlet || []).map(tt => {
+    const pCol = Math.round(tt.profit) < 0 ? "#dc2626" : (Math.round(tt.profit) > 0 ? "#16a34a" : "#0f172a");
+    return `<div style="${rowCss}"><span><b>${tt.name}</b> (каса ${formatDailyInt(tt.kasa)} грн)</span><b style="color:${pCol};">${formatDailyInt(tt.profit)} грн</b></div>`;
+  }).join("");
+
+  const genRowHtml = dayObj.generalExpenses > 0
+    ? `<div style="${rowCss} color:#dc2626;"><span>Загальні разові витрати мережі:</span><b>−${formatDailyInt(dayObj.generalExpenses)} грн</b></div>`
+    : "";
+
+  const totCol = Math.round(dayObj.profit) < 0 ? "#dc2626" : (Math.round(dayObj.profit) > 0 ? "#16a34a" : "#0f172a");
+
+  openAppModal({
+    title: `Заробіток за день — ${fmtDate(dateStr)} (Уся мережа)`,
+    maxWidth: isMob ? "420px" : "460px",
+    bodyHtml: `
+      <div style="${secTitle} margin-top:0;">Заробіток по торгових точках</div>
+      ${ttRowsHtml}
+      ${genRowHtml}
+      <div style="margin-top:12px; padding:10px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px;">
+        <div style="display:flex; justify-content:space-between; font-size:14px; margin-bottom:4px;">
+          <span>Загальна каса мережі:</span>
+          <b>${formatDailyInt(dayObj.kasa)} грн</b>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:14px; margin-bottom:4px;">
+          <span>ЗП продавців:</span>
+          <b>${formatDailyInt(dayObj.zp)} грн</b>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:14px; margin-bottom:6px;">
+          <span>Витрати дня:</span>
+          <b>${formatDailyInt(dayObj.expenses)} грн</b>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:15px; border-top:1px solid #cbd5e1; padding-top:6px;">
+          <span><b>Чистий заробіток мережі:</b></span>
+          <b style="color:${totCol};">${formatDailyInt(dayObj.profit)} грн</b>
+        </div>
+      </div>`,
+    buttons: [
+      { text: "Закрити", type: "gray", primary: true, onClick: closeAppModal }
+    ]
+  });
+}
+
 function openDailyOutletDetailsModal(dateStr, ttName) {
   const dayObj = lastCalculatedDailyMap[dateStr];
   if (!dayObj) return;
@@ -176,7 +336,7 @@ function openDailyOutletDetailsModal(dateStr, ttName) {
   const profColor = Math.round(tt.profit) < 0 ? "#dc2626" : (Math.round(tt.profit) > 0 ? "#16a34a" : "#0f172a");
 
   openAppModal({
-    title: `${ttName} — ${fmtDate(dateStr)}`,
+    title: `Заробіток за день — ${fmtDate(dateStr)} (${ttName})`,
     maxWidth: isMob ? "420px" : "460px",
     bodyHtml: `
       <div style="${secTitle} margin-top:0;">1. Виторг та валовий дохід</div>
@@ -207,6 +367,42 @@ function openDailyOutletDetailsModal(dateStr, ttName) {
       { text: "Закрити", type: "gray", primary: true, onClick: closeAppModal }
     ]
   });
+}
+
+function openDailyCellDetails(dateStr, outletName, colKey, colTitle) {
+  if (colKey === "profit") {
+    if (!outletName) {
+      openDailyNetworkProfitModal(dateStr);
+    } else {
+      openDailyOutletDetailsModal(dateStr, outletName);
+    }
+    return;
+  }
+
+  const placeTitle = outletName ? outletName : "Уся мережа";
+  const dateFormatted = fmtDate(dateStr);
+
+  openAppModal({
+    title: `${colTitle} — ${dateFormatted} (${placeTitle})`,
+    bodyHtml: `
+      <div style="padding:10px 4px; font-size:14px; color:#334155; line-height:1.5;">
+        Детальна розшифровка показника <b>"${colTitle}"</b> за <b>${dateFormatted}</b> (${placeTitle}) буде додана на наступному етапі.
+      </div>`,
+    buttons: [
+      { text: "Закрити", type: "gray", primary: true, onClick: closeAppModal }
+    ]
+  });
+}
+
+function handleDailySummaryCellClick(event, dateStr, colKey, colTitle) {
+  const isExp = !!dailyViewState.expandedDates[dateStr];
+  if (!isExp) {
+    if (event) event.stopPropagation();
+    toggleDailyExpand(dateStr);
+    return;
+  }
+  if (event) event.stopPropagation();
+  openDailyCellDetails(dateStr, "", colKey, colTitle);
 }
 
 function renderDailyReport() {
@@ -607,9 +803,12 @@ function renderDailyReport() {
     periodProfit += d.profit;
   });
 
-  const visCols = getDailyVisibleCols();
-  const activeNumDefs = DAILY_COLS_DEF.filter(c => visCols.includes(c.key));
+  const activeNumDefs = getOrderedDailyActiveCols();
   const totalColsCount = 1 + activeNumDefs.length;
+
+  const allExpanded = filteredDays.length > 0 && filteredDays.every(d => !!dailyViewState.expandedDates[d.date]);
+  const expandAllIcon = allExpanded ? "⊟" : "⊞";
+  const expandAllTitle = allExpanded ? "Згорнути всі дні" : "Розгорнути всі дні";
 
   const sortIcon = dailyViewState.sortOrder === "desc" ? "↓" : "↑";
   const sortTitle = dailyViewState.sortOrder === "desc" ? "Спочатку нові (натисніть для зміни)" : "Спочатку старі (натисніть для зміни)";
@@ -628,7 +827,7 @@ function renderDailyReport() {
   const tdBase = `${tdPad} ${cellBorder} white-space:nowrap;`;
   const tdNum = `${tdBase} text-align:right;`;
 
-  const dateColW = isMob ? 112 : 124;
+  const dateColW = isMob ? 116 : 128;
   const numColW = isMob ? 88 : 108;
   const tableTotalW = dateColW + activeNumDefs.length * numColW;
 
@@ -668,26 +867,34 @@ function renderDailyReport() {
   } else {
     filteredDays.forEach(day => {
       const isExp = !!dailyViewState.expandedDates[day.date];
-      const arrow = isExp ? "▼" : "▶";
+      const arrow = isExp ? "▴" : "▾";
       const hasGenExpRow = isExp && day.generalExpenses > 0;
       const rowSpanCount = isExp ? (1 + day.perOutlet.length + (hasGenExpRow ? 1 : 0)) : 1;
 
-      const mainRowBg = isExp ? "background:#eff6ff;" : "background:#fff;";
+      const rowCls = `daily-summary-row${isExp ? " is-expanded" : ""}`;
+      const clickCls = isExp ? " daily-cell-clickable" : "";
+
       const mainCells = activeNumDefs.map(c => {
+        const safeColTitle = c.label.replace(/'/g, "\'");
+        const clickAttr = `onclick="handleDailySummaryCellClick(event, '${day.date}', '${c.key}', '${safeColTitle}')"`;
+        const hintTitle = isExp ? `title="Натисніть для деталізації: ${c.label}"` : `title="Натисніть, щоб розгорнути день"`;
+
         if (c.key === "wallets" || c.key === "totalAssets") {
-          const boldCls = c.key === "totalAssets" ? "font-weight:600;" : "";
-          return `<td rowspan="${rowSpanCount}" style="${tdNum} vertical-align:middle; background:#fff; ${boldCls}">${getCellValForDay(day, c.key)}</td>`;
+          const spanCls = isExp ? " daily-span-cell" : "";
+          return `<td rowspan="${rowSpanCount}" class="${spanCls}${clickCls}" style="${tdNum} vertical-align:middle;" ${clickAttr} ${hintTitle}>${getCellValForDay(day, c.key)}</td>`;
         }
         if (c.key === "profit") {
           const pColor = Math.round(day.profit) < 0 ? "#dc2626" : (Math.round(day.profit) > 0 ? "#16a34a" : "#0f172a");
-          return `<td style="${tdNum} font-weight:600; color:${pColor};">${getCellValForDay(day, c.key)}</td>`;
+          return `<td class="${clickCls}" style="${tdNum} color:${pColor};" ${clickAttr} ${hintTitle}>${getCellValForDay(day, c.key)}</td>`;
         }
-        return `<td style="${tdNum}">${getCellValForDay(day, c.key)}</td>`;
+        return `<td class="${clickCls}" style="${tdNum}" ${clickAttr} ${hintTitle}>${getCellValForDay(day, c.key)}</td>`;
       }).join("");
 
+      const dateHint = isExp ? "Натисніть на дату, щоб згорнути день" : "Натисніть, щоб розгорнути день";
+
       tbodyHtml += `
-        <tr style="${mainRowBg} cursor:pointer;" onclick="toggleDailyExpand('${day.date}')">
-          <td style="${tdBase} ${stickyLeftTd} ${mainRowBg} font-weight:700; color:#1d4ed8;">${arrow} ${fmtDate(day.date)}</td>
+        <tr class="${rowCls}">
+          <td class="daily-date-cell" style="${tdBase} ${stickyLeftTd} cursor:pointer; color:#1d4ed8;" onclick="toggleDailyExpand('${day.date}')" title="${dateHint}">${arrow} ${fmtDate(day.date)}</td>
           ${mainCells}
         </tr>`;
 
@@ -695,20 +902,23 @@ function renderDailyReport() {
         day.perOutlet.forEach(tt => {
           const ttInfo = typeof getJoEntityInfo === "function" ? getJoEntityInfo(tt.name, "tt", useShortMob) : { text: tt.name, color: "" };
           const ttBg = ttInfo.color ? `background:${ttInfo.color};` : "background:#f8fafc;";
-          const safeTt = tt.name.replace(/'/g, "\\'");
+          const safeTt = tt.name.replace(/'/g, "\'");
 
           const ttCells = activeNumDefs
             .filter(c => c.key !== "wallets" && c.key !== "totalAssets")
             .map(c => {
+              const safeColTitle = c.label.replace(/'/g, "\'");
+              const cellClick = `onclick="openDailyCellDetails('${day.date}', '${safeTt}', '${c.key}', '${safeColTitle}')"`;
+              const cellTitle = `title="${tt.name}: ${c.label}"`;
               if (c.key === "profit") {
                 const ttProfColor = Math.round(tt.profit) < 0 ? "#dc2626" : (Math.round(tt.profit) > 0 ? "#16a34a" : "#0f172a");
-                return `<td style="${tdNum} color:${ttProfColor};">${getCellValForTt(tt, c.key)}</td>`;
+                return `<td class="daily-cell-clickable" style="${tdNum} background:#f8fafc; color:${ttProfColor};" ${cellClick} ${cellTitle}>${getCellValForTt(tt, c.key)}</td>`;
               }
-              return `<td style="${tdNum}">${getCellValForTt(tt, c.key)}</td>`;
+              return `<td class="daily-cell-clickable" style="${tdNum} background:#f8fafc;" ${cellClick} ${cellTitle}>${getCellValForTt(tt, c.key)}</td>`;
             }).join("");
 
           tbodyHtml += `
-            <tr style="background:#f8fafc; cursor:pointer;" onclick="openDailyOutletDetailsModal('${day.date}', '${safeTt}')" title="Натисніть для деталізації дня по точці">
+            <tr style="background:#f8fafc;">
               <td style="${tdBase} ${stickyLeftTd} ${ttBg} padding-left:${isMob ? 12 : 18}px; font-weight:500;">${ttInfo.text}</td>
               ${ttCells}
             </tr>`;
@@ -718,9 +928,14 @@ function renderDailyReport() {
           const genCells = activeNumDefs
             .filter(c => c.key !== "wallets" && c.key !== "totalAssets")
             .map(c => {
-              if (c.key === "expenses") return `<td style="${tdNum} color:#dc2626;">${formatDailyInt(day.generalExpenses)}</td>`;
-              if (c.key === "profit") return `<td style="${tdNum} color:#dc2626;">${formatDailyInt(-day.generalExpenses)}</td>`;
-              return `<td style="${tdNum} color:#94a3b8;">—</td>`;
+              const safeColTitle = c.label.replace(/'/g, "\'");
+              if (c.key === "expenses") {
+                return `<td class="daily-cell-clickable" style="${tdNum} background:#fef2f2; color:#dc2626;" onclick="openDailyCellDetails('${day.date}', 'Загальні', 'expenses', '${safeColTitle}')">${formatDailyInt(day.generalExpenses)}</td>`;
+              }
+              if (c.key === "profit") {
+                return `<td class="daily-cell-clickable" style="${tdNum} background:#fef2f2; color:#dc2626;" onclick="openDailyCellDetails('${day.date}', 'Загальні', 'profit', '${safeColTitle}')">${formatDailyInt(-day.generalExpenses)}</td>`;
+              }
+              return `<td style="${tdNum} background:#fef2f2; color:#94a3b8;">—</td>`;
             }).join("");
 
           tbodyHtml += `
@@ -779,6 +994,7 @@ function renderDailyReport() {
         </div>
         ${hasDateFilter ? `<button type="button" class="btn btn-gray jo-icon-btn" title="Скинути дати" onclick="resetDailyDateFilter()">✕</button>` : ""}
         <button type="button" class="btn btn-gray jo-icon-btn" title="${sortTitle}" onclick="toggleDailySortOrder()">${sortIcon}</button>
+        <button type="button" class="btn btn-gray jo-icon-btn" title="${expandAllTitle}" onclick="toggleAllDailyExpand(${!allExpanded})">${expandAllIcon}</button>
         <button type="button" class="btn btn-gray jo-icon-btn" title="Налаштування звіту «По днях»" onclick="openDailySettingsModal()">⚙</button>
       </div>
       <div style="${wrapStyle}">
