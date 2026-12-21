@@ -25,7 +25,16 @@ function openMobileDrafts() {
 }
 
 function renderDashboard() {
-  const posted = journal.filter(j => j.status === "posted");
+  const sb = typeof getStartBalanceConfig === "function"
+    ? getStartBalanceConfig()
+    : { startDate: "", outlets: {}, wallets: {}, userParity: {}, suppliers: {}, monthlyExpenses: {} };
+  const startDateStr = (sb && typeof sb.startDate === "string") ? sb.startDate.trim() : "";
+
+  const posted = journal.filter(j => {
+    if (j.status !== "posted") return false;
+    if (startDateStr && j.op_date && j.op_date <= startDateStr) return false;
+    return true;
+  });
   const drafts = journal.filter(j => j.status === "draft").length;
 
   const badgeEl = document.getElementById("draftBadge");
@@ -40,26 +49,26 @@ function renderDashboard() {
   }
 
   const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
-  const payOps = ["Опл. пост.", "Оплата постачальнику"];
+  const payOps = ["Опл. пост.", "Аванс під товар", "Оплата постачальнику"];
 
   let totalCash = 0, cashHtml = "";
   users.forEach(u => {
     const p = u.display_name;
-    let c = 0;
+    let c = (sb && sb.wallets && sb.wallets[p] !== undefined) ? (+sb.wallets[p] || 0) : 0;
     posted.forEach(j => {
       if (j.responsible === p && ["Каса", "Каса б/г", "Спецціна", "Повернення боргу", "Стартовий залишок грошей"].includes(j.op_type)) {
         c += (+j.amount_cash + +j.amount_cashless);
       }
-      if (j.outlet_to === p && j.op_type === "Передача готівки") {
+      if (j.outlet_to === p && (j.op_type === "Передача готівки" || j.op_type === "Передача коштів")) {
         c += +j.amount_cash;
       }
       if (j.responsible === p && ["Витрата", "Виплата ЗП", "Виведення прибутку", "Виведення коштів", ...payOps].includes(j.op_type)) {
         c -= +j.amount_cash;
       }
-      if (j.responsible === p && buyOps.includes(j.op_type)) {
+      if (j.responsible === p && buyOps.includes(j.op_type) && j.responsible !== "Борг" && j.responsible !== "Аванс") {
         c -= (+j.amount_buy || 0);
       }
-      if (j.outlet_from === p && j.op_type === "Передача готівки") {
+      if (j.outlet_from === p && (j.op_type === "Передача готівки" || j.op_type === "Передача коштів")) {
         c -= +j.amount_cash;
       }
     });
@@ -72,22 +81,29 @@ function renderDashboard() {
 
   let withdrawHtml = "";
   if (users.length > 1) {
+    const parityMap = (sb && sb.userParity) ? sb.userParity : {};
     const wMap = users.map(u => {
       const p = u.display_name;
       const sumW = posted
         .filter(j => j.responsible === p && ["Виведення коштів", "Виведення прибутку"].includes(j.op_type))
         .reduce((acc, j) => acc + (+j.amount_cash || 0), 0);
-      return { name: p, sum: +sumW.toFixed(2) };
+      const startParity = +parityMap[p] || 0;
+      const effectiveWithdrawn = +(sumW - startParity).toFixed(2);
+      return { name: p, sum: +sumW.toFixed(2), startParity, effective: effectiveWithdrawn };
     });
-    const maxW = Math.max(...wMap.map(x => x.sum), 0);
-    const totalW = wMap.reduce((acc, x) => acc + x.sum, 0);
-    if (totalW > 0) {
+    const maxEff = Math.max(...wMap.map(x => x.effective));
+    const hasAnyActivity = wMap.some(x => Math.round(x.sum) !== 0 || Math.round(x.startParity) !== 0);
+
+    if (hasAnyActivity) {
       const rowsW = wMap.map(x => {
-        const diff = +(maxW - x.sum).toFixed(2);
-        const badge = diff > 0
+        const diff = +(maxEff - x.effective).toFixed(2);
+        const badge = Math.round(diff) > 0
           ? `<span style="color:#16a34a; font-weight:700;"> (довивести: +${diff.toFixed(0)} грн)</span>`
           : `<span style="color:#64748b;"> (макс.)</span>`;
-        return `<div style="display:flex; justify-content:space-between; font-size:13px; margin-top:4px;"><span><b>${x.name}:</b> ${x.sum.toFixed(0)} грн</span><span>${badge}</span></div>`;
+        const startNote = Math.round(x.startParity) !== 0
+          ? ` <span style="font-size:12px; color:#64748b;">(старт: ${x.startParity > 0 ? "+" : ""}${x.startParity.toFixed(0)} грн)</span>`
+          : "";
+        return `<div style="display:flex; justify-content:space-between; font-size:13px; margin-top:4px;"><span><b>${x.name}:</b> ${x.sum.toFixed(0)} грн${startNote}</span><span>${badge}</span></div>`;
       }).join("");
       withdrawHtml = `
         <div class="grid">
@@ -101,12 +117,13 @@ function renderDashboard() {
 
   let ttHtml = "";
   outlets.forEach(t => {
-    let s = 0, b = 0;
+    const startTt = (sb && sb.outlets && sb.outlets[t.name]) ? sb.outlets[t.name] : { sell: 0, buy: 0 };
+    let s = +startTt.sell || 0, b = +startTt.buy || 0;
     posted.forEach(j => {
       if (j.outlet_to === t.name && [...buyOps, "Стартовий залишок товару"].includes(j.op_type)) { s += +j.amount_sell; b += +j.amount_buy; }
       if (j.outlet_to === t.name && ["Переміщення", "Переміщення (грн)"].includes(j.op_type)) { s += (+j.amount_sell_to || +j.amount_sell); b += +j.amount_buy; }
       if (j.outlet_from === t.name && ["Каса", "Каса б/г"].includes(j.op_type)) { s -= (+j.amount_cash + +j.amount_cashless); b -= +j.amount_buy; }
-      if (j.outlet_from === t.name && ["Переміщення", "Переміщення (грн)", "Спецціна", "Списання", "Взяв додому"].includes(j.op_type)) { s -= +j.amount_sell; b -= +j.amount_buy; }
+      if (j.outlet_from === t.name && ["Переміщення", "Переміщення (грн)", "Спецціна", "Списання", "Списання (грн)", "Взяв додому"].includes(j.op_type)) { s -= +j.amount_sell; b -= +j.amount_buy; }
     });
     const m = b > 0 ? ((s / b - 1) * 100).toFixed(1) : "0.0";
     const curPrice = getOutletPrice(t.name);
