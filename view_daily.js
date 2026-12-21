@@ -212,21 +212,29 @@ function renderDailyReport() {
   const transferOps = ["Передача готівки", "Передача коштів"];
   const withdrawOps = ["Виведення коштів", "Виведення прибутку"];
 
-  const allCats = (typeof fullExpensesCache !== "undefined" && Array.isArray(fullExpensesCache)) ? fullExpensesCache : [];
+  const allCats = (typeof fullExpensesCache !== "undefined" && Array.isArray(fullExpensesCache) && fullExpensesCache.length > 0)
+    ? fullExpensesCache
+    : ((typeof expenseCategories !== "undefined" && Array.isArray(expenseCategories)) ? expenseCategories : []);
+
   const catModeMap = {};
   allCats.forEach(c => {
-    if (c.name) catModeMap[c.name.trim()] = c.calc_mode || "once";
+    if (c && c.name) catModeMap[c.name.trim()] = c.calc_mode || "once";
   });
 
   const activeOutletsList = (outlets || []).slice().sort((a, b) => a.id - b.id);
   const activeUsersList = (users || []).slice().sort((a, b) => a.id - b.id);
   const outletsCount = activeOutletsList.length || 1;
 
+  const startDateStr = (sb && typeof sb.startDate === "string") ? sb.startDate.trim() : "";
+  const startYm = (startDateStr && startDateStr.length >= 7) ? startDateStr.slice(0, 7) : "";
+
   const monthlyFactByYm = {};
   const onceExpOpsByDate = {};
 
   posted.forEach(j => {
     if (j.op_type !== "Витрата" || !j.op_date) return;
+    if (startDateStr && j.op_date <= startDateStr) return;
+
     const catName = (j.expense_category || "").trim();
     const mode = catModeMap[catName] || "once";
     const amt = +j.amount_cash || 0;
@@ -252,7 +260,7 @@ function renderDailyReport() {
 
   const allDatesSet = new Set();
   posted.forEach(j => {
-    if (j.op_date && (!sb.startDate || j.op_date > sb.startDate)) {
+    if (j.op_date && (!startDateStr || j.op_date > startDateStr)) {
       allDatesSet.add(j.op_date);
     }
   });
@@ -361,51 +369,66 @@ function renderDailyReport() {
       }
     });
 
+    // Розрахунок щомісячних витрат ('last1' та 'avg3') по кожній точці та загальних
+    const getMonthTotalForCatAndTarget = (targetYm, cleanCatName, trg) => {
+      const key = `${cleanCatName}__${trg}`;
+      const startVal = (sb.monthlyExpenses && sb.monthlyExpenses[key] !== undefined)
+        ? (+sb.monthlyExpenses[key] || 0)
+        : 0;
+
+      // Якщо місяць був ДО місяця початку обліку в додатку — підставляємо стартову суму
+      if (startYm && targetYm < startYm) {
+        return startVal;
+      }
+
+      // Інакше беремо чистий факт проведених витрат за цей місяць (навіть якщо 0)
+      return (monthlyFactByYm[targetYm] && monthlyFactByYm[targetYm][key])
+        ? (+monthlyFactByYm[targetYm][key] || 0)
+        : 0;
+    };
+
     allCats.forEach(cat => {
       const mode = cat.calc_mode || "once";
       if (cat.is_active === false || (mode !== "avg3" && mode !== "last1")) return;
 
-      const targets = ["Загальні", ...activeOutletsList.map(o => o.name)];
-      targets.forEach(trg => {
-        const key = `${cat.name.trim()}__${trg}`;
-        let monthNorm = 0;
+      const cleanCatName = (cat.name || "").trim();
+      const genKey = `${cleanCatName}__Загальні`;
+
+      activeOutletsList.forEach(o => {
+        let monthNormTt = 0;
+        let monthNormGen = 0;
 
         if (isClosedMonth) {
-          monthNorm = (monthlyFactByYm[ym] && monthlyFactByYm[ym][key]) ? monthlyFactByYm[ym][key] : 0;
+          // Закритий місяць (настало 1-ше число наступного місяця): беремо чистий факт за цей місяць
+          const ttKey = `${cleanCatName}__${o.name}`;
+          monthNormTt = (monthlyFactByYm[ym] && monthlyFactByYm[ym][ttKey]) ? (+monthlyFactByYm[ym][ttKey] || 0) : 0;
+          monthNormGen = (monthlyFactByYm[ym] && monthlyFactByYm[ym][genKey]) ? (+monthlyFactByYm[ym][genKey] || 0) : 0;
         } else {
-          const baseStart = (sb.monthlyExpenses && sb.monthlyExpenses[key]) ? (+sb.monthlyExpenses[key] || 0) : 0;
-          const prev3 = getPrevMonthsList(ym, 3);
-          const vals3 = prev3.map(pm => {
-            if (monthlyFactByYm[pm] && monthlyFactByYm[pm][key] !== undefined) {
-              return monthlyFactByYm[pm][key];
-            }
-            return baseStart;
-          });
+          // Поточний (незакритий) місяць: плановий розрахунок за M-1 (для last1) або (M-3 + M-2 + M-1)/3 (для avg3)
           if (mode === "last1") {
-            monthNorm = vals3[0] || 0;
+            const prev1 = getPrevMonthsList(ym, 1)[0];
+            monthNormTt = getMonthTotalForCatAndTarget(prev1, cleanCatName, o.name);
+            monthNormGen = getMonthTotalForCatAndTarget(prev1, cleanCatName, "Загальні");
           } else {
-            monthNorm = (vals3[0] + vals3[1] + vals3[2]) / 3;
+            const prev3 = getPrevMonthsList(ym, 3);
+            const sumTt = prev3.reduce((acc, pm) => acc + getMonthTotalForCatAndTarget(pm, cleanCatName, o.name), 0);
+            const sumGen = prev3.reduce((acc, pm) => acc + getMonthTotalForCatAndTarget(pm, cleanCatName, "Загальні"), 0);
+            monthNormTt = sumTt / 3;
+            monthNormGen = sumGen / 3;
           }
         }
 
-        if (monthNorm > 0) {
-          const dailyShare = monthNorm / daysInMonth;
-          if (trg === "Загальні") {
-            const perTtShare = dailyShare / outletsCount;
-            activeOutletsList.forEach(o => {
-              perOutlet[o.name].expenses += perTtShare;
-              perOutlet[o.name].expDetails.push({
-                label: `${cat.name} (заг. частка)`,
-                amount: perTtShare
-              });
-            });
-          } else if (perOutlet[trg]) {
-            perOutlet[trg].expenses += dailyShare;
-            perOutlet[trg].expDetails.push({
-              label: `${cat.name} (щоміс.)`,
-              amount: dailyShare
-            });
-          }
+        const totalMonthForOutlet = monthNormTt + (monthNormGen / outletsCount);
+        if (totalMonthForOutlet > 0) {
+          const dailyShare = totalMonthForOutlet / daysInMonth;
+          perOutlet[o.name].expenses += dailyShare;
+          const modeLabel = isClosedMonth
+            ? "факт міс."
+            : (mode === "last1" ? "ост. міс." : "сер. 3 міс.");
+          perOutlet[o.name].expDetails.push({
+            label: `${cleanCatName} (${modeLabel})`,
+            amount: dailyShare
+          });
         }
       });
     });
@@ -665,7 +688,7 @@ function renderDailyReport() {
         day.perOutlet.forEach(tt => {
           const ttInfo = typeof getJoEntityInfo === "function" ? getJoEntityInfo(tt.name, "tt", useShortMob) : { text: tt.name, color: "" };
           const ttBg = ttInfo.color ? `background:${ttInfo.color};` : "background:#f8fafc;";
-          const safeTt = tt.name.replace(/'/g, "'");
+          const safeTt = tt.name.replace(/'/g, "\\'");
 
           const ttCells = activeNumDefs
             .filter(c => c.key !== "wallets" && c.key !== "totalAssets")

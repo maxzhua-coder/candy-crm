@@ -7,7 +7,8 @@ function isAnySettingsEditing() {
     || (typeof editSellersMode !== "undefined" && editSellersMode)
     || (typeof editRatesMode !== "undefined" && editRatesMode)
     || (typeof editSuppliersMode !== "undefined" && editSuppliersMode)
-    || (typeof editExpensesMode !== "undefined" && editExpensesMode);
+    || (typeof editExpensesMode !== "undefined" && editExpensesMode)
+    || (typeof startBalanceDirty !== "undefined" && startBalanceDirty);
 }
 
 function hasAnySettingsChanges() {
@@ -18,6 +19,7 @@ function hasAnySettingsChanges() {
   if (typeof editRatesMode !== "undefined" && editRatesMode && typeof hasRatesChanges === "function" && hasRatesChanges()) return true;
   if (typeof editSuppliersMode !== "undefined" && editSuppliersMode && typeof hasSuppliersChanges === "function" && hasSuppliersChanges()) return true;
   if (typeof editExpensesMode !== "undefined" && editExpensesMode && typeof hasExpensesChanges === "function" && hasExpensesChanges()) return true;
+  if (typeof startBalanceDirty !== "undefined" && startBalanceDirty) return true;
   return false;
 }
 
@@ -29,6 +31,7 @@ function resetAllSettingsEditModes() {
   if (typeof editRatesMode !== "undefined") { editRatesMode = false; if (typeof draftRates !== "undefined") draftRates = null; }
   if (typeof editSuppliersMode !== "undefined") { editSuppliersMode = false; if (typeof draftSuppliers !== "undefined") draftSuppliers = null; }
   if (typeof editExpensesMode !== "undefined") { editExpensesMode = false; if (typeof draftExpenses !== "undefined") draftExpenses = null; }
+  if (typeof startBalanceDirty !== "undefined") { startBalanceDirty = false; }
 }
 
 async function saveActiveSettingsEdits() {
@@ -39,6 +42,9 @@ async function saveActiveSettingsEdits() {
   if (typeof editRatesMode !== "undefined" && editRatesMode && typeof saveAllRates === "function") await saveAllRates();
   if (typeof editSuppliersMode !== "undefined" && editSuppliersMode && typeof saveAllSuppliers === "function") await saveAllSuppliers();
   if (typeof editExpensesMode !== "undefined" && editExpensesMode && typeof saveAllExpenses === "function") await saveAllExpenses();
+  if (typeof startBalanceDirty !== "undefined" && startBalanceDirty && typeof saveStartBalanceFromPage === "function") {
+    saveStartBalanceFromPage(true);
+  }
 }
 
 function showSetTab(id, btn) {
@@ -47,7 +53,7 @@ function showSetTab(id, btn) {
   if (isAnySettingsEditing() && hasAnySettingsChanges()) {
     openAppModal({
       title: "Зберегти зміни?",
-      bodyHtml: `<p style="margin:0; font-size:14px;">Ви внесли зміни в таблицю. Зберегти їх перед переходом?</p>`,
+      bodyHtml: `<p style="margin:0; font-size:14px;">Ви внесли зміни на сторінці. Зберегти їх перед переходом?</p>`,
       buttons: [
         {
           text: "Так",
@@ -97,11 +103,19 @@ function renderSettings() {
   const prevScrollLeft = oldMenu ? oldMenu.scrollLeft : 0;
 
   const isAdmin = curUser && curUser.role === "admin";
+  if (!isAdmin && activeSetTab === "stStartBalance") {
+    activeSetTab = "stUsers";
+  }
+
   const unmappedCount = (isAdmin && typeof getUnmappedExpenseItems === "function") ? getUnmappedExpenseItems().length : 0;
   const redDot = unmappedCount > 0 ? ` <span style="color:#ef4444; font-size:14px; font-weight:900;">●</span>` : "";
 
   const startBalBtn = isAdmin
-    ? `<button type="button" style="border-top:1px solid #cbd5e1; margin-top:4px; padding-top:10px; color:#1e3a8a;" onclick="if(typeof openStartBalanceModal==='function') openStartBalanceModal();">🔒 Старт обліку</button>`
+    ? `<button type="button" class="${activeSetTab==='stStartBalance'?'active':''}" style="border-top:1px solid #cbd5e1; margin-top:4px; padding-top:10px; ${activeSetTab==='stStartBalance'?'':'color:#1e3a8a;'}" onclick="showSetTab('stStartBalance', this)">🔒 Старт обліку</button>`
+    : "";
+
+  const startBalCard = isAdmin
+    ? `<div id="stStartBalance" class="card ${activeSetTab==='stStartBalance'?'':'hidden'}">${typeof renderStartBalanceTab === 'function' ? renderStartBalanceTab() : ''}</div>`
     : "";
 
   tabSetEl.innerHTML = `
@@ -120,6 +134,7 @@ function renderSettings() {
         <div id="stSellers" class="card ${activeSetTab==='stSellers'?'':'hidden'}">${renderSellersTab()}</div>
         <div id="stSuppliers" class="card ${activeSetTab==='stSuppliers'?'':'hidden'}">${renderSuppliersTab()}</div>
         <div id="stExpenses" class="card ${activeSetTab==='stExpenses'?'':'hidden'}">${renderExpensesTab()}</div>
+        ${startBalCard}
       </div>
     </div>`;
 
