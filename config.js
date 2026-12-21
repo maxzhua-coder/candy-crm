@@ -8,6 +8,7 @@ let lastKnownMaxJournalId = 0;
 let newlyAddedJournalIds = new Set();
 let editStartBalanceMode = false;
 let startBalanceDirty = false;
+let cachedStartBalanceCfg = null;
 
 function fmtDate(d) {
   if (!d) return "—";
@@ -15,17 +16,7 @@ function fmtDate(d) {
   return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : d;
 }
 
-function getStartBalanceConfig() {
-  try {
-    const raw = localStorage.getItem("candy_start_balance_v1");
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") {
-        if (!parsed.userParity) parsed.userParity = {};
-        return parsed;
-      }
-    }
-  } catch (e) {}
+function getDefaultStartBalanceObj() {
   return {
     startDate: "",
     outlets: {},
@@ -36,10 +27,57 @@ function getStartBalanceConfig() {
   };
 }
 
-function saveStartBalanceConfig(cfg) {
+function normalizeStartBalanceObj(parsed) {
+  const def = getDefaultStartBalanceObj();
+  if (!parsed || typeof parsed !== "object") return def;
+  return {
+    startDate: typeof parsed.startDate === "string" ? parsed.startDate : "",
+    outlets: (parsed.outlets && typeof parsed.outlets === "object") ? parsed.outlets : {},
+    wallets: (parsed.wallets && typeof parsed.wallets === "object") ? parsed.wallets : {},
+    userParity: (parsed.userParity && typeof parsed.userParity === "object") ? parsed.userParity : {},
+    suppliers: (parsed.suppliers && typeof parsed.suppliers === "object") ? parsed.suppliers : {},
+    monthlyExpenses: (parsed.monthlyExpenses && typeof parsed.monthlyExpenses === "object") ? parsed.monthlyExpenses : {}
+  };
+}
+
+function getStartBalanceConfig() {
+  if (cachedStartBalanceCfg && typeof cachedStartBalanceCfg === "object") {
+    return cachedStartBalanceCfg;
+  }
   try {
-    localStorage.setItem("candy_start_balance_v1", JSON.stringify(cfg));
+    const raw = localStorage.getItem("candy_start_balance_v1");
+    if (raw) {
+      cachedStartBalanceCfg = normalizeStartBalanceObj(JSON.parse(raw));
+      return cachedStartBalanceCfg;
+    }
   } catch (e) {}
+  cachedStartBalanceCfg = getDefaultStartBalanceObj();
+  return cachedStartBalanceCfg;
+}
+
+async function saveStartBalanceConfig(cfg) {
+  const normalized = normalizeStartBalanceObj(cfg);
+  cachedStartBalanceCfg = normalized;
+  try {
+    localStorage.setItem("candy_start_balance_v1", JSON.stringify(normalized));
+  } catch (e) {}
+
+  try {
+    const { error } = await db.from("app_settings").upsert(
+      { key: "candy_start_balance_v1", value: normalized },
+      { onConflict: "key" }
+    );
+    if (error && typeof showAlertModal === "function") {
+      showAlertModal("Помилка збереження в базу даних: " + error.message, "Помилка синхронізації");
+      return false;
+    }
+    return true;
+  } catch (e) {
+    if (typeof showAlertModal === "function") {
+      showAlertModal("Не вдалося зберегти налаштування в базу даних.", "Помилка мережі");
+    }
+    return false;
+  }
 }
 
 function validateOpDateRules(opDate, onSuccess) {
@@ -375,7 +413,6 @@ function collectStartBalanceFormValues() {
 function buildStartBalanceWarningsHtml(newCfg) {
   const blocks = [];
 
-  // 1. Залишки товару на точках
   const ttKeys = Object.keys(newCfg.outlets || {});
   if (ttKeys.length > 0) {
     let anyFilled = false;
@@ -398,7 +435,6 @@ function buildStartBalanceWarningsHtml(newCfg) {
     }
   }
 
-  // 2. Гроші в гаманцях партнерів
   const walletKeys = Object.keys(newCfg.wallets || {});
   if (walletKeys.length > 0) {
     let anyFilled = false;
@@ -415,7 +451,6 @@ function buildStartBalanceWarningsHtml(newCfg) {
     }
   }
 
-  // 3. Початкове сальдо користувачів (для паритету)
   const parityKeys = Object.keys(newCfg.userParity || {});
   if (parityKeys.length > 0) {
     let anyFilled = false;
@@ -432,7 +467,6 @@ function buildStartBalanceWarningsHtml(newCfg) {
     }
   }
 
-  // 4. Сальдо постачальників
   const supKeys = Object.keys(newCfg.suppliers || {});
   if (supKeys.length > 0) {
     let anyFilled = false;
@@ -449,7 +483,6 @@ function buildStartBalanceWarningsHtml(newCfg) {
     }
   }
 
-  // 5. Щомісячні витрати на старті обліку
   const mexpKeys = Object.keys(newCfg.monthlyExpenses || {});
   if (mexpKeys.length > 0) {
     let anyFilled = false;
@@ -481,8 +514,10 @@ function buildStartBalanceWarningsHtml(newCfg) {
   return blocks.join("");
 }
 
-function finalizeSaveStartBalance(newCfg, silent) {
-  saveStartBalanceConfig(newCfg);
+async function finalizeSaveStartBalance(newCfg, silent) {
+  const ok = await saveStartBalanceConfig(newCfg);
+  if (!ok) return;
+
   editStartBalanceMode = false;
   startBalanceDirty = false;
 
@@ -491,11 +526,11 @@ function finalizeSaveStartBalance(newCfg, silent) {
   if (typeof renderCalc === "function") renderCalc();
 
   if (!silent && typeof showAlertModal === "function") {
-    showAlertModal("Початкові залишки та налаштування старту обліку збережено", "Збережено");
+    showAlertModal("Початкові залишки та налаштування старту обліку збережено в базу даних", "Збережено");
   }
 }
 
-function saveStartBalanceFromPage(silent) {
+async function saveStartBalanceFromPage(silent) {
   if (!curUser || curUser.role !== "admin") {
     if (!silent && typeof showAlertModal === "function") {
       showAlertModal("Доступ дозволено лише адміністратору!", "Немає доступу");
@@ -508,7 +543,6 @@ function saveStartBalanceFromPage(silent) {
 
   const newCfg = collectStartBalanceFormValues();
 
-  // Обов'язкова перевірка дати початку обліку
   if (!newCfg.startDate) {
     dateInp.style.borderColor = "#dc2626";
     if (typeof showAlertModal === "function") {
@@ -519,7 +553,7 @@ function saveStartBalanceFromPage(silent) {
   }
 
   if (silent) {
-    finalizeSaveStartBalance(newCfg, true);
+    await finalizeSaveStartBalance(newCfg, true);
     return;
   }
 
@@ -540,9 +574,9 @@ function saveStartBalanceFromPage(silent) {
           text: "Так, зберегти",
           type: "green",
           primary: true,
-          onClick: () => {
+          onClick: async () => {
             closeAppModal();
-            finalizeSaveStartBalance(newCfg, false);
+            await finalizeSaveStartBalance(newCfg, false);
           }
         },
         {
@@ -555,7 +589,7 @@ function saveStartBalanceFromPage(silent) {
     return;
   }
 
-  finalizeSaveStartBalance(newCfg, false);
+  await finalizeSaveStartBalance(newCfg, false);
 }
 
 function openStartBalanceModal() {
@@ -583,7 +617,7 @@ async function forceAppUpdate() {
 }
 
 async function loadAll() {
-  const [r1, r2, r3, r4, r5, r6, r7, r8] = await Promise.all([
+  const [r1, r2, r3, r4, r5, r6, r7, r8, r9] = await Promise.all([
     db.from("outlets").select("*").order("id"),
     db.from("outlet_prices").select("*").order("effective_date", { ascending: false }).order("id", { ascending: false }),
     db.from("sellers").select("*").order("id"),
@@ -591,7 +625,8 @@ async function loadAll() {
     db.from("users").select("*").order("id"),
     db.from("salary_rates").select("*").order("effective_date", { ascending: false }).order("id", { ascending: false }),
     db.from("journal").select("*").order("op_date", { ascending: false }).order("id", { ascending: false }),
-    db.from("expense_categories").select("*").order("id")
+    db.from("expense_categories").select("*").order("id"),
+    db.from("app_settings").select("*").eq("key", "candy_start_balance_v1").maybeSingle()
   ]);
   allOutlets = r1.data || [];
   outlets = allOutlets.filter(o => o.is_active);
@@ -603,6 +638,21 @@ async function loadAll() {
   users = allUsers.filter(u => u.is_active);
   rates = r6.data || [];
   journal = r7.data || [];
+
+  if (r9 && r9.data && r9.data.value) {
+    cachedStartBalanceCfg = normalizeStartBalanceObj(r9.data.value);
+    try {
+      localStorage.setItem("candy_start_balance_v1", JSON.stringify(cachedStartBalanceCfg));
+    } catch (e) {}
+  } else {
+    const localCfg = getStartBalanceConfig();
+    if (localCfg && localCfg.startDate) {
+      db.from("app_settings").upsert(
+        { key: "candy_start_balance_v1", value: localCfg },
+        { onConflict: "key" }
+      );
+    }
+  }
 
   const curMaxId = journal.reduce((m, j) => (j && j.id > m ? j.id : m), 0);
   let hasNewOps = false;
