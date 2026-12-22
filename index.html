@@ -11,7 +11,17 @@
   <link rel="icon" type="image/png" href="icon-192.png">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=53">
+  <script>
+    (function() {
+      var v = localStorage.getItem("candy_app_build_v");
+      if (!v) {
+        v = String(Date.now());
+        try { localStorage.setItem("candy_app_build_v", v); } catch (e) {}
+      }
+      window.__CANDY_V = v;
+      document.write('<link rel="stylesheet" href="style.css?v=' + v + '">');
+    })();
+  </script>
   <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -50,34 +60,44 @@
   <div class="modal" id="modalBody"></div>
 </div>
 
-<script src="config.js?v=53"></script>
-<script src="auth.js?v=53"></script>
-<script src="table_layout.js?v=53"></script>
-<script src="jo_styles.js?v=53"></script>
-<script src="jo_filters.js?v=53"></script>
-<script src="modal_core.js?v=53"></script>
-<script src="modal_kasa.js?v=53"></script>
-<script src="modal_exp.js?v=53"></script>
-<script src="modal_move.js?v=53"></script>
-<script src="modal_buy.js?v=53"></script>
-<script src="modal_salary.js?v=53"></script>
-<script src="modal_partner.js?v=53"></script>
-<script src="modal_spec.js?v=53"></script>
-<script src="modals.js?v=53"></script>
-<script src="views.js?v=53"></script>
-<script src="view_home.js?v=53"></script>
-<script src="view_daily.js?v=53"></script>
-<script src="view_debts.js?v=53"></script>
-<script src="view_salary.js?v=53"></script>
-<script src="settings.js?v=53"></script>
-<script src="set_users.js?v=53"></script>
-<script src="set_outlets.js?v=53"></script>
-<script src="set_sellers.js?v=53"></script>
-<script src="set_suppliers.js?v=53"></script>
-<script src="set_expenses.js?v=53"></script>
+<script>
+  (function() {
+    var v = window.__CANDY_V || "1";
+    var scripts = [
+      "config.js",
+      "auth.js",
+      "table_layout.js",
+      "jo_styles.js",
+      "jo_filters.js",
+      "modal_core.js",
+      "modal_kasa.js",
+      "modal_exp.js",
+      "modal_move.js",
+      "modal_buy.js",
+      "modal_salary.js",
+      "modal_partner.js",
+      "modal_spec.js",
+      "modals.js",
+      "views.js",
+      "view_home.js",
+      "view_daily.js",
+      "view_debts.js",
+      "view_salary.js",
+      "settings.js",
+      "set_users.js",
+      "set_outlets.js",
+      "set_sellers.js",
+      "set_suppliers.js",
+      "set_expenses.js"
+    ];
+    for (var i = 0; i < scripts.length; i++) {
+      document.write('<script src="' + scripts[i] + '?v=' + v + '"><\/script>');
+    }
+  })();
+</script>
 <script>
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js?v=53").catch(() => {});
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
   initApp();
 </script>

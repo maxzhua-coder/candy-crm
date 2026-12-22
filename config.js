@@ -602,6 +602,10 @@ function openStartBalanceModal() {
 }
 
 async function forceAppUpdate() {
+  const newVer = String(Date.now());
+  try {
+    localStorage.setItem("candy_app_build_v", newVer);
+  } catch (e) {}
   try {
     if ("caches" in window) {
       const keys = await caches.keys();
@@ -613,7 +617,7 @@ async function forceAppUpdate() {
     }
   } catch (e) {}
   const baseUrl = window.location.href.split("?")[0].split("#")[0];
-  window.location.replace(baseUrl + "?upd=" + Date.now());
+  window.location.replace(baseUrl + "?upd=" + newVer);
 }
 
 async function loadAll() {

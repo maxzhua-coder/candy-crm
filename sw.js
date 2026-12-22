@@ -1,8 +1,6 @@
-const CACHE_NAME = "candy-app-v53";
+const CACHE_NAME = "candy-app-dynamic";
 const CORE_ASSETS = [
   "./",
-  "./index.html?v=53",
-  "./style.css?v=53",
   "./manifest.json"
 ];
 
@@ -28,6 +26,27 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  const reqUrl = new URL(event.request.url);
+  const isLocalCode = reqUrl.origin === self.location.origin && (
+    reqUrl.pathname.endsWith(".js") ||
+    reqUrl.pathname.endsWith(".css") ||
+    reqUrl.pathname.endsWith(".html") ||
+    reqUrl.pathname.endsWith("/")
+  );
+
+  if (isLocalCode) {
+    event.respondWith(
+      fetch(event.request, { cache: "no-store" })
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+          return res;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
   );
