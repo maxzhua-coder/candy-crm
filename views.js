@@ -9,6 +9,15 @@ function resetJoSelection() {
   joSelectedIds.clear();
 }
 
+function clearBrowserSelectionSafe() {
+  try {
+    if (window.getSelection) {
+      const sel = window.getSelection();
+      if (sel && sel.removeAllRanges) sel.removeAllRanges();
+    }
+  } catch (e) {}
+}
+
 function syncJoSelectionCheckboxesUI() {
   const isAdmin = curUser && curUser.role === "admin";
   if (!isAdmin) return;
@@ -183,10 +192,12 @@ function handleJoTouchStart(event, id) {
   joLongPressTimer = setTimeout(() => {
     joLongPressTimer = null;
     joLongPressTriggered = true;
+    clearBrowserSelectionSafe();
     if (navigator.vibrate) {
       try { navigator.vibrate(30); } catch (e) {}
     }
     openJoLongTapModal(id);
+    setTimeout(clearBrowserSelectionSafe, 40);
   }, 500);
 }
 
@@ -205,12 +216,16 @@ function handleJoTouchEnd() {
     clearTimeout(joLongPressTimer);
     joLongPressTimer = null;
   }
+  if (joLongPressTriggered) {
+    clearBrowserSelectionSafe();
+  }
 }
 
 function handleJoContextMenu(event) {
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   if (isMob) {
     event.preventDefault();
+    clearBrowserSelectionSafe();
   }
 }
 
@@ -218,6 +233,7 @@ function openJoLongTapModal(rowId) {
   const j = journal.find(x => x.id === Number(rowId));
   if (!j) return;
 
+  clearBrowserSelectionSafe();
   const isAdmin = curUser && curUser.role === "admin";
   const visibleSet = new Set(joLastRenderedIds);
   const validSelected = isAdmin ? Array.from(joSelectedIds).filter(id => visibleSet.has(id)) : [];
@@ -253,7 +269,11 @@ function openJoLongTapModal(rowId) {
       bodyHtml: `<div class="jo-lt-actions-list">${bulkBtnsHtml}</div>`,
       buttons: [
         { text: "Закрити", type: "gray", onClick: closeAppModal }
-      ]
+      ],
+      onOpen: (body) => {
+        if (body) body.classList.add("jo-lt-modal-no-select");
+        clearBrowserSelectionSafe();
+      }
     });
     return;
   }
@@ -289,7 +309,11 @@ function openJoLongTapModal(rowId) {
       <div class="jo-lt-actions-list">${rowBtnsHtml}</div>`,
     buttons: [
       { text: "Закрити", type: "gray", onClick: closeAppModal }
-    ]
+    ],
+    onOpen: (body) => {
+      if (body) body.classList.add("jo-lt-modal-no-select");
+      clearBrowserSelectionSafe();
+    }
   });
 }
 
@@ -340,9 +364,9 @@ function renderJournal() {
 
   if (isAdmin) {
     const masterChkHtml = rows.length > 0
-      ? `<input type="checkbox" id="joSelectAllChk" class="jo-chk" title="Вибрати всі" onclick="event.stopPropagation(); toggleJoSelectAll(this.checked)" style="margin-right:5px;">`
+      ? `<input type="checkbox" id="joSelectAllChk" class="jo-chk jo-row-chk" title="Вибрати всі" onclick="event.stopPropagation(); toggleJoSelectAll(this.checked)">`
       : "";
-    ths += `<th style="position:sticky; top:0; z-index:10; text-align:center; ${tblCfg.thPadding} ${JO_CELL_BORDER} background:#f1f5f9; width:1%; white-space:nowrap;">${masterChkHtml}Дії</th>`;
+    ths += `<th class="jo-actions-cell" style="position:sticky; top:0; z-index:10; ${tblCfg.thPadding} ${JO_CELL_BORDER} background:#f1f5f9; width:1%; white-space:nowrap;"><div class="jo-actions-wrap">${masterChkHtml}<span>Дії</span></div></th>`;
   }
 
   let totalSum = 0;
@@ -381,20 +405,20 @@ function renderJournal() {
     if (isAdmin) {
       let btns = `<input type="checkbox" class="jo-chk jo-row-chk" data-id="${j.id}" onclick="event.stopPropagation(); toggleJoRowSelect(${j.id}, this.checked)">`;
       if (j.status === "draft") {
-        btns += `<button type="button" class="btn btn-green jo-act-btn" title="Провести" onclick="event.stopPropagation(); executeJoAction('post', ${j.id})">✓</button> `;
+        btns += `<button type="button" class="btn btn-green jo-act-btn" title="Провести" onclick="event.stopPropagation(); executeJoAction('post', ${j.id})">✓</button>`;
         btns += `<button type="button" class="btn btn-red jo-act-btn" title="Видалити" onclick="event.stopPropagation(); executeJoAction('delete', ${j.id})">✕</button>`;
       } else if (j.status === "posted") {
-        btns += `<button type="button" class="btn btn-yellow jo-act-btn" title="Розпровести" onclick="event.stopPropagation(); executeJoAction('unpost', ${j.id})">↩</button> `;
+        btns += `<button type="button" class="btn btn-yellow jo-act-btn" title="Розпровести" onclick="event.stopPropagation(); executeJoAction('unpost', ${j.id})">↩</button>`;
         btns += `<button type="button" class="btn btn-red jo-act-btn" title="Видалити" onclick="event.stopPropagation(); executeJoAction('delete', ${j.id})">✕</button>`;
       } else if (j.status === "deleted") {
-        btns += `<button type="button" class="btn btn-blue jo-act-btn" title="Відновити" onclick="event.stopPropagation(); executeJoAction('restore', ${j.id})">↺</button> `;
+        btns += `<button type="button" class="btn btn-blue jo-act-btn" title="Відновити" onclick="event.stopPropagation(); executeJoAction('restore', ${j.id})">↺</button>`;
         btns += `<button type="button" class="btn btn-red jo-act-btn" title="Знищити назавжди" onclick="event.stopPropagation(); executeJoAction('hardDelete', ${j.id})">🗑</button>`;
       }
-      tds += `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} white-space:nowrap; text-align:center;" onclick="event.stopPropagation()">${btns}</td>`;
+      tds += `<td class="jo-actions-cell" style="${tblCfg.tdPadding} ${JO_CELL_BORDER} white-space:nowrap;" onclick="event.stopPropagation()"><div class="jo-actions-wrap">${btns}</div></td>`;
     }
 
     const isNewRow = typeof newlyAddedJournalIds !== "undefined" && newlyAddedJournalIds.has(j.id);
-    const rowCls = `${j.status}${isNewRow ? " jo-new-flash" : ""}`;
+    const rowCls = `${j.status} jo-touch-row${isNewRow ? " jo-new-flash" : ""}`;
     trs += `<tr class="${rowCls}" style="cursor:pointer" onclick="handleJoRowClick(event, ${j.id})" ontouchstart="handleJoTouchStart(event, ${j.id})" ontouchmove="handleJoTouchMove(event)" ontouchend="handleJoTouchEnd()" ontouchcancel="handleJoTouchEnd()" oncontextmenu="handleJoContextMenu(event)">${tds}</tr>`;
   });
   trs += `</tbody>`;
