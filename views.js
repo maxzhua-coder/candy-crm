@@ -8,31 +8,44 @@ let joStatusMenuOpen = false;
 
 const JO_COL_WIDTHS = {
   pc: {
-    date: 96,
-    op: 138,
-    tt1: 105,
-    tt2: 105,
-    resp: 105,
+    date: 94,
+    op: 135,
+    tt1: 90,
+    tt2: 90,
+    resp: 90,
     sum: 95,
-    seller: 105,
-    supplier: 125,
+    seller: 90,
+    supplier: 90,
     goods: 95,
-    comment: 165,
-    actions: 86
+    comment: 160,
+    actions: 88
   },
   mob: {
-    date: 86,
-    op: 118,
-    tt1: 72,
-    tt2: 72,
-    resp: 72,
-    sum: 82,
-    seller: 85,
-    supplier: 95,
-    goods: 82,
+    date: 90,
+    op: 120,
+    tt1: 80,
+    tt2: 80,
+    resp: 80,
+    sum: 95,
+    seller: 80,
+    supplier: 80,
+    goods: 95,
     comment: 130,
-    actions: 84
+    actions: 88
   }
+};
+
+const JO_COL_ALIGN = {
+  date: "center",
+  op: "left",
+  tt1: "center",
+  tt2: "center",
+  resp: "center",
+  sum: "right",
+  seller: "center",
+  supplier: "center",
+  goods: "right",
+  comment: "left"
 };
 
 function clearBrowserSelectionSafe() {
@@ -354,16 +367,18 @@ function renderJournal() {
 
   let totalTableWidth = 0;
   const colTags = activeDefs.map(c => {
-    const w = wProfile[c.key] || 100;
+    const w = wProfile[c.key] || 95;
     totalTableWidth += w;
     return `<col style="width:${w}px;">`;
   });
   if (isAdmin) {
-    const actW = wProfile.actions || 86;
+    const actW = wProfile.actions || 88;
     totalTableWidth += actW;
     colTags.push(`<col style="width:${actW}px;">`);
   }
   const colGroupHtml = `<colgroup>${colTags.join("")}</colgroup>`;
+
+  const cellPad = isMob ? "padding:6px 5px;" : "padding:5px 6px;";
 
   let ths = activeDefs.map(c => {
     const isFiltered = (c.key === "date" && !!joFilters.exactDate) || Array.isArray(joFilters.cols[c.key]);
@@ -373,7 +388,7 @@ function renderJournal() {
     const mark = isFiltered ? " ▾" : "";
     const onclick = clickable ? `onclick="openJoHeaderFilter('${c.key}')"` : "";
     const colTitle = (useShortMob && c.mobTitle) ? c.mobTitle : c.title;
-    return `<th style="position:sticky; top:0; z-index:10; text-align:center; ${tblCfg.thPadding} ${JO_CELL_BORDER} ${bg} ${cursor}" ${onclick}>${colTitle}${mark}</th>`;
+    return `<th style="position:sticky; top:0; z-index:10; text-align:center; ${cellPad} ${JO_CELL_BORDER} ${bg} ${cursor}" ${onclick}>${colTitle}${mark}</th>`;
   }).join("");
 
   if (isAdmin) {
@@ -404,7 +419,12 @@ function renderJournal() {
       const isComm = c.key === "comment";
       const tdExtraCls = isComm ? ` class="jo-comm-cell"` : "";
       const wStyle = isComm ? "white-space:normal; word-break:break-word;" : "white-space:nowrap;";
-      if (hatchedKeys.includes(c.key)) return `<td${tdExtraCls} style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wStyle} ${JO_HATCH_STYLE}"></td>`;
+      const alignDir = JO_COL_ALIGN[c.key] || "left";
+      const alignCss = `text-align:${alignDir};`;
+
+      if (hatchedKeys.includes(c.key)) {
+        return `<td${tdExtraCls} style="${cellPad} ${JO_CELL_BORDER} ${wStyle} ${alignCss} ${JO_HATCH_STYLE}"></td>`;
+      }
       const isErr = errKeys.includes(c.key);
       let badgeBg = "";
       if (!isErr) {
@@ -416,9 +436,9 @@ function renderJournal() {
       if (c.key === "sum" || c.key === "goods") {
         const num = c.key === "sum" ? vals.sumNum : vals.goodsNum;
         const color = num < 0 ? "#dc2626" : "#0f172a";
-        return `<td${tdExtraCls} style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wStyle} text-align:right; font-weight:500; color:${color}; ${cellStyle}">${vals[c.key]}</td>`;
+        return `<td${tdExtraCls} style="${cellPad} ${JO_CELL_BORDER} ${wStyle} ${alignCss} font-weight:500; color:${color}; ${cellStyle}">${vals[c.key]}</td>`;
       }
-      return `<td${tdExtraCls} style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wStyle} ${cellStyle}">${vals[c.key]}</td>`;
+      return `<td${tdExtraCls} style="${cellPad} ${JO_CELL_BORDER} ${wStyle} ${alignCss} ${cellStyle}">${vals[c.key]}</td>`;
     }).join("");
 
     if (isAdmin) {
@@ -454,19 +474,19 @@ function renderJournal() {
     let tfootTds = activeDefs.map((c, idx) => {
       const stickStyle = "position:sticky; bottom:0; z-index:9; background:#f1f5f9; font-weight:700;";
       if (idx === 0) {
-        return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${stickStyle} white-space:nowrap;">Разом:</td>`;
+        return `<td style="${cellPad} ${JO_CELL_BORDER} ${stickStyle} white-space:nowrap; text-align:left;">Разом:</td>`;
       }
       if (c.key === "sum") {
         const sColor = totalSum < 0 ? "#dc2626" : "#0f172a";
         const sStr = Math.abs(totalSum) > 0.004 ? formatJoNum(totalSum, 2) : "0,00";
-        return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${stickStyle} white-space:nowrap; text-align:right; color:${sColor};">${sStr}</td>`;
+        return `<td style="${cellPad} ${JO_CELL_BORDER} ${stickStyle} white-space:nowrap; text-align:right; color:${sColor};">${sStr}</td>`;
       }
       if (c.key === "goods") {
         const gColor = totalGoods < 0 ? "#dc2626" : "#0f172a";
         const gStr = Math.abs(totalGoods) > 0.004 ? formatJoNum(totalGoods, 2) : "0,00";
-        return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${stickStyle} white-space:nowrap; text-align:right; color:${gColor};">${gStr}</td>`;
+        return `<td style="${cellPad} ${JO_CELL_BORDER} ${stickStyle} white-space:nowrap; text-align:right; color:${gColor};">${gStr}</td>`;
       }
-      return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${stickStyle}"></td>`;
+      return `<td style="${cellPad} ${JO_CELL_BORDER} ${stickStyle}"></td>`;
     }).join("");
 
     if (isAdmin) {
