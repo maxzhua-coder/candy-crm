@@ -2,7 +2,7 @@ const SUPABASE_URL = "https://" + "ankebhtycohxatxtcsgm" + ".supabase.co";
 const SUPABASE_KEY = "sb_publishable_SfCCI_o55Uz4d6Qmfth6mA_JUgw2Ba6";
 
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-let curUser = null, outlets = [], allOutlets = [], outletPrices = [], sellers = [], allSellers = [], suppliers = [], users = [], allUsers = [], rates = [], journal = [], archiveDaily = [];
+let curUser = null, outlets = [], allOutlets = [], outletPrices = [], sellers = [], allSellers = [], suppliers = [], users = [], allUsers = [], rates = [], journal = [];
 let hasLoadedJournalOnce = false;
 let lastKnownMaxJournalId = 0;
 let newlyAddedJournalIds = new Set();
@@ -620,30 +620,8 @@ async function forceAppUpdate() {
   window.location.replace(baseUrl + "?upd=" + newVer);
 }
 
-async function fetchAllArchiveDailyRows() {
-  let allRows = [];
-  let from = 0;
-  const pageSize = 1000;
-  while (true) {
-    const res = await db
-      .from("archive_daily")
-      .select("*")
-      .order("op_date", { ascending: true })
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-    if (res.error) {
-      return [];
-    }
-    const chunk = res.data || [];
-    allRows = allRows.concat(chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-  return allRows;
-}
-
 async function loadAll() {
-  const [r1, r2, r3, r4, r5, r6, r7, r8, r9, archRows] = await Promise.all([
+  const [r1, r2, r3, r4, r5, r6, r7, r8, r9] = await Promise.all([
     db.from("outlets").select("*").order("id"),
     db.from("outlet_prices").select("*").order("effective_date", { ascending: false }).order("id", { ascending: false }),
     db.from("sellers").select("*").order("id"),
@@ -652,8 +630,7 @@ async function loadAll() {
     db.from("salary_rates").select("*").order("effective_date", { ascending: false }).order("id", { ascending: false }),
     db.from("journal").select("*").order("op_date", { ascending: false }).order("id", { ascending: false }),
     db.from("expense_categories").select("*").order("id"),
-    db.from("app_settings").select("*").eq("key", "candy_start_balance_v1").maybeSingle(),
-    fetchAllArchiveDailyRows()
+    db.from("app_settings").select("*").eq("key", "candy_start_balance_v1").maybeSingle()
   ]);
   allOutlets = r1.data || [];
   outlets = allOutlets.filter(o => o.is_active);
@@ -665,7 +642,6 @@ async function loadAll() {
   users = allUsers.filter(u => u.is_active);
   rates = r6.data || [];
   journal = r7.data || [];
-  archiveDaily = Array.isArray(archRows) ? archRows : [];
 
   if (r9 && r9.data && r9.data.value) {
     cachedStartBalanceCfg = normalizeStartBalanceObj(r9.data.value);

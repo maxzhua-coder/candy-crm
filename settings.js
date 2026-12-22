@@ -103,7 +103,7 @@ function renderSettings() {
   const prevScrollLeft = oldMenu ? oldMenu.scrollLeft : 0;
 
   const isAdmin = curUser && curUser.role === "admin";
-  if (!isAdmin && (activeSetTab === "stStartBalance" || activeSetTab === "stArchiveImport")) {
+  if (!isAdmin && activeSetTab === "stStartBalance") {
     activeSetTab = "stUsers";
   }
 
@@ -114,16 +114,8 @@ function renderSettings() {
     ? `<button type="button" class="${activeSetTab==='stStartBalance'?'active':''}" style="border-top:1px solid #cbd5e1; margin-top:4px; padding-top:10px; ${activeSetTab==='stStartBalance'?'':'color:#1e3a8a;'}" onclick="showSetTab('stStartBalance', this)">🔒 Старт обліку</button>`
     : "";
 
-  const archiveBtn = isAdmin
-    ? `<button type="button" class="${activeSetTab==='stArchiveImport'?'active':''}" style="${activeSetTab==='stArchiveImport'?'':'color:#1e3a8a;'}" onclick="showSetTab('stArchiveImport', this)">📥 Імпорт архіву</button>`
-    : "";
-
   const startBalCard = isAdmin
     ? `<div id="stStartBalance" class="card ${activeSetTab==='stStartBalance'?'':'hidden'}">${typeof renderStartBalanceTab === 'function' ? renderStartBalanceTab() : ''}</div>`
-    : "";
-
-  const archiveCard = isAdmin
-    ? `<div id="stArchiveImport" class="card ${activeSetTab==='stArchiveImport'?'':'hidden'}">${typeof renderArchiveImportTab === 'function' ? renderArchiveImportTab() : ''}</div>`
     : "";
 
   tabSetEl.innerHTML = `
@@ -135,7 +127,6 @@ function renderSettings() {
         <button class="${activeSetTab==='stSuppliers'?'active':''}" onclick="showSetTab('stSuppliers', this)">Постачальники</button>
         <button class="${activeSetTab==='stExpenses'?'active':''}" onclick="showSetTab('stExpenses', this)">Види витрат${redDot}</button>
         ${startBalBtn}
-        ${archiveBtn}
       </div>
       <div style="min-width:0;">
         <div id="stUsers" class="card ${activeSetTab==='stUsers'?'':'hidden'}">${renderUsersTab()}</div>
@@ -144,7 +135,6 @@ function renderSettings() {
         <div id="stSuppliers" class="card ${activeSetTab==='stSuppliers'?'':'hidden'}">${renderSuppliersTab()}</div>
         <div id="stExpenses" class="card ${activeSetTab==='stExpenses'?'':'hidden'}">${renderExpensesTab()}</div>
         ${startBalCard}
-        ${archiveCard}
       </div>
     </div>`;
 
