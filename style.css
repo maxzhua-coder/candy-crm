@@ -113,6 +113,87 @@ td.daily-cell-clickable {
   cursor: default;
 }
 
+/* Єдиний стиль вікон налаштувань стовпців (ЖО та «По днях») */
+.tbl-set-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.tbl-set-list {
+  border-top: 1px solid #e2e8f0;
+  max-height: 330px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.tbl-set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 2px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.tbl-set-row:last-child {
+  border-bottom: none;
+}
+.tbl-set-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  cursor: pointer;
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+.tbl-set-left input[type="checkbox"] {
+  width: 17px !important;
+  height: 17px !important;
+  min-width: 17px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.tbl-set-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.tbl-set-w-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 2px;
+}
+.tbl-set-w-inp {
+  width: 52px !important;
+  min-width: 52px !important;
+  max-width: 52px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 2px 4px !important;
+  font-size: 13px !important;
+  text-align: right;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  background: #fff;
+}
+.tbl-set-w-unit {
+  font-size: 11.5px;
+  color: #64748b;
+  font-weight: 500;
+}
+.tbl-set-spacer {
+  display: inline-block;
+  width: 60px;
+}
+
 /* Оновлене вікно особистих налаштувань користувача (двоколонкове з лініями) */
 .uprof-item {
   padding: 10px 0;

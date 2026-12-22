@@ -6,35 +6,6 @@ let joTouchStartY = 0;
 let joCurrentStatusFilter = "all";
 let joStatusMenuOpen = false;
 
-const JO_COL_WIDTHS = {
-  pc: {
-    date: 94,
-    op: 135,
-    tt1: 90,
-    tt2: 90,
-    resp: 90,
-    sum: 95,
-    seller: 90,
-    supplier: 90,
-    goods: 95,
-    comment: 220,
-    actions: 88
-  },
-  mob: {
-    date: 90,
-    op: 120,
-    tt1: 80,
-    tt2: 80,
-    resp: 80,
-    sum: 95,
-    seller: 80,
-    supplier: 80,
-    goods: 95,
-    comment: 180,
-    actions: 88
-  }
-};
-
 const JO_COL_ALIGN = {
   date: "center",
   op: "left",
@@ -352,8 +323,13 @@ function renderJournal() {
   const showPostAllBtn = isAdmin && st === "draft" && draftIds.length >= 2;
   const allVisibleSelected = isAdmin && rows.length > 0 && rows.every(r => joSelectedIds.has(r.id));
 
-  const activeDefs = JO_COLS_DEF.filter(c => visCols.includes(c.key));
-  const wProfile = isMob ? JO_COL_WIDTHS.mob : JO_COL_WIDTHS.pc;
+  const defMap = {};
+  JO_COLS_DEF.forEach(c => { defMap[c.key] = c; });
+  const activeDefs = visCols.map(k => defMap[k]).filter(Boolean);
+
+  const wProfile = typeof getJoColWidthsForDevice === "function"
+    ? getJoColWidthsForDevice(isMob)
+    : { date: 94, op: 135, tt1: 90, tt2: 90, resp: 90, sum: 95, seller: 90, supplier: 90, goods: 95, comment: 220, actions: 88 };
 
   let totalTableWidth = 0;
   const colTags = activeDefs.map(c => {
@@ -509,7 +485,7 @@ function renderJournal() {
     : "margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:center;";
   const wrapStyle = isMob
     ? "overflow:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px; width:100%;"
-    : "display:inline-block; overflow-x:visible; overflow-y:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;";
+    : "display:inline-block; max-width:100%; overflow-x:auto; overflow-y:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;";
   const tableStyle = `width:${totalTableWidth}px !important; min-width:${totalTableWidth}px; margin:0; border-collapse:collapse;`;
 
   document.getElementById("tabJournal").innerHTML = `

@@ -16,6 +16,47 @@ const DAILY_COLS_DEF = [
   { key: "totalAssets", label: "Залишок + гроші в гаманцях", title: "Залишок +<br>гроші в гаманцях" }
 ];
 
+const DEFAULT_DAILY_COL_WIDTHS = {
+  pc: {
+    date: 128,
+    markup: 95,
+    kasa: 105,
+    zp: 100,
+    expenses: 105,
+    profit: 112,
+    stock: 115,
+    wallets: 115,
+    totalAssets: 125
+  },
+  mob: {
+    date: 116,
+    markup: 82,
+    kasa: 88,
+    zp: 84,
+    expenses: 88,
+    profit: 92,
+    stock: 94,
+    wallets: 94,
+    totalAssets: 102
+  }
+};
+
+function getDailyColWidthsForDevice(isMob) {
+  const def = isMob ? DEFAULT_DAILY_COL_WIDTHS.mob : DEFAULT_DAILY_COL_WIDTHS.pc;
+  const storageKey = isMob ? "candy_daily_widths_mob" : "candy_daily_widths_pc";
+  const res = { ...def };
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (saved && typeof saved === "object") {
+      Object.keys(def).forEach(k => {
+        const val = +saved[k];
+        if (val >= 40 && val <= 600) res[k] = Math.round(val);
+      });
+    }
+  } catch (e) {}
+  return res;
+}
+
 function getDailyColsOrder() {
   const defaultKeys = DAILY_COLS_DEF.map(c => c.key);
   try {
@@ -59,38 +100,58 @@ function renderDailySettingsRows() {
   const listEl = document.getElementById("dailySetColsList");
   if (!listEl) return;
 
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const curWidths = getDailyColWidthsForDevice(isMob);
+
   const checkedMap = {};
+  const widthMap = {};
   listEl.querySelectorAll(".daily-set-col-cb").forEach(cb => {
     checkedMap[cb.value] = cb.checked;
+  });
+  listEl.querySelectorAll(".daily-set-col-w").forEach(inp => {
+    const v = parseInt(inp.value, 10);
+    if (!isNaN(v)) widthMap[inp.dataset.key] = v;
   });
 
   const defMap = {};
   DAILY_COLS_DEF.forEach(c => { defMap[c.key] = c; });
 
+  const dateW = widthMap.hasOwnProperty("date") ? widthMap.date : (curWidths.date || (isMob ? 116 : 128));
   const fixedDateRow = `
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 6px; border-bottom:1px solid #e2e8f0; background:#f8fafc; border-radius:4px; margin-bottom:4px;">
-      <div style="display:flex; align-items:center; gap:8px; font-size:14px; font-weight:700; color:#334155;">
-        <input type="checkbox" checked disabled style="width:16px; height:16px; opacity:0.6;">
-        <span>Дата <span style="font-size:11px; font-weight:500; color:#64748b;">(закріплено)</span></span>
+    <div class="tbl-set-row" style="background:#f8fafc;">
+      <label class="tbl-set-left" style="color:#334155;">
+        <input type="checkbox" checked disabled style="opacity:0.65;">
+        <span>Дата</span>
+      </label>
+      <div class="tbl-set-right">
+        <div class="tbl-set-w-wrap">
+          <input type="number" class="tbl-set-w-inp daily-set-col-w" data-key="date" min="40" max="600" value="${dateW}">
+          <span class="tbl-set-w-unit">px</span>
+        </div>
+        <span class="tbl-set-spacer"></span>
       </div>
-      <span style="font-size:11px; color:#94a3b8; padding-right:4px;">Перший стовпець</span>
     </div>`;
 
   const itemsHtml = dailySettingsDraftOrder.map((key, idx) => {
     const col = defMap[key];
     if (!col) return "";
     const isChecked = checkedMap.hasOwnProperty(key) ? checkedMap[key] : true;
+    const wVal = widthMap.hasOwnProperty(key) ? widthMap[key] : (curWidths[key] || (isMob ? 88 : 108));
     const isFirst = idx === 0;
     const isLast = idx === dailySettingsDraftOrder.length - 1;
     return `
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:5px 4px; border-bottom:1px dashed #e2e8f0;">
-        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; flex:1; margin:0;">
-          <input type="checkbox" class="daily-set-col-cb" value="${col.key}" style="width:16px; height:16px; cursor:pointer;" ${isChecked ? "checked" : ""}>
+      <div class="tbl-set-row">
+        <label class="tbl-set-left">
+          <input type="checkbox" class="daily-set-col-cb" value="${col.key}" ${isChecked ? "checked" : ""}>
           <span>${col.label}</span>
         </label>
-        <div style="display:inline-flex; gap:4px; flex-shrink:0;">
-          <button type="button" class="daily-ord-btn" title="Перемістити вище (лівіше)" onclick="moveDailySettingCol(${idx}, -1)" ${isFirst ? "disabled" : ""}>▲</button>
-          <button type="button" class="daily-ord-btn" title="Перемістити нижче (правіше)" onclick="moveDailySettingCol(${idx}, 1)" ${isLast ? "disabled" : ""}>▼</button>
+        <div class="tbl-set-right">
+          <div class="tbl-set-w-wrap">
+            <input type="number" class="tbl-set-w-inp daily-set-col-w" data-key="${col.key}" min="40" max="600" value="${wVal}">
+            <span class="tbl-set-w-unit">px</span>
+          </div>
+          <button type="button" class="daily-ord-btn" title="Вище (лівіше)" onclick="moveDailySettingCol(${idx}, -1)" ${isFirst ? "disabled" : ""}>▲</button>
+          <button type="button" class="daily-ord-btn" title="Нижче (правіше)" onclick="moveDailySettingCol(${idx}, 1)" ${isLast ? "disabled" : ""}>▼</button>
         </div>
       </div>`;
   }).join("");
@@ -108,12 +169,18 @@ function moveDailySettingCol(idx, dir) {
 }
 
 function resetDailySettingsDefaults() {
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const defW = isMob ? DEFAULT_DAILY_COL_WIDTHS.mob : DEFAULT_DAILY_COL_WIDTHS.pc;
   dailySettingsDraftOrder = DAILY_COLS_DEF.map(c => c.key);
   const listEl = document.getElementById("dailySetColsList");
   if (listEl) {
     listEl.innerHTML = "";
     renderDailySettingsRows();
     listEl.querySelectorAll(".daily-set-col-cb").forEach(cb => { cb.checked = true; });
+    listEl.querySelectorAll(".daily-set-col-w").forEach(inp => {
+      const k = inp.dataset.key;
+      if (defW[k]) inp.value = defW[k];
+    });
   }
   const shCb = document.getElementById("dailySetShortMob");
   if (shCb) shCb.checked = true;
@@ -129,37 +196,49 @@ function openDailySettingsModal() {
     : { jo: true, daily: true, debts: true, salary: true };
 
   const mobShortHtml = isMob
-    ? `<div class="form-group" style="margin-top:12px;">
-         <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; font-weight:600; background:#f8fafc; padding:8px 10px; border:1px solid #cbd5e1; border-radius:6px;">
-           <input type="checkbox" id="dailySetShortMob" style="width:16px; height:16px;" ${shortPrefs.daily ? "checked" : ""}>
-           <span>Скорочувати назви точок на телефоні</span>
-         </label>
+    ? `<div class="uprof-item" style="margin-top:8px; padding-bottom:0; border-bottom:none; border-top:1px solid #e2e8f0;">
+         <div class="uprof-row">
+           <div class="uprof-label">📱 Скорочення назв</div>
+           <div class="uprof-ctrl">
+             <input type="checkbox" id="dailySetShortMob" ${shortPrefs.daily ? "checked" : ""}>
+           </div>
+         </div>
        </div>`
     : "";
 
   openAppModal({
     title: "Налаштування звіту «По днях»",
     bodyHtml: `
-      <div class="form-group" style="margin-bottom:8px;">
-        <label>Порядок та видимість стовпців</label>
-        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
-          <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="document.querySelectorAll('.daily-set-col-cb').forEach(cb=>cb.checked=true)">Вибрати усі</button>
-          <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="document.querySelectorAll('.daily-set-col-cb').forEach(cb=>cb.checked=(cb.value==='profit'))">Очистити усі</button>
-          <button type="button" class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="resetDailySettingsDefaults()">Скинути за замовчуванням</button>
+      <div class="tbl-set-toolbar">
+        <span style="font-size:13.5px; font-weight:700; color:#334155;">Стовпці та ширина</span>
+        <div style="display:inline-flex; gap:6px;">
+          <button type="button" class="btn btn-gray jo-icon-btn" title="Вибрати усі" onclick="document.querySelectorAll('.daily-set-col-cb').forEach(cb=>cb.checked=true)">☑</button>
+          <button type="button" class="btn btn-gray jo-icon-btn" title="Очистити усі" onclick="document.querySelectorAll('.daily-set-col-cb').forEach(cb=>cb.checked=(cb.value==='profit'))">☐</button>
+          <button type="button" class="btn btn-gray jo-icon-btn" title="Скинути за замовчуванням" onclick="resetDailySettingsDefaults()">↺</button>
         </div>
-        <div id="dailySetColsList" style="border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; max-height:290px; overflow-y:auto;"></div>
       </div>
+      <div id="dailySetColsList" class="tbl-set-list"></div>
       ${mobShortHtml}`,
     buttons: [
       {
         text: "Зберегти",
         type: "green",
         primary: true,
-        onClick: () => {
+        onClick: async () => {
           const checkedCols = Array.from(document.querySelectorAll(".daily-set-col-cb:checked")).map(cb => cb.value);
           if (checkedCols.length === 0) checkedCols.push("profit");
           localStorage.setItem("candy_daily_cols_order", JSON.stringify(dailySettingsDraftOrder));
           localStorage.setItem("candy_daily_cols", JSON.stringify(checkedCols));
+
+          const curWidths = getDailyColWidthsForDevice(isMob);
+          document.querySelectorAll(".daily-set-col-w").forEach(inp => {
+            const k = inp.dataset.key;
+            const val = parseInt(inp.value, 10);
+            if (k && !isNaN(val) && val >= 40 && val <= 600) {
+              curWidths[k] = val;
+            }
+          });
+          localStorage.setItem(isMob ? "candy_daily_widths_mob" : "candy_daily_widths_pc", JSON.stringify(curWidths));
 
           if (isMob && typeof getUserShortNamesPrefs === "function" && typeof setUserShortNamesPrefs === "function") {
             const curPrefs = getUserShortNamesPrefs();
@@ -170,6 +249,9 @@ function openDailySettingsModal() {
 
           closeAppModal();
           renderDailyReport();
+          if (typeof saveUserPrefsToCloud === "function") {
+            await saveUserPrefsToCloud();
+          }
         }
       },
       { text: "Відміна", type: "gray", onClick: closeAppModal }
@@ -827,14 +909,19 @@ function renderDailyReport() {
   const tdBase = `${tdPad} ${cellBorder} white-space:nowrap;`;
   const tdNum = `${tdBase} text-align:right;`;
 
-  const dateColW = isMob ? 116 : 128;
-  const numColW = isMob ? 88 : 108;
-  const tableTotalW = dateColW + activeNumDefs.length * numColW;
+  const wProfile = getDailyColWidthsForDevice(isMob);
+  const dateColW = wProfile.date || (isMob ? 116 : 128);
+  let tableTotalW = dateColW;
+  const colTagsHtml = activeNumDefs.map(c => {
+    const cw = wProfile[c.key] || (isMob ? 88 : 108);
+    tableTotalW += cw;
+    return `<col style="width:${cw}px;">`;
+  }).join("");
 
   const colGroupHtml = `
     <colgroup>
       <col style="width:${dateColW}px;">
-      ${activeNumDefs.map(() => `<col style="width:${numColW}px;">`).join("")}
+      ${colTagsHtml}
     </colgroup>`;
 
   const getCellValForDay = (day, key) => {

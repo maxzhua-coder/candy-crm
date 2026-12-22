@@ -1,105 +1,82 @@
-let deferredPwaInstallPrompt = null;
+let deferredInstallPrompt = null;
 
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
-  deferredPwaInstallPrompt = e;
+  deferredInstallPrompt = e;
 });
 
 function isAppRunningStandalone() {
-  return window.matchMedia("(display-mode: standalone)").matches
-    || window.navigator.standalone === true
-    || document.referrer.includes("android-app://");
+  return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
+    || window.navigator.standalone === true;
 }
 
-function isIosDevice() {
-  return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+function isIosMobileBrowser() {
+  const ua = window.navigator.userAgent || "";
+  const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  return isIos && !isAppRunningStandalone();
 }
 
-function triggerPwaInstallFlow() {
-  if (isAppRunningStandalone()) {
-    showAlertModal("Додаток уже встановлено на головний екран цього пристрою.", "Встановлено");
-    return;
-  }
+function canOfferMobileInstall() {
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  if (!isMob || isAppRunningStandalone()) return false;
+  return !!deferredInstallPrompt || isIosMobileBrowser();
+}
 
-  if (deferredPwaInstallPrompt) {
-    deferredPwaInstallPrompt.prompt();
-    deferredPwaInstallPrompt.userChoice.then(() => {
-      deferredPwaInstallPrompt = null;
-      closeAppModal();
-    }).catch(() => {
-      closeAppModal();
-    });
-    return;
-  }
-
-  if (isIosDevice()) {
-    openAppModal({
-      title: "Встановлення на iPhone / iPad",
-      bodyHtml: `
-        <div style="font-size:14px; line-height:1.5; color:#1e293b;">
-          <p style="margin-top:0;">Щоб іконка додатку з'явилася на головному екрані вашого iPhone:</p>
-          <ol style="padding-left:20px; margin-bottom:0;">
-            <li style="margin-bottom:8px;">Натисніть кнопку <b>«Поділитися»</b> (квадрат зі стрілкою вгору) на нижній панелі браузера Safari.</li>
-            <li>Прогорніть меню вниз і оберіть пункт <b>«На початковий екран»</b> (Add to Home Screen), потім натисніть <b>«Додати»</b>.</li>
-          </ol>
-        </div>`,
-      buttons: [
-        { text: "Зрозуміло", type: "blue", primary: true, onClick: closeAppModal }
-      ]
-    });
+function showMobileInstallGuideOrPrompt() {
+  if (deferredInstallPrompt) {
+    const promptEvt = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    promptEvt.prompt();
+    promptEvt.userChoice.catch(() => {});
     return;
   }
 
   openAppModal({
-    title: "Встановлення на смартфон",
+    title: "Встановлення додатку на смартфон",
     bodyHtml: `
       <div style="font-size:14px; line-height:1.5; color:#1e293b;">
-        <p style="margin-top:0;">Щоб додати ярлик додатку на головний екран телефону:</p>
-        <ol style="padding-left:20px; margin-bottom:0;">
-          <li style="margin-bottom:8px;">Відкрийте меню браузера (<b>⋮</b> у правому верхньому куті).</li>
-          <li>Оберіть пункт <b>«Додати на головний екран»</b> або <b>«Встановити додаток»</b>.</li>
-        </ol>
+        <p style="margin-top:0;">Щоб значок додатку з'явився на головному екрані вашого телефону:</p>
+        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; margin-bottom:10px;">
+          <b>Для iPhone / iPad (Safari):</b><br>
+          1. Натисніть кнопку <b>«Поділитися»</b> (квадрат зі стрілкою вгору) внизу або зверху екрана.<br>
+          2. Прогортайте список униз і оберіть <b>«На початковий екран»</b> → <b>«Додати»</b>.
+        </div>
+        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
+          <b>Для Android (Chrome):</b><br>
+          1. Натисніть <b>⋮</b> (три крапки у правому верхньому куті браузера).<br>
+          2. Оберіть <b>«Встановити додаток»</b> або <b>«Додати на головний екран»</b>.
+        </div>
       </div>`,
     buttons: [
-      { text: "Зрозуміло", type: "blue", primary: true, onClick: closeAppModal }
+      { text: "Зрозуміло", type: "green", primary: true, onClick: closeAppModal }
     ]
   });
 }
 
-function maybePromptMobileInstallOnFirstLogin(userObj) {
-  if (!userObj || !userObj.id) return;
+function maybePromptMobileInstallOnFirstLogin() {
+  if (!curUser || !curUser.id) return;
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   if (!isMob || isAppRunningStandalone()) return;
 
-  const promptKey = `candy_pwa_prompted_${userObj.id}`;
-  if (localStorage.getItem(promptKey) === "1") return;
-  localStorage.setItem(promptKey, "1");
+  const askedKey = `candy_pwa_asked_${curUser.id}`;
+  try {
+    if (localStorage.getItem(askedKey) === "1") return;
+    localStorage.setItem(askedKey, "1");
+  } catch (e) {}
 
   setTimeout(() => {
-    openAppModal({
+    if (isAppRunningStandalone()) return;
+    openConfirmModal({
       title: "Встановити додаток на телефон?",
-      bodyHtml: `
-        <div style="font-size:14px; line-height:1.45; color:#1e293b;">
-          Бажаєте встановити додаток <b>«Облік ТТ»</b> на головний екран вашого смартфону для швидкого та зручного запуску?
-        </div>`,
-      buttons: [
-        {
-          text: "Так, встановити",
-          type: "green",
-          primary: true,
-          onClick: () => {
-            closeAppModal();
-            triggerPwaInstallFlow();
-          }
-        },
-        {
-          text: "Пізніше",
-          type: "gray",
-          onClick: closeAppModal
-        }
-      ]
+      message: "Бажаєте встановити додаток на головний екран смартфону для швидкого запуску без браузера?",
+      okText: "Так, встановити",
+      cancelText: "Пізніше",
+      danger: false,
+      onConfirm: () => {
+        showMobileInstallGuideOrPrompt();
+      }
     });
-  }, 450);
+  }, 600);
 }
 
 function renderAuthScreens() {
@@ -210,91 +187,114 @@ function setUserMobOpsPos(pos) {
   } catch (e) {}
 }
 
-function collectCurrentUserCloudPrefs(uid) {
-  let dailyCols = null;
-  try {
-    const rawDc = localStorage.getItem("candy_daily_cols");
-    if (rawDc) dailyCols = JSON.parse(rawDc);
-  } catch (e) {}
-
-  return {
-    sortOrder: getUserDateSortOrder(),
-    periodPreset: getUserPeriodPreset(),
-    shortNames: getUserShortNamesPrefs(),
-    mobOpsPos: getUserMobOpsPos(),
-    dailyCols: Array.isArray(dailyCols) ? dailyCols : null,
-    updatedAt: Date.now()
-  };
-}
-
-function applyCloudPrefsToLocal(uid, prefs) {
-  if (!uid || !prefs || typeof prefs !== "object") return;
-  if (prefs.sortOrder === "asc" || prefs.sortOrder === "desc") {
-    localStorage.setItem(`candy_sort_order_${uid}`, prefs.sortOrder);
-  }
-  if (["30d", "7d", "cur_month", "cur_quarter", "all"].includes(prefs.periodPreset)) {
-    localStorage.setItem(`candy_period_preset_${uid}`, prefs.periodPreset);
-  }
-  if (prefs.shortNames && typeof prefs.shortNames === "object") {
-    localStorage.setItem(`candy_short_names_${uid}`, JSON.stringify({
-      jo: prefs.shortNames.jo !== false,
-      daily: prefs.shortNames.daily !== false,
-      debts: prefs.shortNames.debts !== false,
-      salary: prefs.shortNames.salary !== false
-    }));
-  }
-  if (prefs.mobOpsPos === "bottom" || prefs.mobOpsPos === "top") {
-    localStorage.setItem(`candy_mob_ops_pos_${uid}`, prefs.mobOpsPos);
-  }
-  if (Array.isArray(prefs.dailyCols) && prefs.dailyCols.length > 0) {
-    localStorage.setItem("candy_daily_cols", JSON.stringify(prefs.dailyCols));
-  }
-}
-
-async function saveUserCloudPrefs(userObj) {
-  const u = userObj || curUser;
-  if (!u || !u.id || typeof db === "undefined") return;
-  try {
-    const key = `user_prefs_${u.id}`;
-    const value = collectCurrentUserCloudPrefs(u.id);
-    await db.from("app_settings").upsert({ key, value }, { onConflict: "key" });
-  } catch (e) {}
-}
-
-async function syncUserCloudPrefsOnLogin(userObj) {
-  const u = userObj || curUser;
-  if (!u || !u.id || typeof db === "undefined") return;
-  try {
-    const key = `user_prefs_${u.id}`;
-    const { data, error } = await db.from("app_settings").select("value").eq("key", key).maybeSingle();
-    if (!error && data && data.value && typeof data.value === "object") {
-      applyCloudPrefsToLocal(u.id, data.value);
-
-      syncMobileOpsLayoutClass();
-      const defSort = getUserDateSortOrder();
-      if (typeof joFilters !== "undefined" && joFilters) joFilters.sortOrder = defSort;
-      if (typeof dailyViewState !== "undefined" && dailyViewState) dailyViewState.sortOrder = defSort;
-      if (typeof debtsViewState !== "undefined" && debtsViewState) debtsViewState.sortOrder = defSort;
-      if (typeof salaryViewState !== "undefined" && salaryViewState) salaryViewState.sortOrder = defSort;
-      applyUserPeriodToViews();
-
-      if (typeof renderDashboard === "function") renderDashboard();
-      if (typeof renderJournal === "function") renderJournal();
-      if (typeof renderDailyReport === "function") renderDailyReport();
-      if (typeof renderDebtsReport === "function") renderDebtsReport();
-      if (typeof renderCalc === "function") renderCalc();
-    } else if (!error && !data) {
-      await saveUserCloudPrefs(u);
-    }
-  } catch (e) {}
-}
-
 function syncMobileOpsLayoutClass() {
   const appEl = document.getElementById("appScreen");
   if (!appEl) return;
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   const isBottom = isMob && getUserMobOpsPos() === "bottom";
   appEl.classList.toggle("mob-ops-bottom", isBottom);
+}
+
+function readJsonLocalSafe(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function saveUserPrefsToCloud() {
+  if (!curUser || !curUser.id || typeof db === "undefined") return;
+  const uid = curUser.id;
+  const payload = {
+    sortOrder: getUserDateSortOrder(),
+    periodPreset: getUserPeriodPreset(),
+    shortNames: getUserShortNamesPrefs(),
+    mobOpsPos: getUserMobOpsPos(),
+    joCols: readJsonLocalSafe("candy_jo_cols"),
+    joColsOrder: readJsonLocalSafe("candy_jo_cols_order"),
+    joWidthsPc: readJsonLocalSafe("candy_jo_widths_pc"),
+    joWidthsMob: readJsonLocalSafe("candy_jo_widths_mob"),
+    dailyCols: readJsonLocalSafe("candy_daily_cols"),
+    dailyColsOrder: readJsonLocalSafe("candy_daily_cols_order"),
+    dailyWidthsPc: readJsonLocalSafe("candy_daily_widths_pc"),
+    dailyWidthsMob: readJsonLocalSafe("candy_daily_widths_mob")
+  };
+  try {
+    await db.from("app_settings").upsert(
+      { key: `user_prefs_${uid}`, value: payload },
+      { onConflict: "key" }
+    );
+  } catch (e) {}
+}
+
+async function syncUserPrefsFromCloud() {
+  if (!curUser || !curUser.id || typeof db === "undefined") return;
+  const uid = curUser.id;
+  try {
+    const { data, error } = await db
+      .from("app_settings")
+      .select("value")
+      .eq("key", `user_prefs_${uid}`)
+      .maybeSingle();
+
+    if (error || !data || !data.value || typeof data.value !== "object") return;
+    const p = data.value;
+
+    if (p.sortOrder === "asc" || p.sortOrder === "desc") {
+      setUserDateSortOrder(p.sortOrder);
+      if (typeof joFilters !== "undefined" && joFilters) joFilters.sortOrder = p.sortOrder;
+      if (typeof dailyViewState !== "undefined" && dailyViewState) dailyViewState.sortOrder = p.sortOrder;
+      if (typeof debtsViewState !== "undefined" && debtsViewState) debtsViewState.sortOrder = p.sortOrder;
+      if (typeof salaryViewState !== "undefined" && salaryViewState) salaryViewState.sortOrder = p.sortOrder;
+    }
+    if (["30d", "7d", "cur_month", "cur_quarter", "all"].includes(p.periodPreset)) {
+      setUserPeriodPreset(p.periodPreset);
+      applyUserPeriodToViews();
+    }
+    if (p.shortNames && typeof p.shortNames === "object") {
+      setUserShortNamesPrefs({
+        jo: p.shortNames.jo !== false,
+        daily: p.shortNames.daily !== false,
+        debts: p.shortNames.debts !== false,
+        salary: p.shortNames.salary !== false
+      });
+    }
+    if (p.mobOpsPos === "bottom" || p.mobOpsPos === "top") {
+      setUserMobOpsPos(p.mobOpsPos);
+      syncMobileOpsLayoutClass();
+    }
+    if (Array.isArray(p.joCols) && p.joCols.length > 0) {
+      localStorage.setItem("candy_jo_cols", JSON.stringify(p.joCols));
+    }
+    if (Array.isArray(p.joColsOrder) && p.joColsOrder.length > 0) {
+      localStorage.setItem("candy_jo_cols_order", JSON.stringify(p.joColsOrder));
+    }
+    if (p.joWidthsPc && typeof p.joWidthsPc === "object") {
+      localStorage.setItem("candy_jo_widths_pc", JSON.stringify(p.joWidthsPc));
+    }
+    if (p.joWidthsMob && typeof p.joWidthsMob === "object") {
+      localStorage.setItem("candy_jo_widths_mob", JSON.stringify(p.joWidthsMob));
+    }
+    if (Array.isArray(p.dailyCols) && p.dailyCols.length > 0) {
+      localStorage.setItem("candy_daily_cols", JSON.stringify(p.dailyCols));
+    }
+    if (Array.isArray(p.dailyColsOrder) && p.dailyColsOrder.length > 0) {
+      localStorage.setItem("candy_daily_cols_order", JSON.stringify(p.dailyColsOrder));
+    }
+    if (p.dailyWidthsPc && typeof p.dailyWidthsPc === "object") {
+      localStorage.setItem("candy_daily_widths_pc", JSON.stringify(p.dailyWidthsPc));
+    }
+    if (p.dailyWidthsMob && typeof p.dailyWidthsMob === "object") {
+      localStorage.setItem("candy_daily_widths_mob", JSON.stringify(p.dailyWidthsMob));
+    }
+
+    if (typeof renderDashboard === "function") renderDashboard();
+    if (typeof renderJournal === "function") renderJournal();
+    if (typeof renderDailyReport === "function") renderDailyReport();
+    if (typeof renderCalc === "function") renderCalc();
+  } catch (e) {}
 }
 
 function getUserDefaultDateRange() {
@@ -346,41 +346,105 @@ function applyUserPeriodToViews() {
   }
 }
 
-function openForcePasswordChangeModal(userObj) {
-  document.getElementById("setupScreen").classList.add("hidden");
-  document.getElementById("loginScreen").classList.add("hidden");
-  document.getElementById("appScreen").classList.add("hidden");
-
+function openChangeOwnPasswordModal() {
+  if (!curUser) return;
   openAppModal({
-    title: "Встановлення нового пароля",
+    title: "Зміна пароля",
     bodyHtml: `
-      <div style="font-size:13.5px; color:#334155; line-height:1.45; margin-bottom:12px; background:#eff6ff; border:1px solid #bfdbfe; padding:8px 10px; border-radius:6px;">
-        Це ваш перший вхід (або пароль було скинуто). Встановіть власний постійний пароль для продовження роботи.
+      <div class="form-group">
+        <label>Поточний пароль</label>
+        <input id="chOldPass" type="password" autocomplete="current-password">
       </div>
       <div class="form-group">
-        <label>Новий пароль (мінімум 4 символи)</label>
-        <input id="fcNewPass1" type="password" autocomplete="new-password">
+        <label>Новий пароль (мін. 4 символи)</label>
+        <input id="chNewPass1" type="password" autocomplete="new-password">
       </div>
       <div class="form-group">
         <label>Підтвердіть новий пароль</label>
-        <input id="fcNewPass2" type="password" autocomplete="new-password">
+        <input id="chNewPass2" type="password" autocomplete="new-password">
       </div>
-      <div id="fcPassErr" style="color:#dc2626; font-size:13px; margin-top:6px;"></div>`,
+      <div id="chPassErr" style="color:#dc2626; font-size:13px; margin-top:6px;"></div>`,
+    buttons: [
+      {
+        text: "Зберегти пароль",
+        type: "green",
+        primary: true,
+        onClick: async () => {
+          const oldP = (document.getElementById("chOldPass")?.value || "").trim();
+          const newP1 = (document.getElementById("chNewPass1")?.value || "").trim();
+          const newP2 = (document.getElementById("chNewPass2")?.value || "").trim();
+          const errEl = document.getElementById("chPassErr");
+
+          if (!oldP || oldP !== String(curUser.password || "")) {
+            if (errEl) errEl.innerText = "Поточний пароль вказано невірно!";
+            return;
+          }
+          if (newP1.length < 4) {
+            if (errEl) errEl.innerText = "Новий пароль має містити щонайменше 4 символи!";
+            return;
+          }
+          if (newP1 === oldP) {
+            if (errEl) errEl.innerText = "Новий пароль має відрізнятися від поточного!";
+            return;
+          }
+          if (newP1 !== newP2) {
+            if (errEl) errEl.innerText = "Нові паролі не збігаються!";
+            return;
+          }
+
+          const { error } = await db
+            .from("users")
+            .update({ password: newP1, must_change_password: false })
+            .eq("id", curUser.id);
+
+          if (error) {
+            if (errEl) errEl.innerText = "Помилка збереження: " + error.message;
+            return;
+          }
+
+          curUser.password = newP1;
+          curUser.must_change_password = false;
+          localStorage.setItem("candy_user", JSON.stringify(curUser));
+          closeAppModal();
+          showAlertModal("Ваш пароль успішно змінено!", "Готово");
+        }
+      },
+      { text: "Відміна", type: "gray", onClick: closeAppModal }
+    ]
+  });
+}
+
+function openForceFirstPasswordModal(userObj) {
+  openAppModal({
+    title: "Встановлення нового пароля",
+    bodyHtml: `
+      <p style="margin-top:0; margin-bottom:12px; font-size:13.5px; color:#334155; line-height:1.45;">
+        Це ваш перший вхід (або пароль було скинуто). Встановіть власний постійний пароль для продовження роботи.
+      </p>
+      <div class="form-group">
+        <label>Новий пароль (мін. 4 символи)</label>
+        <input id="fpNewPass1" type="password" autocomplete="new-password">
+      </div>
+      <div class="form-group">
+        <label>Підтвердіть новий пароль</label>
+        <input id="fpNewPass2" type="password" autocomplete="new-password">
+      </div>
+      <div id="fpPassErr" style="color:#dc2626; font-size:13px; margin-top:6px;"></div>`,
     buttons: [
       {
         text: "Зберегти пароль та увійти",
         type: "green",
         primary: true,
         onClick: async () => {
-          const p1 = (document.getElementById("fcNewPass1")?.value || "").trim();
-          const p2 = (document.getElementById("fcNewPass2")?.value || "").trim();
-          const errEl = document.getElementById("fcPassErr");
+          const p1 = (document.getElementById("fpNewPass1")?.value || "").trim();
+          const p2 = (document.getElementById("fpNewPass2")?.value || "").trim();
+          const errEl = document.getElementById("fpPassErr");
 
           if (p1.length < 4) {
             if (errEl) errEl.innerText = "Новий пароль має містити щонайменше 4 символи!";
             return;
           }
-          if (p1 === (userObj.password || "").trim()) {
+          if (p1 === String(userObj.password || "")) {
             if (errEl) errEl.innerText = "Новий пароль не повинен збігатися зі старим початковим паролем!";
             return;
           }
@@ -389,13 +453,11 @@ function openForcePasswordChangeModal(userObj) {
             return;
           }
 
-          const updPayload = { password: p1, must_change_password: false };
-          let { error } = await db.from("users").update(updPayload).eq("id", userObj.id);
-          if (error && String(error.message || "").includes("must_change_password")) {
-            delete updPayload.must_change_password;
-            const retry = await db.from("users").update(updPayload).eq("id", userObj.id);
-            error = retry.error;
-          }
+          const { error } = await db
+            .from("users")
+            .update({ password: p1, must_change_password: false })
+            .eq("id", userObj.id);
+
           if (error) {
             if (errEl) errEl.innerText = "Помилка збереження пароля: " + error.message;
             return;
@@ -414,87 +476,7 @@ function openForcePasswordChangeModal(userObj) {
           logout();
         }
       }
-    ],
-    onOpen: () => {
-      const inp = document.getElementById("fcNewPass1");
-      if (inp) inp.focus();
-    }
-  });
-}
-
-function openSelfChangePasswordModal() {
-  if (!curUser) return;
-  openAppModal({
-    title: "Зміна пароля",
-    bodyHtml: `
-      <div class="form-group">
-        <label>Поточний пароль</label>
-        <input id="scOldPass" type="password" autocomplete="current-password">
-      </div>
-      <div class="form-group">
-        <label>Новий пароль (мінімум 4 символи)</label>
-        <input id="scNewPass1" type="password" autocomplete="new-password">
-      </div>
-      <div class="form-group">
-        <label>Підтвердіть новий пароль</label>
-        <input id="scNewPass2" type="password" autocomplete="new-password">
-      </div>
-      <div id="scPassErr" style="color:#dc2626; font-size:13px; margin-top:6px;"></div>`,
-    buttons: [
-      {
-        text: "Зберегти",
-        type: "green",
-        primary: true,
-        onClick: async () => {
-          const oldP = (document.getElementById("scOldPass")?.value || "").trim();
-          const newP1 = (document.getElementById("scNewPass1")?.value || "").trim();
-          const newP2 = (document.getElementById("scNewPass2")?.value || "").trim();
-          const errEl = document.getElementById("scPassErr");
-
-          if (oldP !== (curUser.password || "").trim()) {
-            if (errEl) errEl.innerText = "Поточний пароль введено невірно!";
-            return;
-          }
-          if (newP1.length < 4) {
-            if (errEl) errEl.innerText = "Новий пароль має містити мінімум 4 символи!";
-            return;
-          }
-          if (newP1 === oldP) {
-            if (errEl) errEl.innerText = "Новий пароль має відрізнятися від поточного!";
-            return;
-          }
-          if (newP1 !== newP2) {
-            if (errEl) errEl.innerText = "Новий пароль та підтвердження не збігаються!";
-            return;
-          }
-
-          const { error } = await db.from("users").update({ password: newP1 }).eq("id", curUser.id);
-          if (error) {
-            if (errEl) errEl.innerText = "Помилка оновлення пароля: " + error.message;
-            return;
-          }
-
-          curUser.password = newP1;
-          localStorage.setItem("candy_user", JSON.stringify(curUser));
-          if (typeof allUsers !== "undefined" && Array.isArray(allUsers)) {
-            const idx = allUsers.findIndex(u => u.id === curUser.id);
-            if (idx >= 0) allUsers[idx].password = newP1;
-          }
-
-          closeAppModal();
-          showAlertModal("Ваш пароль успішно змінено!", "Готово");
-        }
-      },
-      {
-        text: "Відміна",
-        type: "gray",
-        onClick: openUserProfileModal
-      }
-    ],
-    onOpen: () => {
-      const inp = document.getElementById("scOldPass");
-      if (inp) inp.focus();
-    }
+    ]
   });
 }
 
@@ -505,40 +487,38 @@ function openUserProfileModal() {
   const shortPrefs = getUserShortNamesPrefs();
   const mobOpsPos = getUserMobOpsPos();
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  const showInstallItem = isMob && !isAppRunningStandalone();
 
-  const phoneIconSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; margin-right:5px; color:#475569; flex-shrink:0;"><rect x="6" y="2" width="12" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>`;
-
-  const pwaItemHtml = (isMob && !isAppRunningStandalone())
+  const installItemHtml = showInstallItem
     ? `<div class="uprof-item">
-         <div class="uprof-row">
-           <div class="uprof-label">${phoneIconSvg}Встановити додаток</div>
-           <div class="uprof-ctrl">
-             <button type="button" class="btn btn-blue" onclick="triggerPwaInstallFlow()">Встановити</button>
-           </div>
-         </div>
-         <div class="uprof-desc">Додати іконку обліку на головний екран смартфону</div>
-       </div>`
+        <div class="uprof-row">
+          <div class="uprof-label">📱 Додаток на телефон</div>
+          <div class="uprof-ctrl">
+            <button type="button" class="btn btn-blue" onclick="closeAppModal(); showMobileInstallGuideOrPrompt();">Встановити</button>
+          </div>
+        </div>
+        <div class="uprof-desc">Додати іконку додатку на головний екран смартфону</div>
+      </div>`
     : "";
 
   openAppModal({
     title: `Налаштування: ${curUser.display_name}`,
-    maxWidth: "480px",
     bodyHtml: `
       <div class="uprof-item">
         <div class="uprof-row">
           <div class="uprof-label">Пароль</div>
           <div class="uprof-ctrl">
-            <button type="button" class="btn btn-blue" onclick="openSelfChangePasswordModal()">Змінити</button>
+            <button type="button" class="btn btn-blue" onclick="openChangeOwnPasswordModal()">Змінити</button>
           </div>
         </div>
         <div class="uprof-desc">Оновлення вашого пароля для входу в додаток</div>
       </div>
 
-      ${pwaItemHtml}
+      ${installItemHtml}
 
       <div class="uprof-item">
         <div class="uprof-row">
-          <div class="uprof-label">Порядок сортування дат</div>
+          <div class="uprof-label">Порядок дат</div>
           <div class="uprof-ctrl">
             <select id="uPrefSortOrder">
               <option value="desc" ${curSort === "desc" ? "selected" : ""}>↓ Спочатку нові</option>
@@ -546,12 +526,12 @@ function openUserProfileModal() {
             </select>
           </div>
         </div>
-        <div class="uprof-desc">Напрямок відображення записів у таблицях за замовчуванням</div>
+        <div class="uprof-desc">Сортування рядків у таблицях за замовчуванням</div>
       </div>
 
       <div class="uprof-item">
         <div class="uprof-row">
-          <div class="uprof-label">Автоперіод за замовчуванням</div>
+          <div class="uprof-label">Автоперіод</div>
           <div class="uprof-ctrl">
             <select id="uPrefPeriod">
               <option value="30d" ${curPeriod === "30d" ? "selected" : ""}>Останні 30 днів</option>
@@ -562,60 +542,60 @@ function openUserProfileModal() {
             </select>
           </div>
         </div>
-        <div class="uprof-desc">Період дат, який автоматично підставляється у ЖО та звіті «По днях»</div>
+        <div class="uprof-desc">Діапазон дат при відкритті ЖО та звіту «По днях»</div>
       </div>
 
       <div class="uprof-item">
         <div class="uprof-row">
-          <div class="uprof-label">${phoneIconSvg}Скорочення назв у ЖО</div>
+          <div class="uprof-label">📱 Скорочення назв у ЖО</div>
           <div class="uprof-ctrl">
             <input type="checkbox" id="uPrefShortJo" ${shortPrefs.jo ? "checked" : ""}>
           </div>
         </div>
-        <div class="uprof-desc">Показувати короткі назви точок та імен у Журналі операцій на смартфоні</div>
+        <div class="uprof-desc">Використовувати короткі назви точок та імена в ЖО</div>
       </div>
 
       <div class="uprof-item">
         <div class="uprof-row">
-          <div class="uprof-label">${phoneIconSvg}Скорочення у «По днях»</div>
+          <div class="uprof-label">📱 Скорочення у «По днях»</div>
           <div class="uprof-ctrl">
             <input type="checkbox" id="uPrefShortDaily" ${shortPrefs.daily ? "checked" : ""}>
           </div>
         </div>
-        <div class="uprof-desc">Скорочувати назви торгових точок у звіті «По днях» на смартфоні</div>
+        <div class="uprof-desc">Короткі назви торгових точок у звіті «По днях»</div>
       </div>
 
       <div class="uprof-item">
         <div class="uprof-row">
-          <div class="uprof-label">${phoneIconSvg}Скорочення у «Боргах»</div>
+          <div class="uprof-label">📱 Скорочення у «Боргах»</div>
           <div class="uprof-ctrl">
             <input type="checkbox" id="uPrefShortDebts" ${shortPrefs.debts ? "checked" : ""}>
           </div>
         </div>
-        <div class="uprof-desc">Використовувати короткі назви в деталізації боргів на смартфоні</div>
+        <div class="uprof-desc">Короткі імена відповідальних у звіті «Борги»</div>
       </div>
 
       <div class="uprof-item">
         <div class="uprof-row">
-          <div class="uprof-label">${phoneIconSvg}Скорочення у «ЗП»</div>
+          <div class="uprof-label">📱 Скорочення у «ЗП»</div>
           <div class="uprof-ctrl">
             <input type="checkbox" id="uPrefShortSalary" ${shortPrefs.salary ? "checked" : ""}>
           </div>
         </div>
-        <div class="uprof-desc">Використовувати короткі назви точок у нарахуванні зарплати на смартфоні</div>
+        <div class="uprof-desc">Короткі назви торгових точок у розрахунку ЗП</div>
       </div>
 
       <div class="uprof-item">
         <div class="uprof-row">
-          <div class="uprof-label">${phoneIconSvg}Кнопки операцій</div>
+          <div class="uprof-label">📱 Кнопки операцій</div>
           <div class="uprof-ctrl">
             <select id="uPrefMobOpsPos">
               <option value="top" ${mobOpsPos === "top" ? "selected" : ""}>Зверху екрана</option>
-              <option value="bottom" ${mobOpsPos === "bottom" ? "selected" : ""}>Знизу (закріплені)</option>
+              <option value="bottom" ${mobOpsPos === "bottom" ? "selected" : ""}>Знизу екрана</option>
             </select>
           </div>
         </div>
-        <div class="uprof-desc">Розташування панелі швидкого створення операцій на екрані смартфону</div>
+        <div class="uprof-desc">Розташування панелі швидких дій на смартфоні</div>
       </div>`,
     buttons: [
       {
@@ -654,10 +634,8 @@ function openUserProfileModal() {
           if (typeof renderDashboard === "function") renderDashboard();
           if (typeof renderJournal === "function") renderJournal();
           if (typeof renderDailyReport === "function") renderDailyReport();
-          if (typeof renderDebtsReport === "function") renderDebtsReport();
           if (typeof renderCalc === "function") renderCalc();
-
-          await saveUserCloudPrefs(curUser);
+          await saveUserPrefsToCloud();
         }
       },
       { text: "Відміна", type: "gray", onClick: closeAppModal }
@@ -666,11 +644,6 @@ function openUserProfileModal() {
 }
 
 function enterApp(userObj) {
-  if (userObj && userObj.must_change_password === true) {
-    openForcePasswordChangeModal(userObj);
-    return;
-  }
-
   curUser = userObj;
   localStorage.setItem("candy_user", JSON.stringify(userObj));
   document.getElementById("setupScreen").classList.add("hidden");
@@ -698,9 +671,8 @@ function enterApp(userObj) {
   if (savedTab === "tabCalc") savedTab = "tabSalary";
   showTab(savedTab);
   loadAll();
-
-  syncUserCloudPrefsOnLogin(userObj);
-  maybePromptMobileInstallOnFirstLogin(userObj);
+  syncUserPrefsFromCloud();
+  maybePromptMobileInstallOnFirstLogin();
 }
 
 async function initApp() {
@@ -711,7 +683,12 @@ async function initApp() {
       const u = JSON.parse(saved);
       const { data } = await db.from("users").select("*").eq("id", u.id).eq("is_active", true);
       if (data && data.length > 0) {
-        enterApp(data[0]);
+        const freshUser = data[0];
+        if (freshUser.must_change_password === true) {
+          openForceFirstPasswordModal(freshUser);
+          return;
+        }
+        enterApp(freshUser);
         return;
       }
     } catch (e) {}
@@ -727,11 +704,11 @@ async function initApp() {
 async function finishSetup() {
   const sName = document.getElementById("sName").value.trim(), sUser = document.getElementById("sUser").value.trim(), sPass = document.getElementById("sPass").value.trim();
   if (!sName || !sUser || !sPass) { document.getElementById("sErr").innerText = "Заповніть поля адміністратора"; return; }
-  const toInsert = [{ username: sUser, password: sPass, display_name: sName, role: "admin" }];
+  const toInsert = [{ username: sUser, password: sPass, display_name: sName, role: "admin", must_change_password: false }];
   if (document.getElementById("hasPartner").checked) {
     const pName = document.getElementById("pName").value.trim(), pUser = document.getElementById("pUser").value.trim(), pPass = document.getElementById("pPass").value.trim();
     if (!pName || !pUser || !pPass) { document.getElementById("sErr").innerText = "Заповніть поля партнера"; return; }
-    toInsert.push({ username: pUser, password: pPass, display_name: pName, role: "partner" });
+    toInsert.push({ username: pUser, password: pPass, display_name: pName, role: "partner", must_change_password: true });
   }
   const { error } = await db.from("users").insert(toInsert);
   if (error) { document.getElementById("sErr").innerText = "Помилка збереження"; return; }
@@ -742,7 +719,12 @@ async function doLogin() {
   const u = document.getElementById("lUser").value.trim(), p = document.getElementById("lPass").value.trim();
   const { data, error } = await db.from("users").select("*").eq("username", u).eq("password", p).eq("is_active", true);
   if (error || !data.length) { document.getElementById("lErr").innerText = "Невірний логін або пароль"; return; }
-  enterApp(data[0]);
+  const loggedUser = data[0];
+  if (loggedUser.must_change_password === true) {
+    openForceFirstPasswordModal(loggedUser);
+    return;
+  }
+  enterApp(loggedUser);
 }
 
 function logout() {
@@ -773,6 +755,9 @@ function showTab(id, btn) {
   });
 
   if (id === "tabJournal" && btn && !wasMobileDrafts) {
+    if (typeof joCurrentStatusFilter !== "undefined" && joCurrentStatusFilter === "draft") {
+      joCurrentStatusFilter = "all";
+    }
     const stEl = document.getElementById("fStatus");
     if (stEl && stEl.value === "draft") {
       stEl.value = "all";
