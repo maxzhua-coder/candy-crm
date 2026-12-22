@@ -1,4 +1,301 @@
+let joSelectedIds = new Set();
+let joLastRenderedIds = [];
+let joLongPressTimer = null;
+let joLongPressStartX = 0;
+let joLongPressStartY = 0;
+let joLongPressTriggered = false;
+
+function resetJoSelection() {
+  joSelectedIds.clear();
+}
+
+function syncJoSelectionCheckboxesUI() {
+  const isAdmin = curUser && curUser.role === "admin";
+  if (!isAdmin) return;
+
+  const rowChks = document.querySelectorAll(".jo-row-chk");
+  rowChks.forEach(cb => {
+    const id = Number(cb.dataset.id);
+    const checked = joSelectedIds.has(id);
+    cb.checked = checked;
+    const tr = cb.closest("tr");
+    if (tr) tr.classList.toggle("jo-row-selected", checked);
+  });
+
+  const masterCb = document.getElementById("joSelectAllChk");
+  if (masterCb) {
+    const totalVisible = joLastRenderedIds.length;
+    const selectedVisible = joLastRenderedIds.filter(id => joSelectedIds.has(id)).length;
+    masterCb.checked = totalVisible > 0 && selectedVisible === totalVisible;
+    masterCb.indeterminate = selectedVisible > 0 && selectedVisible < totalVisible;
+  }
+}
+
+function toggleJoRowSelect(id, checked) {
+  const numId = Number(id);
+  if (checked) joSelectedIds.add(numId);
+  else joSelectedIds.delete(numId);
+  syncJoSelectionCheckboxesUI();
+}
+
+function toggleJoSelectAll(checked) {
+  if (checked) {
+    joLastRenderedIds.forEach(id => joSelectedIds.add(Number(id)));
+  } else {
+    joSelectedIds.clear();
+  }
+  syncJoSelectionCheckboxesUI();
+}
+
+function getFilteredJournalRowsForRender() {
+  const stEl = document.getElementById("fStatus");
+  const st = stEl ? stEl.value : "all";
+  const defaultSort = typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc";
+  const sortOrder = (joFilters && joFilters.sortOrder) || defaultSort;
+
+  return journal
+    .filter(j => {
+      if (st === "errors") { if (getJoRowErrors(j, getJoRowValues(j, false)).length === 0) return false; }
+      else if (st !== "all" && j.status !== st) return false;
+      if (joFilters.dateFrom && (j.op_date || "") < joFilters.dateFrom) return false;
+      if (joFilters.dateTo && (j.op_date || "") > joFilters.dateTo) return false;
+      if (joFilters.exactDate && (j.op_date || "") !== joFilters.exactDate) return false;
+      for (const key of Object.keys(joFilters.cols)) {
+        const allowed = joFilters.cols[key];
+        if (Array.isArray(allowed) && !allowed.includes(getJoRawFilterVal(j, key))) return false;
+      }
+      return true;
+    })
+    .slice()
+    .sort((a, b) => {
+      const cmp = (a.op_date || "").localeCompare(b.op_date || "") || (a.id - b.id);
+      return sortOrder === "desc" ? -cmp : cmp;
+    });
+}
+
+function executeJoAction(actionType, clickedId) {
+  const isAdmin = curUser && curUser.role === "admin";
+  if (!isAdmin) return;
+
+  const visibleSet = new Set(joLastRenderedIds);
+  const validSelected = Array.from(joSelectedIds).filter(id => visibleSet.has(id));
+  const useBulk = validSelected.length >= 2 || (validSelected.length === 1 && !validSelected.includes(Number(clickedId)));
+
+  if (!useBulk) {
+    if (actionType === "post") setStatus(clickedId, "posted");
+    else if (actionType === "unpost") setStatus(clickedId, "draft");
+    else if (actionType === "delete") setStatus(clickedId, "deleted");
+    else if (actionType === "restore") setStatus(clickedId, "draft");
+    else if (actionType === "hardDelete") hardDeleteOp(clickedId);
+    return;
+  }
+
+  const selectedRecords = validSelected
+    .map(id => journal.find(j => j.id === id))
+    .filter(Boolean);
+
+  let targetRecords = [];
+  let confirmTitle = "Підтвердження дії";
+  let confirmText = "";
+  let okBtnText = "ОК";
+  let isDanger = false;
+
+  if (actionType === "post") {
+    targetRecords = selectedRecords.filter(j => j.status === "draft");
+    confirmTitle = "Проведення записів";
+    confirmText = `Провести ${targetRecords.length} елементів?`;
+  } else if (actionType === "unpost") {
+    targetRecords = selectedRecords.filter(j => j.status === "posted");
+    confirmTitle = "Повернення в записані";
+    confirmText = `Повернути в записані ${targetRecords.length} елементів?`;
+  } else if (actionType === "delete") {
+    targetRecords = selectedRecords.filter(j => j.status !== "deleted");
+    confirmTitle = "Видалення записів";
+    confirmText = `Видалити ${targetRecords.length} елементів?`;
+    isDanger = true;
+  } else if (actionType === "restore") {
+    targetRecords = selectedRecords.filter(j => j.status === "deleted");
+    confirmTitle = "Відновлення записів";
+    confirmText = `Відновити ${targetRecords.length} елементів?`;
+  } else if (actionType === "hardDelete") {
+    targetRecords = selectedRecords.filter(j => j.status === "deleted");
+    confirmTitle = "Знищення записів";
+    confirmText = `Видалити назавжди ${targetRecords.length} елементів?`;
+    isDanger = true;
+  }
+
+  if (targetRecords.length === 0) {
+    showAlertModal("Серед вибраних записів немає жодного, до якого можна застосувати цю дію.", "Увага");
+    return;
+  }
+
+  const targetIds = targetRecords.map(j => j.id);
+
+  openConfirmModal({
+    title: confirmTitle,
+    message: confirmText,
+    okText: okBtnText,
+    cancelText: "Відміна",
+    danger: isDanger,
+    onConfirm: async () => {
+      if (actionType === "hardDelete") {
+        const { error } = await db.from("journal").delete().in("id", targetIds);
+        if (error) {
+          showAlertModal("Помилка видалення: " + error.message, "Помилка");
+          return;
+        }
+      } else {
+        const nextStatus = actionType === "post" ? "posted" : (actionType === "delete" ? "deleted" : "draft");
+        const { error } = await db.from("journal").update({ status: nextStatus }).in("id", targetIds);
+        if (error) {
+          showAlertModal("Помилка оновлення статусу: " + error.message, "Помилка");
+          return;
+        }
+      }
+      resetJoSelection();
+      loadAll();
+    }
+  });
+}
+
+function handleJoRowClick(event, id) {
+  if (joLongPressTriggered) {
+    joLongPressTriggered = false;
+    return;
+  }
+  if (event && event.target && (event.target.closest("input") || event.target.closest("button"))) {
+    return;
+  }
+  openEditOpModal(id);
+}
+
+function handleJoTouchStart(event, id) {
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  if (!isMob) return;
+  if (event.target && (event.target.closest("input") || event.target.closest("button"))) return;
+  if (event.touches && event.touches.length > 1) return;
+
+  joLongPressTriggered = false;
+  joLongPressStartX = event.touches[0].clientX;
+  joLongPressStartY = event.touches[0].clientY;
+
+  if (joLongPressTimer) clearTimeout(joLongPressTimer);
+  joLongPressTimer = setTimeout(() => {
+    joLongPressTimer = null;
+    joLongPressTriggered = true;
+    if (navigator.vibrate) {
+      try { navigator.vibrate(30); } catch (e) {}
+    }
+    openJoLongTapModal(id);
+  }, 500);
+}
+
+function handleJoTouchMove(event) {
+  if (!joLongPressTimer || !event.touches || !event.touches.length) return;
+  const dx = Math.abs(event.touches[0].clientX - joLongPressStartX);
+  const dy = Math.abs(event.touches[0].clientY - joLongPressStartY);
+  if (dx > 10 || dy > 10) {
+    clearTimeout(joLongPressTimer);
+    joLongPressTimer = null;
+  }
+}
+
+function handleJoTouchEnd() {
+  if (joLongPressTimer) {
+    clearTimeout(joLongPressTimer);
+    joLongPressTimer = null;
+  }
+}
+
+function handleJoContextMenu(event) {
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  if (isMob) {
+    event.preventDefault();
+  }
+}
+
+function openJoLongTapModal(rowId) {
+  const j = journal.find(x => x.id === Number(rowId));
+  if (!j) return;
+
+  const isAdmin = curUser && curUser.role === "admin";
+  const visibleSet = new Set(joLastRenderedIds);
+  const validSelected = isAdmin ? Array.from(joSelectedIds).filter(id => visibleSet.has(id)) : [];
+
+  if (isAdmin && validSelected.length >= 2) {
+    const selectedRecords = validSelected
+      .map(id => journal.find(x => x.id === id))
+      .filter(Boolean);
+
+    const hasDraft = selectedRecords.some(x => x.status === "draft");
+    const hasPosted = selectedRecords.some(x => x.status === "posted");
+    const hasActive = selectedRecords.some(x => x.status !== "deleted");
+    const hasDeleted = selectedRecords.some(x => x.status === "deleted");
+
+    let bulkBtnsHtml = "";
+    if (hasDraft) {
+      bulkBtnsHtml += `<button type="button" class="btn btn-green jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('post', ${j.id})">✓ Провести</button>`;
+    }
+    if (hasPosted) {
+      bulkBtnsHtml += `<button type="button" class="btn btn-yellow jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('unpost', ${j.id})">↩ Повернути в записані</button>`;
+    }
+    if (hasActive) {
+      bulkBtnsHtml += `<button type="button" class="btn btn-red jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('delete', ${j.id})">✕ Видалити</button>`;
+    }
+    if (hasDeleted) {
+      bulkBtnsHtml += `<button type="button" class="btn btn-blue jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('restore', ${j.id})">↺ Відновити</button>`;
+      bulkBtnsHtml += `<button type="button" class="btn btn-red jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('hardDelete', ${j.id})">🗑 Видалити назавжди</button>`;
+    }
+    bulkBtnsHtml += `<button type="button" class="btn btn-gray jo-lt-act-btn" onclick="resetJoSelection(); syncJoSelectionCheckboxesUI(); closeAppModal();">Зняти виділення</button>`;
+
+    openAppModal({
+      title: `Дії з вибраними записами (${validSelected.length})`,
+      bodyHtml: `<div class="jo-lt-actions-list">${bulkBtnsHtml}</div>`,
+      buttons: [
+        { text: "Закрити", type: "gray", onClick: closeAppModal }
+      ]
+    });
+    return;
+  }
+
+  const vals = getJoRowValues(j, false);
+  const ttText = vals.tt2 ? `${vals.tt1} → ${vals.tt2}` : (vals.tt1 || vals.resp || "—");
+  const sumText = vals.sum ? `${vals.sum} грн` : (vals.goods ? `${vals.goods} грн` : "0,00 грн");
+
+  let rowBtnsHtml = "";
+  if (isAdmin) {
+    if (j.status === "draft") {
+      rowBtnsHtml += `<button type="button" class="btn btn-green jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('post', ${j.id})">✓ Провести</button>`;
+      rowBtnsHtml += `<button type="button" class="btn btn-red jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('delete', ${j.id})">✕ Видалити</button>`;
+    } else if (j.status === "posted") {
+      rowBtnsHtml += `<button type="button" class="btn btn-yellow jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('unpost', ${j.id})">↩ Повернути в записані</button>`;
+      rowBtnsHtml += `<button type="button" class="btn btn-red jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('delete', ${j.id})">✕ Видалити</button>`;
+    } else if (j.status === "deleted") {
+      rowBtnsHtml += `<button type="button" class="btn btn-blue jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('restore', ${j.id})">↺ Відновити</button>`;
+      rowBtnsHtml += `<button type="button" class="btn btn-red jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('hardDelete', ${j.id})">🗑 Видалити назавжди</button>`;
+    }
+  }
+  rowBtnsHtml += `<button type="button" class="btn btn-gray jo-lt-act-btn" onclick="closeAppModal(); openEditOpModal(${j.id})">Відкрити / Редагувати</button>`;
+
+  openAppModal({
+    title: "Дії з операцією",
+    bodyHtml: `
+      <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:13.5px; line-height:1.45;">
+        <div><b>Дата:</b> ${vals.date}</div>
+        <div><b>Операція:</b> ${j.op_type || "—"}</div>
+        <div><b>Точка / Відп.:</b> ${ttText}</div>
+        <div><b>Сума:</b> ${sumText}</div>
+      </div>
+      <div class="jo-lt-actions-list">${rowBtnsHtml}</div>`,
+    buttons: [
+      { text: "Закрити", type: "gray", onClick: closeAppModal }
+    ]
+  });
+}
+
 function renderJournal() {
+  resetJoSelection();
+
   const stEl = document.getElementById("fStatus");
   const st = stEl ? stEl.value : "all";
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
@@ -19,24 +316,8 @@ function renderJournal() {
   const sortIcon = sortOrder === "desc" ? "↓" : "↑";
   const sortTitle = sortOrder === "desc" ? "Спочатку нові (натисніть для зміни)" : "Спочатку старі (натисніть для зміни)";
 
-  const rows = journal
-    .filter(j => {
-      if (st === "errors") { if (getJoRowErrors(j, getJoRowValues(j, false)).length === 0) return false; }
-      else if (st !== "all" && j.status !== st) return false;
-      if (joFilters.dateFrom && (j.op_date || "") < joFilters.dateFrom) return false;
-      if (joFilters.dateTo && (j.op_date || "") > joFilters.dateTo) return false;
-      if (joFilters.exactDate && (j.op_date || "") !== joFilters.exactDate) return false;
-      for (const key of Object.keys(joFilters.cols)) {
-        const allowed = joFilters.cols[key];
-        if (Array.isArray(allowed) && !allowed.includes(getJoRawFilterVal(j, key))) return false;
-      }
-      return true;
-    })
-    .slice()
-    .sort((a, b) => {
-      const cmp = (a.op_date || "").localeCompare(b.op_date || "") || (a.id - b.id);
-      return sortOrder === "desc" ? -cmp : cmp;
-    });
+  const rows = getFilteredJournalRowsForRender();
+  joLastRenderedIds = rows.map(j => j.id);
 
   const visCols = getJoVisibleCols();
   const isAdmin = curUser && curUser.role === "admin";
@@ -56,7 +337,13 @@ function renderJournal() {
     const widthStyle = c.key === "comment" ? tblCfg.commentColStyle : "width:1%; white-space:nowrap;";
     return `<th style="position:sticky; top:0; z-index:10; text-align:center; ${tblCfg.thPadding} ${JO_CELL_BORDER} ${bg} ${cursor} ${widthStyle}" ${onclick}>${colTitle}${mark}</th>`;
   }).join("");
-  if (isAdmin) ths += `<th style="position:sticky; top:0; z-index:10; text-align:center; ${tblCfg.thPadding} ${JO_CELL_BORDER} background:#f1f5f9; width:1%; white-space:nowrap;">Дії</th>`;
+
+  if (isAdmin) {
+    const masterChkHtml = rows.length > 0
+      ? `<input type="checkbox" id="joSelectAllChk" class="jo-chk" title="Вибрати всі" onclick="event.stopPropagation(); toggleJoSelectAll(this.checked)" style="margin-right:5px;">`
+      : "";
+    ths += `<th style="position:sticky; top:0; z-index:10; text-align:center; ${tblCfg.thPadding} ${JO_CELL_BORDER} background:#f1f5f9; width:1%; white-space:nowrap;">${masterChkHtml}Дії</th>`;
+  }
 
   let totalSum = 0;
   let totalGoods = 0;
@@ -92,23 +379,23 @@ function renderJournal() {
     }).join("");
 
     if (isAdmin) {
-      let btns = "";
+      let btns = `<input type="checkbox" class="jo-chk jo-row-chk" data-id="${j.id}" onclick="event.stopPropagation(); toggleJoRowSelect(${j.id}, this.checked)">`;
       if (j.status === "draft") {
-        btns += `<button type="button" class="btn btn-green jo-act-btn" title="Провести" onclick="event.stopPropagation(); setStatus(${j.id},'posted')">✓</button> `;
-        btns += `<button type="button" class="btn btn-red jo-act-btn" title="Видалити" onclick="event.stopPropagation(); setStatus(${j.id},'deleted')">✕</button>`;
+        btns += `<button type="button" class="btn btn-green jo-act-btn" title="Провести" onclick="event.stopPropagation(); executeJoAction('post', ${j.id})">✓</button> `;
+        btns += `<button type="button" class="btn btn-red jo-act-btn" title="Видалити" onclick="event.stopPropagation(); executeJoAction('delete', ${j.id})">✕</button>`;
       } else if (j.status === "posted") {
-        btns += `<button type="button" class="btn btn-yellow jo-act-btn" title="Розпровести" onclick="event.stopPropagation(); setStatus(${j.id},'draft')">↩</button> `;
-        btns += `<button type="button" class="btn btn-red jo-act-btn" title="Видалити" onclick="event.stopPropagation(); setStatus(${j.id},'deleted')">✕</button>`;
+        btns += `<button type="button" class="btn btn-yellow jo-act-btn" title="Розпровести" onclick="event.stopPropagation(); executeJoAction('unpost', ${j.id})">↩</button> `;
+        btns += `<button type="button" class="btn btn-red jo-act-btn" title="Видалити" onclick="event.stopPropagation(); executeJoAction('delete', ${j.id})">✕</button>`;
       } else if (j.status === "deleted") {
-        btns += `<button type="button" class="btn btn-blue jo-act-btn" title="Відновити" onclick="event.stopPropagation(); setStatus(${j.id},'draft')">↺</button> `;
-        btns += `<button type="button" class="btn btn-red jo-act-btn" title="Знищити назавжди" onclick="event.stopPropagation(); hardDeleteOp(${j.id})">🗑</button>`;
+        btns += `<button type="button" class="btn btn-blue jo-act-btn" title="Відновити" onclick="event.stopPropagation(); executeJoAction('restore', ${j.id})">↺</button> `;
+        btns += `<button type="button" class="btn btn-red jo-act-btn" title="Знищити назавжди" onclick="event.stopPropagation(); executeJoAction('hardDelete', ${j.id})">🗑</button>`;
       }
-      tds += `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} white-space:nowrap; text-align:center;">${btns}</td>`;
+      tds += `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} white-space:nowrap; text-align:center;" onclick="event.stopPropagation()">${btns}</td>`;
     }
 
     const isNewRow = typeof newlyAddedJournalIds !== "undefined" && newlyAddedJournalIds.has(j.id);
     const rowCls = `${j.status}${isNewRow ? " jo-new-flash" : ""}`;
-    trs += `<tr class="${rowCls}" style="cursor:pointer" onclick="openEditOpModal(${j.id})">${tds}</tr>`;
+    trs += `<tr class="${rowCls}" style="cursor:pointer" onclick="handleJoRowClick(event, ${j.id})" ontouchstart="handleJoTouchStart(event, ${j.id})" ontouchmove="handleJoTouchMove(event)" ontouchend="handleJoTouchEnd()" ontouchcancel="handleJoTouchEnd()" oncontextmenu="handleJoContextMenu(event)">${tds}</tr>`;
   });
   trs += `</tbody>`;
 
@@ -192,6 +479,7 @@ function postAllFilteredDrafts() {
         showAlertModal("Помилка масового проведення: " + error.message);
         return;
       }
+      resetJoSelection();
       loadAll();
     }
   });
