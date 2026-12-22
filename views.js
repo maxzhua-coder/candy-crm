@@ -6,6 +6,35 @@ let joTouchStartY = 0;
 let joCurrentStatusFilter = "all";
 let joStatusMenuOpen = false;
 
+const JO_COL_WIDTHS = {
+  pc: {
+    date: 96,
+    op: 138,
+    tt1: 105,
+    tt2: 105,
+    resp: 105,
+    sum: 95,
+    seller: 105,
+    supplier: 125,
+    goods: 95,
+    comment: 165,
+    actions: 86
+  },
+  mob: {
+    date: 86,
+    op: 118,
+    tt1: 72,
+    tt2: 72,
+    resp: 72,
+    sum: 82,
+    seller: 85,
+    supplier: 95,
+    goods: 82,
+    comment: 130,
+    actions: 84
+  }
+};
+
 function clearBrowserSelectionSafe() {
   try {
     if (window.getSelection) {
@@ -321,6 +350,21 @@ function renderJournal() {
   const allVisibleSelected = isAdmin && rows.length > 0 && rows.every(r => joSelectedIds.has(r.id));
 
   const activeDefs = JO_COLS_DEF.filter(c => visCols.includes(c.key));
+  const wProfile = isMob ? JO_COL_WIDTHS.mob : JO_COL_WIDTHS.pc;
+
+  let totalTableWidth = 0;
+  const colTags = activeDefs.map(c => {
+    const w = wProfile[c.key] || 100;
+    totalTableWidth += w;
+    return `<col style="width:${w}px;">`;
+  });
+  if (isAdmin) {
+    const actW = wProfile.actions || 86;
+    totalTableWidth += actW;
+    colTags.push(`<col style="width:${actW}px;">`);
+  }
+  const colGroupHtml = `<colgroup>${colTags.join("")}</colgroup>`;
+
   let ths = activeDefs.map(c => {
     const isFiltered = (c.key === "date" && !!joFilters.exactDate) || Array.isArray(joFilters.cols[c.key]);
     const clickable = c.filterType !== "none";
@@ -329,8 +373,7 @@ function renderJournal() {
     const mark = isFiltered ? " ▾" : "";
     const onclick = clickable ? `onclick="openJoHeaderFilter('${c.key}')"` : "";
     const colTitle = (useShortMob && c.mobTitle) ? c.mobTitle : c.title;
-    const widthStyle = c.key === "comment" ? tblCfg.commentColStyle : "width:1%; white-space:nowrap;";
-    return `<th style="position:sticky; top:0; z-index:10; text-align:center; ${tblCfg.thPadding} ${JO_CELL_BORDER} ${bg} ${cursor} ${widthStyle}" ${onclick}>${colTitle}${mark}</th>`;
+    return `<th style="position:sticky; top:0; z-index:10; text-align:center; ${tblCfg.thPadding} ${JO_CELL_BORDER} ${bg} ${cursor}" ${onclick}>${colTitle}${mark}</th>`;
   }).join("");
 
   if (isAdmin) {
@@ -345,7 +388,7 @@ function renderJournal() {
   let totalSum = 0;
   let totalGoods = 0;
 
-  let trs = `<thead><tr>${ths}</tr></thead><tbody>`;
+  let trs = `${colGroupHtml}<thead><tr>${ths}</tr></thead><tbody>`;
   rows.forEach(j => {
     const vals = getJoRowValues(j, useShortMob);
     const hatchedKeys = JO_HATCH_MAP[j.op_type] || [];
@@ -358,8 +401,10 @@ function renderJournal() {
     }
 
     let tds = activeDefs.map(c => {
-      const wStyle = c.key === "comment" ? tblCfg.commentCellStyle : "white-space:nowrap;";
-      if (hatchedKeys.includes(c.key)) return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wStyle} ${JO_HATCH_STYLE}"></td>`;
+      const isComm = c.key === "comment";
+      const tdExtraCls = isComm ? ` class="jo-comm-cell"` : "";
+      const wStyle = isComm ? "white-space:normal; word-break:break-word;" : "white-space:nowrap;";
+      if (hatchedKeys.includes(c.key)) return `<td${tdExtraCls} style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wStyle} ${JO_HATCH_STYLE}"></td>`;
       const isErr = errKeys.includes(c.key);
       let badgeBg = "";
       if (!isErr) {
@@ -371,9 +416,9 @@ function renderJournal() {
       if (c.key === "sum" || c.key === "goods") {
         const num = c.key === "sum" ? vals.sumNum : vals.goodsNum;
         const color = num < 0 ? "#dc2626" : "#0f172a";
-        return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wStyle} text-align:right; font-weight:500; color:${color}; ${cellStyle}">${vals[c.key]}</td>`;
+        return `<td${tdExtraCls} style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wStyle} text-align:right; font-weight:500; color:${color}; ${cellStyle}">${vals[c.key]}</td>`;
       }
-      return `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wStyle} ${cellStyle}">${vals[c.key]}</td>`;
+      return `<td${tdExtraCls} style="${tblCfg.tdPadding} ${JO_CELL_BORDER} ${wStyle} ${cellStyle}">${vals[c.key]}</td>`;
     }).join("");
 
     if (isAdmin) {
@@ -453,11 +498,9 @@ function renderJournal() {
     ? "margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; width:100%;"
     : "margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:center;";
   const wrapStyle = isMob
-    ? tblCfg.wrapStyle
+    ? "overflow:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px; width:100%;"
     : "display:inline-block; max-width:100%; overflow-x:auto; overflow-y:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;";
-  const tableStyle = isMob
-    ? tblCfg.tableStyle
-    : "width:auto !important; margin:0; border-collapse:collapse;";
+  const tableStyle = `width:${totalTableWidth}px !important; min-width:${totalTableWidth}px; margin:0; border-collapse:collapse;`;
 
   document.getElementById("tabJournal").innerHTML = `
     ${getOpButtonsHtml('jo')}
@@ -475,7 +518,7 @@ function renderJournal() {
         ${showPostAllBtn ? `<button type="button" class="btn btn-green" style="height:30px; padding:0 10px; font-size:13px;" onclick="postAllFilteredDrafts()">✓ Провести всі (${draftIds.length})</button>` : ""}
       </div>
       <div style="${wrapStyle}">
-        <table class="tbl-compact" style="${tableStyle}">${trs}</table>
+        <table class="tbl-compact jo-fixed-table" style="${tableStyle}">${trs}</table>
       </div>
     </div>`;
 }
