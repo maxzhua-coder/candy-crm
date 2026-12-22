@@ -1,3 +1,107 @@
+let deferredPwaInstallPrompt = null;
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredPwaInstallPrompt = e;
+});
+
+function isAppRunningStandalone() {
+  return window.matchMedia("(display-mode: standalone)").matches
+    || window.navigator.standalone === true
+    || document.referrer.includes("android-app://");
+}
+
+function isIosDevice() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+}
+
+function triggerPwaInstallFlow() {
+  if (isAppRunningStandalone()) {
+    showAlertModal("Додаток уже встановлено на головний екран цього пристрою.", "Встановлено");
+    return;
+  }
+
+  if (deferredPwaInstallPrompt) {
+    deferredPwaInstallPrompt.prompt();
+    deferredPwaInstallPrompt.userChoice.then(() => {
+      deferredPwaInstallPrompt = null;
+      closeAppModal();
+    }).catch(() => {
+      closeAppModal();
+    });
+    return;
+  }
+
+  if (isIosDevice()) {
+    openAppModal({
+      title: "Встановлення на iPhone / iPad",
+      bodyHtml: `
+        <div style="font-size:14px; line-height:1.5; color:#1e293b;">
+          <p style="margin-top:0;">Щоб іконка додатку з'явилася на головному екрані вашого iPhone:</p>
+          <ol style="padding-left:20px; margin-bottom:0;">
+            <li style="margin-bottom:8px;">Натисніть кнопку <b>«Поділитися»</b> (квадрат зі стрілкою вгору) на нижній панелі браузера Safari.</li>
+            <li>Прогорніть меню вниз і оберіть пункт <b>«На початковий екран»</b> (Add to Home Screen), потім натисніть <b>«Додати»</b>.</li>
+          </ol>
+        </div>`,
+      buttons: [
+        { text: "Зрозуміло", type: "blue", primary: true, onClick: closeAppModal }
+      ]
+    });
+    return;
+  }
+
+  openAppModal({
+    title: "Встановлення на смартфон",
+    bodyHtml: `
+      <div style="font-size:14px; line-height:1.5; color:#1e293b;">
+        <p style="margin-top:0;">Щоб додати ярлик додатку на головний екран телефону:</p>
+        <ol style="padding-left:20px; margin-bottom:0;">
+          <li style="margin-bottom:8px;">Відкрийте меню браузера (<b>⋮</b> у правому верхньому куті).</li>
+          <li>Оберіть пункт <b>«Додати на головний екран»</b> або <b>«Встановити додаток»</b>.</li>
+        </ol>
+      </div>`,
+    buttons: [
+      { text: "Зрозуміло", type: "blue", primary: true, onClick: closeAppModal }
+    ]
+  });
+}
+
+function maybePromptMobileInstallOnFirstLogin(userObj) {
+  if (!userObj || !userObj.id) return;
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
+  if (!isMob || isAppRunningStandalone()) return;
+
+  const promptKey = `candy_pwa_prompted_${userObj.id}`;
+  if (localStorage.getItem(promptKey) === "1") return;
+  localStorage.setItem(promptKey, "1");
+
+  setTimeout(() => {
+    openAppModal({
+      title: "Встановити додаток на телефон?",
+      bodyHtml: `
+        <div style="font-size:14px; line-height:1.45; color:#1e293b;">
+          Бажаєте встановити додаток <b>«Облік ТТ»</b> на головний екран вашого смартфону для швидкого та зручного запуску?
+        </div>`,
+      buttons: [
+        {
+          text: "Так, встановити",
+          type: "green",
+          primary: true,
+          onClick: () => {
+            closeAppModal();
+            triggerPwaInstallFlow();
+          }
+        },
+        {
+          text: "Пізніше",
+          type: "gray",
+          onClick: closeAppModal
+        }
+      ]
+    });
+  }, 450);
+}
+
 function renderAuthScreens() {
   document.getElementById("setupScreen").innerHTML = `
     <h2 style="margin-top:0">Перший запуск системи</h2>
@@ -163,50 +267,274 @@ function applyUserPeriodToViews() {
   }
 }
 
+function openForcePasswordChangeModal(userObj) {
+  document.getElementById("setupScreen").classList.add("hidden");
+  document.getElementById("loginScreen").classList.add("hidden");
+  document.getElementById("appScreen").classList.add("hidden");
+
+  openAppModal({
+    title: "Встановлення нового пароля",
+    bodyHtml: `
+      <div style="font-size:13.5px; color:#334155; line-height:1.45; margin-bottom:12px; background:#eff6ff; border:1px solid #bfdbfe; padding:8px 10px; border-radius:6px;">
+        Це ваш перший вхід (або пароль було скинуто). Встановіть власний постійний пароль для продовження роботи.
+      </div>
+      <div class="form-group">
+        <label>Новий пароль (мінімум 4 символи)</label>
+        <input id="fcNewPass1" type="password" autocomplete="new-password">
+      </div>
+      <div class="form-group">
+        <label>Підтвердіть новий пароль</label>
+        <input id="fcNewPass2" type="password" autocomplete="new-password">
+      </div>
+      <div id="fcPassErr" style="color:#dc2626; font-size:13px; margin-top:6px;"></div>`,
+    buttons: [
+      {
+        text: "Зберегти пароль та увійти",
+        type: "green",
+        primary: true,
+        onClick: async () => {
+          const p1 = (document.getElementById("fcNewPass1")?.value || "").trim();
+          const p2 = (document.getElementById("fcNewPass2")?.value || "").trim();
+          const errEl = document.getElementById("fcPassErr");
+
+          if (p1.length < 4) {
+            if (errEl) errEl.innerText = "Новий пароль має містити щонайменше 4 символи!";
+            return;
+          }
+          if (p1 === (userObj.password || "").trim()) {
+            if (errEl) errEl.innerText = "Новий пароль не повинен збігатися зі старим початковим паролем!";
+            return;
+          }
+          if (p1 !== p2) {
+            if (errEl) errEl.innerText = "Введені паролі не збігаються!";
+            return;
+          }
+
+          const updPayload = { password: p1, must_change_password: false };
+          let { error } = await db.from("users").update(updPayload).eq("id", userObj.id);
+          if (error && String(error.message || "").includes("must_change_password")) {
+            delete updPayload.must_change_password;
+            const retry = await db.from("users").update(updPayload).eq("id", userObj.id);
+            error = retry.error;
+          }
+          if (error) {
+            if (errEl) errEl.innerText = "Помилка збереження пароля: " + error.message;
+            return;
+          }
+
+          const updatedUser = { ...userObj, password: p1, must_change_password: false };
+          closeAppModal();
+          enterApp(updatedUser);
+        }
+      },
+      {
+        text: "Вийти",
+        type: "gray",
+        onClick: () => {
+          closeAppModal();
+          logout();
+        }
+      }
+    ],
+    onOpen: () => {
+      const inp = document.getElementById("fcNewPass1");
+      if (inp) inp.focus();
+    }
+  });
+}
+
+function openSelfChangePasswordModal() {
+  if (!curUser) return;
+  openAppModal({
+    title: "Зміна пароля",
+    bodyHtml: `
+      <div class="form-group">
+        <label>Поточний пароль</label>
+        <input id="scOldPass" type="password" autocomplete="current-password">
+      </div>
+      <div class="form-group">
+        <label>Новий пароль (мінімум 4 символи)</label>
+        <input id="scNewPass1" type="password" autocomplete="new-password">
+      </div>
+      <div class="form-group">
+        <label>Підтвердіть новий пароль</label>
+        <input id="scNewPass2" type="password" autocomplete="new-password">
+      </div>
+      <div id="scPassErr" style="color:#dc2626; font-size:13px; margin-top:6px;"></div>`,
+    buttons: [
+      {
+        text: "Зберегти",
+        type: "green",
+        primary: true,
+        onClick: async () => {
+          const oldP = (document.getElementById("scOldPass")?.value || "").trim();
+          const newP1 = (document.getElementById("scNewPass1")?.value || "").trim();
+          const newP2 = (document.getElementById("scNewPass2")?.value || "").trim();
+          const errEl = document.getElementById("scPassErr");
+
+          if (oldP !== (curUser.password || "").trim()) {
+            if (errEl) errEl.innerText = "Поточний пароль введено невірно!";
+            return;
+          }
+          if (newP1.length < 4) {
+            if (errEl) errEl.innerText = "Новий пароль має містити мінімум 4 символи!";
+            return;
+          }
+          if (newP1 === oldP) {
+            if (errEl) errEl.innerText = "Новий пароль має відрізнятися від поточного!";
+            return;
+          }
+          if (newP1 !== newP2) {
+            if (errEl) errEl.innerText = "Новий пароль та підтвердження не збігаються!";
+            return;
+          }
+
+          const { error } = await db.from("users").update({ password: newP1 }).eq("id", curUser.id);
+          if (error) {
+            if (errEl) errEl.innerText = "Помилка оновлення пароля: " + error.message;
+            return;
+          }
+
+          curUser.password = newP1;
+          localStorage.setItem("candy_user", JSON.stringify(curUser));
+          if (typeof allUsers !== "undefined" && Array.isArray(allUsers)) {
+            const idx = allUsers.findIndex(u => u.id === curUser.id);
+            if (idx >= 0) allUsers[idx].password = newP1;
+          }
+
+          closeAppModal();
+          showAlertModal("Ваш пароль успішно змінено!", "Готово");
+        }
+      },
+      {
+        text: "Відміна",
+        type: "gray",
+        onClick: openUserProfileModal
+      }
+    ],
+    onOpen: () => {
+      const inp = document.getElementById("scOldPass");
+      if (inp) inp.focus();
+    }
+  });
+}
+
 function openUserProfileModal() {
   if (!curUser) return;
   const curSort = getUserDateSortOrder();
   const curPeriod = getUserPeriodPreset();
   const shortPrefs = getUserShortNamesPrefs();
   const mobOpsPos = getUserMobOpsPos();
+  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
 
-  const cbRowStyle = "display:flex; align-items:center; gap:8px; padding:4px 0; cursor:pointer; font-size:13.5px; font-weight:400;";
+  const pwaItemHtml = (isMob && !isAppRunningStandalone())
+    ? `<div class="uprof-item">
+         <div class="uprof-row">
+           <div class="uprof-label">Додаток на телефон</div>
+           <div class="uprof-ctrl">
+             <button type="button" class="btn btn-blue" onclick="triggerPwaInstallFlow()">Встановити</button>
+           </div>
+         </div>
+         <div class="uprof-desc">Додати іконку обліку на головний екран смартфону</div>
+       </div>`
+    : "";
 
   openAppModal({
     title: `Налаштування: ${curUser.display_name}`,
+    maxWidth: "480px",
     bodyHtml: `
-      <div class="form-group">
-        <label>Порядок дат у таблицях за замовчуванням</label>
-        <select id="uPrefSortOrder" style="width:100%; box-sizing:border-box;">
-          <option value="desc" ${curSort === "desc" ? "selected" : ""}>↓ Спочатку нові</option>
-          <option value="asc" ${curSort === "asc" ? "selected" : ""}>↑ Спочатку старі</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Автоперіод за замовчуванням (ЖО та По днях)</label>
-        <select id="uPrefPeriod" style="width:100%; box-sizing:border-box;">
-          <option value="30d" ${curPeriod === "30d" ? "selected" : ""}>Останні 30 днів</option>
-          <option value="7d" ${curPeriod === "7d" ? "selected" : ""}>Останні 7 днів</option>
-          <option value="cur_month" ${curPeriod === "cur_month" ? "selected" : ""}>Поточний місяць</option>
-          <option value="cur_quarter" ${curPeriod === "cur_quarter" ? "selected" : ""}>Поточний квартал (3 міс.)</option>
-          <option value="all" ${curPeriod === "all" ? "selected" : ""}>Увесь час</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Скорочення назв на телефоні (точки та імена)</label>
-        <div style="border:1px solid #cbd5e1; border-radius:6px; padding:6px 10px; background:#f8fafc;">
-          <label style="${cbRowStyle}"><input type="checkbox" id="uPrefShortJo" style="width:auto;" ${shortPrefs.jo ? "checked" : ""}> Журнал (ЖО)</label>
-          <label style="${cbRowStyle}"><input type="checkbox" id="uPrefShortDaily" style="width:auto;" ${shortPrefs.daily ? "checked" : ""}> По днях</label>
-          <label style="${cbRowStyle}"><input type="checkbox" id="uPrefShortDebts" style="width:auto;" ${shortPrefs.debts ? "checked" : ""}> Борги</label>
-          <label style="${cbRowStyle}"><input type="checkbox" id="uPrefShortSalary" style="width:auto;" ${shortPrefs.salary ? "checked" : ""}> ЗП</label>
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">Пароль</div>
+          <div class="uprof-ctrl">
+            <button type="button" class="btn btn-blue" onclick="openSelfChangePasswordModal()">Змінити</button>
+          </div>
         </div>
+        <div class="uprof-desc">Оновлення вашого пароля для входу в додаток</div>
       </div>
-      <div class="form-group">
-        <label>Кнопки швидких операцій на телефоні</label>
-        <select id="uPrefMobOpsPos" style="width:100%; box-sizing:border-box;">
-          <option value="top" ${mobOpsPos === "top" ? "selected" : ""}>Зверху екрана</option>
-          <option value="bottom" ${mobOpsPos === "bottom" ? "selected" : ""}>Знизу екрана (закріплені)</option>
-        </select>
+
+      ${pwaItemHtml}
+
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">Порядок сортування дат</div>
+          <div class="uprof-ctrl">
+            <select id="uPrefSortOrder">
+              <option value="desc" ${curSort === "desc" ? "selected" : ""}>↓ Спочатку нові</option>
+              <option value="asc" ${curSort === "asc" ? "selected" : ""}>↑ Спочатку старі</option>
+            </select>
+          </div>
+        </div>
+        <div class="uprof-desc">Напрямок відображення записів у таблицях за замовчуванням</div>
+      </div>
+
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">Автоперіод за замовчуванням</div>
+          <div class="uprof-ctrl">
+            <select id="uPrefPeriod">
+              <option value="30d" ${curPeriod === "30d" ? "selected" : ""}>Останні 30 днів</option>
+              <option value="7d" ${curPeriod === "7d" ? "selected" : ""}>Останні 7 днів</option>
+              <option value="cur_month" ${curPeriod === "cur_month" ? "selected" : ""}>Поточний місяць</option>
+              <option value="cur_quarter" ${curPeriod === "cur_quarter" ? "selected" : ""}>Поточний квартал</option>
+              <option value="all" ${curPeriod === "all" ? "selected" : ""}>Увесь час</option>
+            </select>
+          </div>
+        </div>
+        <div class="uprof-desc">Період дат, який автоматично підставляється у ЖО та звіті «По днях»</div>
+      </div>
+
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">Скорочення назв у ЖО (тел.)</div>
+          <div class="uprof-ctrl">
+            <input type="checkbox" id="uPrefShortJo" ${shortPrefs.jo ? "checked" : ""}>
+          </div>
+        </div>
+        <div class="uprof-desc">Показувати короткі назви точок та імен у Журналі операцій на смартфоні</div>
+      </div>
+
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">Скорочення у «По днях» (тел.)</div>
+          <div class="uprof-ctrl">
+            <input type="checkbox" id="uPrefShortDaily" ${shortPrefs.daily ? "checked" : ""}>
+          </div>
+        </div>
+        <div class="uprof-desc">Скорочувати назви торгових точок у звіті «По днях» на смартфоні</div>
+      </div>
+
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">Скорочення у «Боргах» (тел.)</div>
+          <div class="uprof-ctrl">
+            <input type="checkbox" id="uPrefShortDebts" ${shortPrefs.debts ? "checked" : ""}>
+          </div>
+        </div>
+        <div class="uprof-desc">Використовувати короткі назви в деталізації боргів на смартфоні</div>
+      </div>
+
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">Скорочення у «ЗП» (тел.)</div>
+          <div class="uprof-ctrl">
+            <input type="checkbox" id="uPrefShortSalary" ${shortPrefs.salary ? "checked" : ""}>
+          </div>
+        </div>
+        <div class="uprof-desc">Використовувати короткі назви точок у нарахуванні зарплати на смартфоні</div>
+      </div>
+
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">Кнопки операцій на телефоні</div>
+          <div class="uprof-ctrl">
+            <select id="uPrefMobOpsPos">
+              <option value="top" ${mobOpsPos === "top" ? "selected" : ""}>Зверху екрана</option>
+              <option value="bottom" ${mobOpsPos === "bottom" ? "selected" : ""}>Знизу (закріплені)</option>
+            </select>
+          </div>
+        </div>
+        <div class="uprof-desc">Розташування панелі швидкого створення операцій на екрані смартфону</div>
       </div>`,
     buttons: [
       {
@@ -244,6 +572,8 @@ function openUserProfileModal() {
           closeAppModal();
           if (typeof renderDashboard === "function") renderDashboard();
           if (typeof renderJournal === "function") renderJournal();
+          if (typeof renderDailyReport === "function") renderDailyReport();
+          if (typeof renderDebtsReport === "function") renderDebtsReport();
           if (typeof renderCalc === "function") renderCalc();
         }
       },
@@ -253,6 +583,11 @@ function openUserProfileModal() {
 }
 
 function enterApp(userObj) {
+  if (userObj && userObj.must_change_password === true) {
+    openForcePasswordChangeModal(userObj);
+    return;
+  }
+
   curUser = userObj;
   localStorage.setItem("candy_user", JSON.stringify(userObj));
   document.getElementById("setupScreen").classList.add("hidden");
@@ -280,6 +615,8 @@ function enterApp(userObj) {
   if (savedTab === "tabCalc") savedTab = "tabSalary";
   showTab(savedTab);
   loadAll();
+
+  maybePromptMobileInstallOnFirstLogin(userObj);
 }
 
 async function initApp() {
