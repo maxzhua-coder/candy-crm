@@ -17,7 +17,7 @@ const JO_COL_WIDTHS = {
     seller: 90,
     supplier: 90,
     goods: 95,
-    comment: 160,
+    comment: 220,
     actions: 88
   },
   mob: {
@@ -30,7 +30,7 @@ const JO_COL_WIDTHS = {
     seller: 80,
     supplier: 80,
     goods: 95,
-    comment: 130,
+    comment: 180,
     actions: 88
   }
 };
@@ -333,16 +333,6 @@ function renderJournal() {
   const st = joCurrentStatusFilter || "all";
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   const useShortMob = typeof shouldUseShortNamesOnMobile === "function" ? shouldUseShortNamesOnMobile("jo") : isMob;
-  const tblCfg = typeof getResponsiveTableConfig === "function"
-    ? getResponsiveTableConfig(isMob)
-    : {
-        wrapStyle: "overflow:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;",
-        tableStyle: "width:100%; margin:0; border-collapse:collapse;",
-        thPadding: "padding:6px 7px;",
-        tdPadding: "padding:5px 7px;",
-        commentColStyle: "width:auto;",
-        commentCellStyle: "white-space:normal; word-break:break-word;"
-      };
 
   const defaultSort = typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc";
   const sortOrder = (joFilters && joFilters.sortOrder) || defaultSort;
@@ -519,7 +509,7 @@ function renderJournal() {
     : "margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:center;";
   const wrapStyle = isMob
     ? "overflow:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px; width:100%;"
-    : "display:inline-block; max-width:100%; overflow-x:auto; overflow-y:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;";
+    : "display:inline-block; overflow-x:visible; overflow-y:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;";
   const tableStyle = `width:${totalTableWidth}px !important; min-width:${totalTableWidth}px; margin:0; border-collapse:collapse;`;
 
   document.getElementById("tabJournal").innerHTML = `
