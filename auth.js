@@ -210,6 +210,85 @@ function setUserMobOpsPos(pos) {
   } catch (e) {}
 }
 
+function collectCurrentUserCloudPrefs(uid) {
+  let dailyCols = null;
+  try {
+    const rawDc = localStorage.getItem("candy_daily_cols");
+    if (rawDc) dailyCols = JSON.parse(rawDc);
+  } catch (e) {}
+
+  return {
+    sortOrder: getUserDateSortOrder(),
+    periodPreset: getUserPeriodPreset(),
+    shortNames: getUserShortNamesPrefs(),
+    mobOpsPos: getUserMobOpsPos(),
+    dailyCols: Array.isArray(dailyCols) ? dailyCols : null,
+    updatedAt: Date.now()
+  };
+}
+
+function applyCloudPrefsToLocal(uid, prefs) {
+  if (!uid || !prefs || typeof prefs !== "object") return;
+  if (prefs.sortOrder === "asc" || prefs.sortOrder === "desc") {
+    localStorage.setItem(`candy_sort_order_${uid}`, prefs.sortOrder);
+  }
+  if (["30d", "7d", "cur_month", "cur_quarter", "all"].includes(prefs.periodPreset)) {
+    localStorage.setItem(`candy_period_preset_${uid}`, prefs.periodPreset);
+  }
+  if (prefs.shortNames && typeof prefs.shortNames === "object") {
+    localStorage.setItem(`candy_short_names_${uid}`, JSON.stringify({
+      jo: prefs.shortNames.jo !== false,
+      daily: prefs.shortNames.daily !== false,
+      debts: prefs.shortNames.debts !== false,
+      salary: prefs.shortNames.salary !== false
+    }));
+  }
+  if (prefs.mobOpsPos === "bottom" || prefs.mobOpsPos === "top") {
+    localStorage.setItem(`candy_mob_ops_pos_${uid}`, prefs.mobOpsPos);
+  }
+  if (Array.isArray(prefs.dailyCols) && prefs.dailyCols.length > 0) {
+    localStorage.setItem("candy_daily_cols", JSON.stringify(prefs.dailyCols));
+  }
+}
+
+async function saveUserCloudPrefs(userObj) {
+  const u = userObj || curUser;
+  if (!u || !u.id || typeof db === "undefined") return;
+  try {
+    const key = `user_prefs_${u.id}`;
+    const value = collectCurrentUserCloudPrefs(u.id);
+    await db.from("app_settings").upsert({ key, value }, { onConflict: "key" });
+  } catch (e) {}
+}
+
+async function syncUserCloudPrefsOnLogin(userObj) {
+  const u = userObj || curUser;
+  if (!u || !u.id || typeof db === "undefined") return;
+  try {
+    const key = `user_prefs_${u.id}`;
+    const { data, error } = await db.from("app_settings").select("value").eq("key", key).maybeSingle();
+    if (!error && data && data.value && typeof data.value === "object") {
+      applyCloudPrefsToLocal(u.id, data.value);
+
+      syncMobileOpsLayoutClass();
+      const defSort = getUserDateSortOrder();
+      if (typeof joFilters !== "undefined" && joFilters) joFilters.sortOrder = defSort;
+      if (typeof dailyViewState !== "undefined" && dailyViewState) dailyViewState.sortOrder = defSort;
+      if (typeof debtsViewState !== "undefined" && debtsViewState) debtsViewState.sortOrder = defSort;
+      if (typeof salaryViewState !== "undefined" && salaryViewState) salaryViewState.sortOrder = defSort;
+      applyUserPeriodToViews();
+
+      if (typeof renderDashboard === "function") renderDashboard();
+      if (typeof renderJournal === "function") renderJournal();
+      if (typeof renderDailyReport === "function") renderDailyReport();
+      if (typeof renderDebtsReport === "function") renderDebtsReport();
+      if (typeof renderCalc === "function") renderCalc();
+    } else if (!error && !data) {
+      await saveUserCloudPrefs(u);
+    }
+  } catch (e) {}
+}
+
 function syncMobileOpsLayoutClass() {
   const appEl = document.getElementById("appScreen");
   if (!appEl) return;
@@ -543,7 +622,7 @@ function openUserProfileModal() {
         text: "Зберегти",
         type: "green",
         primary: true,
-        onClick: () => {
+        onClick: async () => {
           const selSort = document.getElementById("uPrefSortOrder");
           const newSort = selSort ? selSort.value : "desc";
           setUserDateSortOrder(newSort);
@@ -577,6 +656,8 @@ function openUserProfileModal() {
           if (typeof renderDailyReport === "function") renderDailyReport();
           if (typeof renderDebtsReport === "function") renderDebtsReport();
           if (typeof renderCalc === "function") renderCalc();
+
+          await saveUserCloudPrefs(curUser);
         }
       },
       { text: "Відміна", type: "gray", onClick: closeAppModal }
@@ -618,6 +699,7 @@ function enterApp(userObj) {
   showTab(savedTab);
   loadAll();
 
+  syncUserCloudPrefsOnLogin(userObj);
   maybePromptMobileInstallOnFirstLogin(userObj);
 }
 
