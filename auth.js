@@ -427,10 +427,12 @@ function openUserProfileModal() {
   const mobOpsPos = getUserMobOpsPos();
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
 
+  const phoneIconSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; margin-right:5px; color:#475569; flex-shrink:0;"><rect x="6" y="2" width="12" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>`;
+
   const pwaItemHtml = (isMob && !isAppRunningStandalone())
     ? `<div class="uprof-item">
          <div class="uprof-row">
-           <div class="uprof-label">Додаток на телефон</div>
+           <div class="uprof-label">${phoneIconSvg}Встановити додаток</div>
            <div class="uprof-ctrl">
              <button type="button" class="btn btn-blue" onclick="triggerPwaInstallFlow()">Встановити</button>
            </div>
@@ -486,7 +488,7 @@ function openUserProfileModal() {
 
       <div class="uprof-item">
         <div class="uprof-row">
-          <div class="uprof-label">Скорочення назв у ЖО (тел.)</div>
+          <div class="uprof-label">${phoneIconSvg}Скорочення назв у ЖО</div>
           <div class="uprof-ctrl">
             <input type="checkbox" id="uPrefShortJo" ${shortPrefs.jo ? "checked" : ""}>
           </div>
@@ -496,7 +498,7 @@ function openUserProfileModal() {
 
       <div class="uprof-item">
         <div class="uprof-row">
-          <div class="uprof-label">Скорочення у «По днях» (тел.)</div>
+          <div class="uprof-label">${phoneIconSvg}Скорочення у «По днях»</div>
           <div class="uprof-ctrl">
             <input type="checkbox" id="uPrefShortDaily" ${shortPrefs.daily ? "checked" : ""}>
           </div>
@@ -506,7 +508,7 @@ function openUserProfileModal() {
 
       <div class="uprof-item">
         <div class="uprof-row">
-          <div class="uprof-label">Скорочення у «Боргах» (тел.)</div>
+          <div class="uprof-label">${phoneIconSvg}Скорочення у «Боргах»</div>
           <div class="uprof-ctrl">
             <input type="checkbox" id="uPrefShortDebts" ${shortPrefs.debts ? "checked" : ""}>
           </div>
@@ -516,7 +518,7 @@ function openUserProfileModal() {
 
       <div class="uprof-item">
         <div class="uprof-row">
-          <div class="uprof-label">Скорочення у «ЗП» (тел.)</div>
+          <div class="uprof-label">${phoneIconSvg}Скорочення у «ЗП»</div>
           <div class="uprof-ctrl">
             <input type="checkbox" id="uPrefShortSalary" ${shortPrefs.salary ? "checked" : ""}>
           </div>
@@ -526,7 +528,7 @@ function openUserProfileModal() {
 
       <div class="uprof-item">
         <div class="uprof-row">
-          <div class="uprof-label">Кнопки операцій на телефоні</div>
+          <div class="uprof-label">${phoneIconSvg}Кнопки операцій</div>
           <div class="uprof-ctrl">
             <select id="uPrefMobOpsPos">
               <option value="top" ${mobOpsPos === "top" ? "selected" : ""}>Зверху екрана</option>
