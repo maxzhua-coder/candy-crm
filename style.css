@@ -257,6 +257,59 @@ tr.jo-row-selected td {
   border-radius: 8px;
 }
 
+/* Центрування панелі кнопок швидких операцій та меню фільтра статусів у ЖО */
+@media (min-width: 769px) {
+  #tabHome .btn-bar,
+  #tabJournal .btn-bar {
+    justify-content: center;
+  }
+}
+.jo-status-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.jo-status-dropdown {
+  position: absolute;
+  top: 34px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 195px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+  padding: 4px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.jo-status-opt {
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #1e293b;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.jo-status-opt:hover {
+  background: #f1f5f9;
+}
+.jo-status-opt.is-active {
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-weight: 700;
+}
+
 .op-bar-mob { margin-bottom: 12px; }
 .op-row-main { display: grid; grid-template-columns: 1fr 1.45fr 1fr 0.85fr; gap: 5px; }
 .op-row-main .btn { width: 100%; padding: 10px 4px; font-size: 12.5px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

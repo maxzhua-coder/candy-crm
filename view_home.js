@@ -8,6 +8,9 @@ function openMobileDrafts() {
     joFilters.exactDate = "";
     joFilters.cols = {};
   }
+  if (typeof joCurrentStatusFilter !== "undefined") {
+    joCurrentStatusFilter = "draft";
+  }
   const stEl = document.getElementById("fStatus");
   if (stEl) stEl.value = "draft";
 
@@ -16,11 +19,6 @@ function openMobileDrafts() {
   }
   if (typeof renderJournal === "function") {
     renderJournal();
-    const stAfter = document.getElementById("fStatus");
-    if (stAfter && stAfter.value !== "draft") {
-      stAfter.value = "draft";
-      renderJournal();
-    }
   }
 }
 

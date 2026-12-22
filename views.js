@@ -1,13 +1,10 @@
 let joSelectedIds = new Set();
-let joLastRenderedIds = [];
 let joLongPressTimer = null;
-let joLongPressStartX = 0;
-let joLongPressStartY = 0;
 let joLongPressTriggered = false;
-
-function resetJoSelection() {
-  joSelectedIds.clear();
-}
+let joTouchStartX = 0;
+let joTouchStartY = 0;
+let joCurrentStatusFilter = "all";
+let joStatusMenuOpen = false;
 
 function clearBrowserSelectionSafe() {
   try {
@@ -18,54 +15,44 @@ function clearBrowserSelectionSafe() {
   } catch (e) {}
 }
 
-function syncJoSelectionCheckboxesUI() {
-  const isAdmin = curUser && curUser.role === "admin";
-  if (!isAdmin) return;
-
-  const rowChks = document.querySelectorAll(".jo-row-chk");
-  rowChks.forEach(cb => {
-    const id = Number(cb.dataset.id);
-    const checked = joSelectedIds.has(id);
-    cb.checked = checked;
-    const tr = cb.closest("tr");
-    if (tr) tr.classList.toggle("jo-row-selected", checked);
-  });
-
-  const masterCb = document.getElementById("joSelectAllChk");
-  if (masterCb) {
-    const totalVisible = joLastRenderedIds.length;
-    const selectedVisible = joLastRenderedIds.filter(id => joSelectedIds.has(id)).length;
-    masterCb.checked = totalVisible > 0 && selectedVisible === totalVisible;
-    masterCb.indeterminate = selectedVisible > 0 && selectedVisible < totalVisible;
+function toggleJoStatusMenu(ev) {
+  if (ev) {
+    ev.stopPropagation();
+    ev.preventDefault();
   }
+  joStatusMenuOpen = !joStatusMenuOpen;
+  renderJournal();
 }
 
-function toggleJoRowSelect(id, checked) {
-  const numId = Number(id);
-  if (checked) joSelectedIds.add(numId);
-  else joSelectedIds.delete(numId);
-  syncJoSelectionCheckboxesUI();
-}
-
-function toggleJoSelectAll(checked) {
-  if (checked) {
-    joLastRenderedIds.forEach(id => joSelectedIds.add(Number(id)));
-  } else {
-    joSelectedIds.clear();
+function selectJoStatusFilter(newVal) {
+  joCurrentStatusFilter = newVal || "all";
+  joStatusMenuOpen = false;
+  if (typeof isMobileDraftsView !== "undefined" && newVal !== "draft") {
+    isMobileDraftsView = false;
   }
-  syncJoSelectionCheckboxesUI();
+  renderJournal();
 }
 
-function getFilteredJournalRowsForRender() {
-  const stEl = document.getElementById("fStatus");
-  const st = stEl ? stEl.value : "all";
+document.addEventListener("click", (e) => {
+  if (joStatusMenuOpen) {
+    const wrap = e.target && e.target.closest ? e.target.closest(".jo-status-menu-wrap") : null;
+    if (!wrap) {
+      joStatusMenuOpen = false;
+      renderJournal();
+    }
+  }
+});
+
+function getJoFilteredRows(st) {
   const defaultSort = typeof getUserDateSortOrder === "function" ? getUserDateSortOrder() : "desc";
   const sortOrder = (joFilters && joFilters.sortOrder) || defaultSort;
-
   return journal
     .filter(j => {
-      if (st === "errors") { if (getJoRowErrors(j, getJoRowValues(j, false)).length === 0) return false; }
-      else if (st !== "all" && j.status !== st) return false;
+      if (st === "errors") {
+        if (getJoRowErrors(j, getJoRowValues(j, false)).length === 0) return false;
+      } else if (st !== "all" && j.status !== st) {
+        return false;
+      }
       if (joFilters.dateFrom && (j.op_date || "") < joFilters.dateFrom) return false;
       if (joFilters.dateTo && (j.op_date || "") > joFilters.dateTo) return false;
       if (joFilters.exactDate && (j.op_date || "") !== joFilters.exactDate) return false;
@@ -82,115 +69,38 @@ function getFilteredJournalRowsForRender() {
     });
 }
 
-function executeJoAction(actionType, clickedId) {
-  const isAdmin = curUser && curUser.role === "admin";
-  if (!isAdmin) return;
-
-  const visibleSet = new Set(joLastRenderedIds);
-  const validSelected = Array.from(joSelectedIds).filter(id => visibleSet.has(id));
-  const useBulk = validSelected.length >= 2 || (validSelected.length === 1 && !validSelected.includes(Number(clickedId)));
-
-  if (!useBulk) {
-    if (actionType === "post") setStatus(clickedId, "posted");
-    else if (actionType === "unpost") setStatus(clickedId, "draft");
-    else if (actionType === "delete") setStatus(clickedId, "deleted");
-    else if (actionType === "restore") setStatus(clickedId, "draft");
-    else if (actionType === "hardDelete") hardDeleteOp(clickedId);
-    return;
-  }
-
-  const selectedRecords = validSelected
-    .map(id => journal.find(j => j.id === id))
-    .filter(Boolean);
-
-  let targetRecords = [];
-  let confirmTitle = "Підтвердження дії";
-  let confirmText = "";
-  let okBtnText = "ОК";
-  let isDanger = false;
-
-  if (actionType === "post") {
-    targetRecords = selectedRecords.filter(j => j.status === "draft");
-    confirmTitle = "Проведення записів";
-    confirmText = `Провести ${targetRecords.length} елементів?`;
-  } else if (actionType === "unpost") {
-    targetRecords = selectedRecords.filter(j => j.status === "posted");
-    confirmTitle = "Повернення в записані";
-    confirmText = `Повернути в записані ${targetRecords.length} елементів?`;
-  } else if (actionType === "delete") {
-    targetRecords = selectedRecords.filter(j => j.status !== "deleted");
-    confirmTitle = "Видалення записів";
-    confirmText = `Видалити ${targetRecords.length} елементів?`;
-    isDanger = true;
-  } else if (actionType === "restore") {
-    targetRecords = selectedRecords.filter(j => j.status === "deleted");
-    confirmTitle = "Відновлення записів";
-    confirmText = `Відновити ${targetRecords.length} елементів?`;
-  } else if (actionType === "hardDelete") {
-    targetRecords = selectedRecords.filter(j => j.status === "deleted");
-    confirmTitle = "Знищення записів";
-    confirmText = `Видалити назавжди ${targetRecords.length} елементів?`;
-    isDanger = true;
-  }
-
-  if (targetRecords.length === 0) {
-    showAlertModal("Серед вибраних записів немає жодного, до якого можна застосувати цю дію.", "Увага");
-    return;
-  }
-
-  const targetIds = targetRecords.map(j => j.id);
-
-  openConfirmModal({
-    title: confirmTitle,
-    message: confirmText,
-    okText: okBtnText,
-    cancelText: "Відміна",
-    danger: isDanger,
-    onConfirm: async () => {
-      if (actionType === "hardDelete") {
-        const { error } = await db.from("journal").delete().in("id", targetIds);
-        if (error) {
-          showAlertModal("Помилка видалення: " + error.message, "Помилка");
-          return;
-        }
-      } else {
-        const nextStatus = actionType === "post" ? "posted" : (actionType === "delete" ? "deleted" : "draft");
-        const { error } = await db.from("journal").update({ status: nextStatus }).in("id", targetIds);
-        if (error) {
-          showAlertModal("Помилка оновлення статусу: " + error.message, "Помилка");
-          return;
-        }
-      }
-      resetJoSelection();
-      loadAll();
-    }
-  });
+function toggleJoRowSelect(id, checked) {
+  if (checked) joSelectedIds.add(id);
+  else joSelectedIds.delete(id);
+  renderJournal();
 }
 
-function handleJoRowClick(event, id) {
+function toggleJoSelectAll(checked) {
+  const rows = getJoFilteredRows(joCurrentStatusFilter);
+  if (checked) {
+    rows.forEach(r => joSelectedIds.add(r.id));
+  } else {
+    joSelectedIds.clear();
+  }
+  renderJournal();
+}
+
+function handleJoRowClick(id, ev) {
   if (joLongPressTriggered) {
     joLongPressTriggered = false;
     return;
   }
-  if (event && event.target && (event.target.closest("input") || event.target.closest("button"))) {
-    return;
-  }
+  if (ev && ev.target && ev.target.closest("input, button, label")) return;
   openEditOpModal(id);
 }
 
-function handleJoTouchStart(event, id) {
-  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
-  if (!isMob) return;
-  if (event.target && (event.target.closest("input") || event.target.closest("button"))) return;
-  if (event.touches && event.touches.length > 1) return;
-
+function handleJoRowTouchStart(id, ev) {
+  if (!ev.touches || ev.touches.length !== 1) return;
   joLongPressTriggered = false;
-  joLongPressStartX = event.touches[0].clientX;
-  joLongPressStartY = event.touches[0].clientY;
-
-  if (joLongPressTimer) clearTimeout(joLongPressTimer);
+  joTouchStartX = ev.touches[0].clientX;
+  joTouchStartY = ev.touches[0].clientY;
+  clearTimeout(joLongPressTimer);
   joLongPressTimer = setTimeout(() => {
-    joLongPressTimer = null;
     joLongPressTriggered = true;
     clearBrowserSelectionSafe();
     if (navigator.vibrate) {
@@ -201,127 +111,184 @@ function handleJoTouchStart(event, id) {
   }, 500);
 }
 
-function handleJoTouchMove(event) {
-  if (!joLongPressTimer || !event.touches || !event.touches.length) return;
-  const dx = Math.abs(event.touches[0].clientX - joLongPressStartX);
-  const dy = Math.abs(event.touches[0].clientY - joLongPressStartY);
+function handleJoRowTouchMove(ev) {
+  if (!joLongPressTimer || !ev.touches || ev.touches.length !== 1) return;
+  const dx = Math.abs(ev.touches[0].clientX - joTouchStartX);
+  const dy = Math.abs(ev.touches[0].clientY - joTouchStartY);
   if (dx > 10 || dy > 10) {
     clearTimeout(joLongPressTimer);
     joLongPressTimer = null;
   }
 }
 
-function handleJoTouchEnd() {
+function handleJoRowTouchEnd() {
   if (joLongPressTimer) {
     clearTimeout(joLongPressTimer);
     joLongPressTimer = null;
   }
-  if (joLongPressTriggered) {
-    clearBrowserSelectionSafe();
-  }
-}
-
-function handleJoContextMenu(event) {
-  const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
-  if (isMob) {
-    event.preventDefault();
-    clearBrowserSelectionSafe();
-  }
 }
 
 function openJoLongTapModal(rowId) {
-  const j = journal.find(x => x.id === Number(rowId));
-  if (!j) return;
-
-  clearBrowserSelectionSafe();
   const isAdmin = curUser && curUser.role === "admin";
-  const visibleSet = new Set(joLastRenderedIds);
-  const validSelected = isAdmin ? Array.from(joSelectedIds).filter(id => visibleSet.has(id)) : [];
+  const selectedCount = joSelectedIds.size;
 
-  if (isAdmin && validSelected.length >= 2) {
-    const selectedRecords = validSelected
-      .map(id => journal.find(x => x.id === id))
-      .filter(Boolean);
+  if (isAdmin && selectedCount >= 2) {
+    const selectedOps = journal.filter(j => joSelectedIds.has(j.id));
+    const hasDraft = selectedOps.some(j => j.status === "draft");
+    const hasPosted = selectedOps.some(j => j.status === "posted");
+    const hasNotDeleted = selectedOps.some(j => j.status !== "deleted");
+    const hasDeleted = selectedOps.some(j => j.status === "deleted");
 
-    const hasDraft = selectedRecords.some(x => x.status === "draft");
-    const hasPosted = selectedRecords.some(x => x.status === "posted");
-    const hasActive = selectedRecords.some(x => x.status !== "deleted");
-    const hasDeleted = selectedRecords.some(x => x.status === "deleted");
-
-    let bulkBtnsHtml = "";
+    let btnsHtml = "";
     if (hasDraft) {
-      bulkBtnsHtml += `<button type="button" class="btn btn-green jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('post', ${j.id})">✓ Провести</button>`;
+      btnsHtml += `<button type="button" class="btn btn-green jo-lt-act-btn" onclick="closeAppModal(); handleJoActionBtn(${rowId}, 'posted')">✓ Провести (${selectedCount})</button>`;
     }
     if (hasPosted) {
-      bulkBtnsHtml += `<button type="button" class="btn btn-yellow jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('unpost', ${j.id})">↩ Повернути в записані</button>`;
+      btnsHtml += `<button type="button" class="btn btn-yellow jo-lt-act-btn" onclick="closeAppModal(); handleJoActionBtn(${rowId}, 'draft')">↩ Повернути в записані (${selectedCount})</button>`;
     }
-    if (hasActive) {
-      bulkBtnsHtml += `<button type="button" class="btn btn-red jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('delete', ${j.id})">✕ Видалити</button>`;
+    if (hasNotDeleted) {
+      btnsHtml += `<button type="button" class="btn btn-red jo-lt-act-btn" onclick="closeAppModal(); handleJoActionBtn(${rowId}, 'deleted')">✕ Видалити (${selectedCount})</button>`;
     }
     if (hasDeleted) {
-      bulkBtnsHtml += `<button type="button" class="btn btn-blue jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('restore', ${j.id})">↺ Відновити</button>`;
-      bulkBtnsHtml += `<button type="button" class="btn btn-red jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('hardDelete', ${j.id})">🗑 Видалити назавжди</button>`;
+      btnsHtml += `<button type="button" class="btn btn-blue jo-lt-act-btn" onclick="closeAppModal(); handleJoActionBtn(${rowId}, 'restore')">↺ Відновити (${selectedCount})</button>`;
+      btnsHtml += `<button type="button" class="btn btn-red jo-lt-act-btn" onclick="closeAppModal(); handleJoActionBtn(${rowId}, 'hard_delete')">🗑 Видалити назавжди (${selectedCount})</button>`;
     }
-    bulkBtnsHtml += `<button type="button" class="btn btn-gray jo-lt-act-btn" onclick="resetJoSelection(); syncJoSelectionCheckboxesUI(); closeAppModal();">Зняти виділення</button>`;
 
     openAppModal({
-      title: `Дії з вибраними записами (${validSelected.length})`,
-      bodyHtml: `<div class="jo-lt-actions-list">${bulkBtnsHtml}</div>`,
+      title: `Дії з вибраними записами (${selectedCount})`,
+      bodyHtml: `<div class="jo-lt-actions-list">${btnsHtml}</div>`,
       buttons: [
         { text: "Закрити", type: "gray", onClick: closeAppModal }
       ],
-      onOpen: (body) => {
-        if (body) body.classList.add("jo-lt-modal-no-select");
+      onOpen: (bodyEl) => {
+        if (bodyEl) bodyEl.classList.add("jo-lt-modal-no-select");
         clearBrowserSelectionSafe();
       }
     });
     return;
   }
 
-  const vals = getJoRowValues(j, false);
-  const ttText = vals.tt2 ? `${vals.tt1} → ${vals.tt2}` : (vals.tt1 || vals.resp || "—");
-  const sumText = vals.sum ? `${vals.sum} грн` : (vals.goods ? `${vals.goods} грн` : "0,00 грн");
+  const rec = journal.find(j => j.id === rowId);
+  if (!rec) return;
 
-  let rowBtnsHtml = "";
+  const vals = getJoRowValues(rec, false);
+  const plainOp = String(vals.op || "").replace(/<[^>]*>/g, "").trim();
+  const ttInfo = [vals.tt1, vals.tt2].filter(Boolean).join(" → ") || "—";
+  const sumStr = vals.sum ? `${vals.sum} грн` : (vals.goods ? `${vals.goods} грн` : "—");
+
+  let actBtns = `<button type="button" class="btn btn-blue jo-lt-act-btn" onclick="closeAppModal(); openEditOpModal(${rec.id})">✎ Відкрити / Редагувати</button>`;
+
   if (isAdmin) {
-    if (j.status === "draft") {
-      rowBtnsHtml += `<button type="button" class="btn btn-green jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('post', ${j.id})">✓ Провести</button>`;
-      rowBtnsHtml += `<button type="button" class="btn btn-red jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('delete', ${j.id})">✕ Видалити</button>`;
-    } else if (j.status === "posted") {
-      rowBtnsHtml += `<button type="button" class="btn btn-yellow jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('unpost', ${j.id})">↩ Повернути в записані</button>`;
-      rowBtnsHtml += `<button type="button" class="btn btn-red jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('delete', ${j.id})">✕ Видалити</button>`;
-    } else if (j.status === "deleted") {
-      rowBtnsHtml += `<button type="button" class="btn btn-blue jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('restore', ${j.id})">↺ Відновити</button>`;
-      rowBtnsHtml += `<button type="button" class="btn btn-red jo-lt-act-btn" onclick="closeAppModal(); executeJoAction('hardDelete', ${j.id})">🗑 Видалити назавжди</button>`;
+    if (rec.status === "draft") {
+      actBtns += `<button type="button" class="btn btn-green jo-lt-act-btn" onclick="closeAppModal(); setStatus(${rec.id}, 'posted')">✓ Провести</button>`;
+      actBtns += `<button type="button" class="btn btn-red jo-lt-act-btn" onclick="closeAppModal(); setStatus(${rec.id}, 'deleted')">✕ Видалити</button>`;
+    } else if (rec.status === "posted") {
+      actBtns += `<button type="button" class="btn btn-yellow jo-lt-act-btn" onclick="closeAppModal(); setStatus(${rec.id}, 'draft')">↩ Повернути в записані</button>`;
+      actBtns += `<button type="button" class="btn btn-red jo-lt-act-btn" onclick="closeAppModal(); setStatus(${rec.id}, 'deleted')">✕ Видалити</button>`;
+    } else if (rec.status === "deleted") {
+      actBtns += `<button type="button" class="btn btn-blue jo-lt-act-btn" onclick="closeAppModal(); setStatus(${rec.id}, 'draft')">↺ Відновити</button>`;
+      actBtns += `<button type="button" class="btn btn-red jo-lt-act-btn" onclick="closeAppModal(); hardDeleteOp(${rec.id})">🗑 Видалити назавжди</button>`;
     }
   }
-  rowBtnsHtml += `<button type="button" class="btn btn-gray jo-lt-act-btn" onclick="closeAppModal(); openEditOpModal(${j.id})">Відкрити / Редагувати</button>`;
 
   openAppModal({
     title: "Дії з операцією",
     bodyHtml: `
       <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:13.5px; line-height:1.45;">
         <div><b>Дата:</b> ${vals.date}</div>
-        <div><b>Операція:</b> ${j.op_type || "—"}</div>
-        <div><b>Точка / Відп.:</b> ${ttText}</div>
-        <div><b>Сума:</b> ${sumText}</div>
+        <div><b>Операція:</b> ${plainOp}</div>
+        <div><b>Точка:</b> ${ttInfo}</div>
+        <div><b>Сума:</b> ${sumStr}</div>
       </div>
-      <div class="jo-lt-actions-list">${rowBtnsHtml}</div>`,
+      <div class="jo-lt-actions-list">${actBtns}</div>`,
     buttons: [
       { text: "Закрити", type: "gray", onClick: closeAppModal }
     ],
-    onOpen: (body) => {
-      if (body) body.classList.add("jo-lt-modal-no-select");
+    onOpen: (bodyEl) => {
+      if (bodyEl) bodyEl.classList.add("jo-lt-modal-no-select");
       clearBrowserSelectionSafe();
     }
   });
 }
 
-function renderJournal() {
-  resetJoSelection();
+function handleJoActionBtn(rowId, actionType) {
+  const isAdmin = curUser && curUser.role === "admin";
+  if (!isAdmin) return;
 
-  const stEl = document.getElementById("fStatus");
-  const st = stEl ? stEl.value : "all";
+  const isBulk = joSelectedIds.size >= 2;
+  if (!isBulk) {
+    if (actionType === "posted") setStatus(rowId, "posted");
+    else if (actionType === "draft") setStatus(rowId, "draft");
+    else if (actionType === "deleted") setStatus(rowId, "deleted");
+    else if (actionType === "restore") setStatus(rowId, "draft");
+    else if (actionType === "hard_delete") hardDeleteOp(rowId);
+    return;
+  }
+
+  const allSelected = journal.filter(j => joSelectedIds.has(j.id));
+  let targetOps = [];
+  let titleText = "Підтвердження дії";
+  let msgText = "";
+  let isDanger = false;
+
+  if (actionType === "posted") {
+    targetOps = allSelected.filter(j => j.status === "draft");
+    if (targetOps.length === 0) targetOps = allSelected;
+    msgText = `Провести ${targetOps.length} елементів?`;
+  } else if (actionType === "draft") {
+    targetOps = allSelected.filter(j => j.status === "posted");
+    if (targetOps.length === 0) targetOps = allSelected;
+    msgText = `Повернути в записані ${targetOps.length} елементів?`;
+  } else if (actionType === "deleted") {
+    targetOps = allSelected.filter(j => j.status !== "deleted");
+    if (targetOps.length === 0) targetOps = allSelected;
+    titleText = "Видалення записів";
+    msgText = `Видалити ${targetOps.length} елементів?`;
+    isDanger = true;
+  } else if (actionType === "restore") {
+    targetOps = allSelected.filter(j => j.status === "deleted");
+    if (targetOps.length === 0) targetOps = allSelected;
+    msgText = `Відновити ${targetOps.length} елементів?`;
+  } else if (actionType === "hard_delete") {
+    targetOps = allSelected.filter(j => j.status === "deleted");
+    if (targetOps.length === 0) targetOps = allSelected;
+    titleText = "Остаточне видалення";
+    msgText = `Видалити назавжди ${targetOps.length} елементів?`;
+    isDanger = true;
+  }
+
+  const targetIds = targetOps.map(j => j.id);
+  if (targetIds.length === 0) return;
+
+  openConfirmModal({
+    title: titleText,
+    message: msgText,
+    okText: "ОК",
+    cancelText: "Відміна",
+    danger: isDanger,
+    onConfirm: async () => {
+      if (actionType === "hard_delete") {
+        const { error } = await db.from("journal").delete().in("id", targetIds);
+        if (error) {
+          showAlertModal("Помилка видалення: " + error.message);
+          return;
+        }
+      } else {
+        const nextStatus = actionType === "restore" ? "draft" : actionType;
+        const { error } = await db.from("journal").update({ status: nextStatus }).in("id", targetIds);
+        if (error) {
+          showAlertModal("Помилка оновлення статусу: " + error.message);
+          return;
+        }
+      }
+      joSelectedIds.clear();
+      loadAll();
+    }
+  });
+}
+
+function renderJournal() {
+  const st = joCurrentStatusFilter || "all";
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   const useShortMob = typeof shouldUseShortNamesOnMobile === "function" ? shouldUseShortNamesOnMobile("jo") : isMob;
   const tblCfg = typeof getResponsiveTableConfig === "function"
@@ -340,14 +307,18 @@ function renderJournal() {
   const sortIcon = sortOrder === "desc" ? "↓" : "↑";
   const sortTitle = sortOrder === "desc" ? "Спочатку нові (натисніть для зміни)" : "Спочатку старі (натисніть для зміни)";
 
-  const rows = getFilteredJournalRowsForRender();
-  joLastRenderedIds = rows.map(j => j.id);
+  const rows = getJoFilteredRows(st);
+  const visibleIdsSet = new Set(rows.map(r => r.id));
+  Array.from(joSelectedIds).forEach(id => {
+    if (!visibleIdsSet.has(id)) joSelectedIds.delete(id);
+  });
 
   const visCols = getJoVisibleCols();
   const isAdmin = curUser && curUser.role === "admin";
   const hasDateFilter = !!(joFilters.dateFrom || joFilters.dateTo || joFilters.exactDate);
   const draftIds = rows.filter(j => j.status === "draft").map(j => j.id);
   const showPostAllBtn = isAdmin && st === "draft" && draftIds.length >= 2;
+  const allVisibleSelected = isAdmin && rows.length > 0 && rows.every(r => joSelectedIds.has(r.id));
 
   const activeDefs = JO_COLS_DEF.filter(c => visCols.includes(c.key));
   let ths = activeDefs.map(c => {
@@ -363,10 +334,12 @@ function renderJournal() {
   }).join("");
 
   if (isAdmin) {
-    const masterChkHtml = rows.length > 0
-      ? `<input type="checkbox" id="joSelectAllChk" class="jo-chk jo-row-chk" title="Вибрати всі" onclick="event.stopPropagation(); toggleJoSelectAll(this.checked)">`
-      : "";
-    ths += `<th class="jo-actions-cell" style="position:sticky; top:0; z-index:10; ${tblCfg.thPadding} ${JO_CELL_BORDER} background:#f1f5f9; width:1%; white-space:nowrap;"><div class="jo-actions-wrap">${masterChkHtml}<span>Дії</span></div></th>`;
+    ths += `<th class="jo-actions-cell" style="position:sticky; top:0; z-index:10; padding-top:6px; padding-bottom:6px; ${JO_CELL_BORDER} background:#f1f5f9; white-space:nowrap;">
+      <div class="jo-actions-wrap">
+        <input type="checkbox" class="jo-chk jo-row-chk" title="Вибрати всі" ${allVisibleSelected ? "checked" : ""} onchange="toggleJoSelectAll(this.checked)">
+        <span>Дії</span>
+      </div>
+    </th>`;
   }
 
   let totalSum = 0;
@@ -377,6 +350,7 @@ function renderJournal() {
     const vals = getJoRowValues(j, useShortMob);
     const hatchedKeys = JO_HATCH_MAP[j.op_type] || [];
     const errKeys = getJoRowErrors(j, vals);
+    const isSelected = isAdmin && joSelectedIds.has(j.id);
 
     if (j.status !== "deleted") {
       totalSum += (+vals.sumNum || 0);
@@ -403,23 +377,31 @@ function renderJournal() {
     }).join("");
 
     if (isAdmin) {
-      let btns = `<input type="checkbox" class="jo-chk jo-row-chk" data-id="${j.id}" onclick="event.stopPropagation(); toggleJoRowSelect(${j.id}, this.checked)">`;
+      let btns = "";
       if (j.status === "draft") {
-        btns += `<button type="button" class="btn btn-green jo-act-btn" title="Провести" onclick="event.stopPropagation(); executeJoAction('post', ${j.id})">✓</button>`;
-        btns += `<button type="button" class="btn btn-red jo-act-btn" title="Видалити" onclick="event.stopPropagation(); executeJoAction('delete', ${j.id})">✕</button>`;
+        btns += `<button type="button" class="btn btn-green jo-act-btn" title="Провести" onclick="event.stopPropagation(); handleJoActionBtn(${j.id}, 'posted')">✓</button>`;
+        btns += `<button type="button" class="btn btn-red jo-act-btn" title="Видалити" onclick="event.stopPropagation(); handleJoActionBtn(${j.id}, 'deleted')">✕</button>`;
       } else if (j.status === "posted") {
-        btns += `<button type="button" class="btn btn-yellow jo-act-btn" title="Розпровести" onclick="event.stopPropagation(); executeJoAction('unpost', ${j.id})">↩</button>`;
-        btns += `<button type="button" class="btn btn-red jo-act-btn" title="Видалити" onclick="event.stopPropagation(); executeJoAction('delete', ${j.id})">✕</button>`;
+        btns += `<button type="button" class="btn btn-yellow jo-act-btn" title="Розпровести" onclick="event.stopPropagation(); handleJoActionBtn(${j.id}, 'draft')">↩</button>`;
+        btns += `<button type="button" class="btn btn-red jo-act-btn" title="Видалити" onclick="event.stopPropagation(); handleJoActionBtn(${j.id}, 'deleted')">✕</button>`;
       } else if (j.status === "deleted") {
-        btns += `<button type="button" class="btn btn-blue jo-act-btn" title="Відновити" onclick="event.stopPropagation(); executeJoAction('restore', ${j.id})">↺</button>`;
-        btns += `<button type="button" class="btn btn-red jo-act-btn" title="Знищити назавжди" onclick="event.stopPropagation(); executeJoAction('hardDelete', ${j.id})">🗑</button>`;
+        btns += `<button type="button" class="btn btn-blue jo-act-btn" title="Відновити" onclick="event.stopPropagation(); handleJoActionBtn(${j.id}, 'restore')">↺</button>`;
+        btns += `<button type="button" class="btn btn-red jo-act-btn" title="Знищити назавжди" onclick="event.stopPropagation(); handleJoActionBtn(${j.id}, 'hard_delete')">🗑</button>`;
       }
-      tds += `<td class="jo-actions-cell" style="${tblCfg.tdPadding} ${JO_CELL_BORDER} white-space:nowrap;" onclick="event.stopPropagation()"><div class="jo-actions-wrap">${btns}</div></td>`;
+      tds += `<td class="jo-actions-cell" style="padding-top:5px; padding-bottom:5px; ${JO_CELL_BORDER} white-space:nowrap;" onclick="event.stopPropagation()">
+        <div class="jo-actions-wrap">
+          <input type="checkbox" class="jo-chk jo-row-chk" ${isSelected ? "checked" : ""} onchange="toggleJoRowSelect(${j.id}, this.checked)">
+          ${btns}
+        </div>
+      </td>`;
     }
 
     const isNewRow = typeof newlyAddedJournalIds !== "undefined" && newlyAddedJournalIds.has(j.id);
-    const rowCls = `${j.status} jo-touch-row${isNewRow ? " jo-new-flash" : ""}`;
-    trs += `<tr class="${rowCls}" style="cursor:pointer" onclick="handleJoRowClick(event, ${j.id})" ontouchstart="handleJoTouchStart(event, ${j.id})" ontouchmove="handleJoTouchMove(event)" ontouchend="handleJoTouchEnd()" ontouchcancel="handleJoTouchEnd()" oncontextmenu="handleJoContextMenu(event)">${tds}</tr>`;
+    const rowCls = `${j.status} jo-touch-row${isNewRow ? " jo-new-flash" : ""}${isSelected ? " jo-row-selected" : ""}`;
+    const touchHandlers = isMob
+      ? `ontouchstart="handleJoRowTouchStart(${j.id}, event)" ontouchmove="handleJoRowTouchMove(event)" ontouchend="handleJoRowTouchEnd()" ontouchcancel="handleJoRowTouchEnd()" oncontextmenu="event.preventDefault(); return false;"`
+      : "";
+    trs += `<tr class="${rowCls}" style="cursor:pointer" ${touchHandlers} onclick="handleJoRowClick(${j.id}, event)">${tds}</tr>`;
   });
   trs += `</tbody>`;
 
@@ -443,50 +425,66 @@ function renderJournal() {
     }).join("");
 
     if (isAdmin) {
-      tfootTds += `<td style="${tblCfg.tdPadding} ${JO_CELL_BORDER} position:sticky; bottom:0; z-index:9; background:#f1f5f9;"></td>`;
+      tfootTds += `<td class="jo-actions-cell" style="padding-top:5px; padding-bottom:5px; ${JO_CELL_BORDER} position:sticky; bottom:0; z-index:9; background:#f1f5f9;"></td>`;
     }
     trs += `<tfoot><tr>${tfootTds}</tr></tfoot>`;
   }
 
+  const statusOpts = [
+    { val: "all", label: "Усі статуси" },
+    { val: "posted", label: "Проведені (Зелені)" },
+    { val: "draft", label: "Записані (Жовті)" },
+    { val: "deleted", label: "Видалені (Червоні)" },
+    { val: "errors", label: "З помилками" }
+  ];
+  const curStatusObj = statusOpts.find(o => o.val === st) || statusOpts[0];
+  const isStatusFiltered = st !== "all";
+  const statusBtnStyle = isStatusFiltered
+    ? "background:#dbeafe; color:#1d4ed8; border:1px solid #93c5fd;"
+    : "";
+  const statusDropdownHtml = joStatusMenuOpen
+    ? `<div class="jo-status-dropdown" onclick="event.stopPropagation()">
+        ${statusOpts.map(o => `<button type="button" class="jo-status-opt${o.val === st ? " is-active" : ""}" onclick="selectJoStatusFilter('${o.val}')"><span>${o.label}</span>${o.val === st ? "<span>✓</span>" : ""}</button>`).join("")}
+      </div>`
+    : "";
+
+  const outerAlign = isMob ? "" : "display:flex; flex-direction:column; align-items:center;";
+  const controlsStyle = isMob
+    ? "margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; width:100%;"
+    : "margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:center;";
+  const wrapStyle = isMob
+    ? tblCfg.wrapStyle
+    : "display:inline-block; max-width:100%; overflow-x:auto; overflow-y:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;";
+  const tableStyle = isMob
+    ? tblCfg.tableStyle
+    : "width:auto !important; margin:0; border-collapse:collapse;";
+
   document.getElementById("tabJournal").innerHTML = `
     ${getOpButtonsHtml('jo')}
-    <div style="margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-      <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">З</span><input type="date" id="fDateFrom" value="${joFilters.dateFrom}" onchange="joFilters.dateFrom=this.value; renderJournal();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;"></div>
-      <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">По</span><input type="date" id="fDateTo" value="${joFilters.dateTo}" onchange="joFilters.dateTo=this.value; renderJournal();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;"></div>
-      ${hasDateFilter ? `<button type="button" class="btn btn-gray jo-icon-btn" title="Скинути дати" onclick="resetJoDateFilter()">✕</button>` : ""}
-      <select id="fStatus" onchange="renderJournal()" style="padding:0 8px; height:30px; border-radius:6px; border:1px solid #cbd5e1;">
-        <option value="all" ${st==='all'?'selected':''}>Усі статуси</option>
-        <option value="posted" ${st==='posted'?'selected':''}>Проведені (Зелені)</option>
-        <option value="draft" ${st==='draft'?'selected':''}>Записані (Жовті)</option>
-        <option value="deleted" ${st==='deleted'?'selected':''}>Видалені (Червоні)</option>
-        <option value="errors" ${st==='errors'?'selected':''}>З помилками</option>
-      </select>
-      <button type="button" class="btn btn-gray jo-icon-btn" title="${sortTitle}" onclick="toggleJoSortOrder()">${sortIcon}</button>
-      <button type="button" class="btn btn-gray jo-icon-btn" title="Налаштування таблиці ЖО" onclick="openJoSettingsModal()">⚙</button>
-      ${showPostAllBtn ? `<button type="button" class="btn btn-green" style="height:30px; padding:0 10px; font-size:13px;" onclick="postAllFilteredDrafts()">✓ Провести всі (${draftIds.length})</button>` : ""}
-    </div>
-    <div style="${tblCfg.wrapStyle}">
-      <table class="tbl-compact" style="${tblCfg.tableStyle}">${trs}</table>
+    <div style="${outerAlign}">
+      <div style="${controlsStyle}">
+        <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">З</span><input type="date" id="fDateFrom" value="${joFilters.dateFrom}" onchange="joFilters.dateFrom=this.value; renderJournal();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;"></div>
+        <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">По</span><input type="date" id="fDateTo" value="${joFilters.dateTo}" onchange="joFilters.dateTo=this.value; renderJournal();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;"></div>
+        ${hasDateFilter ? `<button type="button" class="btn btn-gray jo-icon-btn" title="Скинути дати" onclick="resetJoDateFilter()">✕</button>` : ""}
+        <div class="jo-status-menu-wrap">
+          <button type="button" class="btn btn-gray jo-icon-btn" style="${statusBtnStyle}" title="Фільтр статусу: ${curStatusObj.label}" onclick="toggleJoStatusMenu(event)">☰</button>
+          ${statusDropdownHtml}
+        </div>
+        <button type="button" class="btn btn-gray jo-icon-btn" title="${sortTitle}" onclick="toggleJoSortOrder()">${sortIcon}</button>
+        <button type="button" class="btn btn-gray jo-icon-btn" title="Налаштування таблиці ЖО" onclick="openJoSettingsModal()">⚙</button>
+        ${showPostAllBtn ? `<button type="button" class="btn btn-green" style="height:30px; padding:0 10px; font-size:13px;" onclick="postAllFilteredDrafts()">✓ Провести всі (${draftIds.length})</button>` : ""}
+      </div>
+      <div style="${wrapStyle}">
+        <table class="tbl-compact" style="${tableStyle}">${trs}</table>
+      </div>
     </div>`;
 }
 
 function postAllFilteredDrafts() {
   if (!curUser || curUser.role !== "admin") return;
-  const stEl = document.getElementById("fStatus");
-  const st = stEl ? stEl.value : "all";
-  const draftIds = journal
-    .filter(j => {
-      if (j.status !== "draft") return false;
-      if (st !== "draft" && st !== "all") return false;
-      if (joFilters.dateFrom && (j.op_date || "") < joFilters.dateFrom) return false;
-      if (joFilters.dateTo && (j.op_date || "") > joFilters.dateTo) return false;
-      if (joFilters.exactDate && (j.op_date || "") !== joFilters.exactDate) return false;
-      for (const key of Object.keys(joFilters.cols)) {
-        const allowed = joFilters.cols[key];
-        if (Array.isArray(allowed) && !allowed.includes(getJoRawFilterVal(j, key))) return false;
-      }
-      return true;
-    })
+  const st = joCurrentStatusFilter || "all";
+  const draftIds = getJoFilteredRows(st)
+    .filter(j => j.status === "draft")
     .map(j => j.id);
 
   if (draftIds.length < 2) return;
@@ -503,7 +501,7 @@ function postAllFilteredDrafts() {
         showAlertModal("Помилка масового проведення: " + error.message);
         return;
       }
-      resetJoSelection();
+      joSelectedIds.clear();
       loadAll();
     }
   });
