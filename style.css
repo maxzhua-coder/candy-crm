@@ -224,7 +224,7 @@ td.daily-cell-clickable {
 }
 .tbl-compact input.jo-row-chk,
 .jo-row-chk {
-  margin: 0 2px 0 0 !important;
+  margin: 0 5px 0 0 !important;
 }
 tr.jo-touch-row {
   -webkit-user-select: none;
