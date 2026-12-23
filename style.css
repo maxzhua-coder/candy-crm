@@ -641,6 +641,81 @@ tr.draft.jo-new-flash {
   overflow: visible;
 }
 
+/* Мінімалістичний двоколонковий віджет 4×2 (ліва половина — користувачі, права — загальна сума) */
+.hw-split-4x2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  gap: 10px;
+}
+.hw-split-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  padding-right: 8px;
+  border-right: 1px solid #e2e8f0;
+  min-width: 0;
+}
+.hw-split-user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.hw-split-user-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.hw-split-user-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #475569;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hw-split-user-val {
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.hw-split-right {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding-left: 4px;
+  min-width: 0;
+}
+.hw-split-total-num {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 400px) {
+  .hw-split-user-name {
+    font-size: 12.5px;
+  }
+  .hw-split-user-val {
+    font-size: 14px;
+  }
+  .hw-split-total-num {
+    font-size: 24px;
+  }
+}
+
 .hw-top-part {
   display: flex;
   flex-direction: column;

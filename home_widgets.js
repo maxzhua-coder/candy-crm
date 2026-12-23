@@ -18,9 +18,9 @@ const HOME_WIDGETS_CATALOG = [
   {
     id: "widget_cash_holders",
     size: "4x2",
-    title: "Гроші у відповідальних та Б/Г",
+    title: "Гроші у відповідальних",
     icon: "👛",
-    desc: "Залишки коштів у відповідальних, безготівка та паритет партнерів (розмір 4×2)",
+    desc: "Залишки коштів у відповідальних та загальна сума (розмір 4×2)",
     roles: ["admin", "partner"]
   },
   {
@@ -171,6 +171,13 @@ function triggerHomeOpWidgetAction(widgetId) {
   if (mType) {
     openModal(mType);
   }
+}
+
+function fmtHomeIntNum(val) {
+  const rounded = Math.round(+val || 0);
+  const sign = rounded < 0 ? "-" : "";
+  const digits = String(Math.abs(rounded)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return sign + digits;
 }
 
 function fmtHomeMoney(val, decimals) {
@@ -505,64 +512,44 @@ function renderWidgetDebtsSummary(m) {
 function renderWidgetCashHolders(m, isAdmin, curName) {
   if (!isAdmin) {
     const myRow = m.userBalances.find(u => u.name === curName) || { name: curName, amount: 0, color: "#2563eb" };
-    const valColor = myRow.amount < 0 ? "#dc2626" : "#1d4ed8";
+    const valColor = Math.round(myRow.amount) < 0 ? "#dc2626" : "#0f172a";
     return `
-      <div class="hw-top-part">
-        <div class="hw-header">
-          <div class="hw-title">👛 Мої кошти на руках</div>
-          <span class="hw-badge">${myRow.name}</span>
+      <div class="hw-split-4x2">
+        <div class="hw-split-left" style="justify-content:center;">
+          <div class="hw-split-user-row">
+            <span class="hw-dot" style="background:${myRow.color};"></span>
+            <span class="hw-split-user-name" style="font-size:15px;">${myRow.name}</span>
+          </div>
         </div>
-        <div class="hw-body" style="justify-content:center; padding:6px 0;">
-          <div style="font-size:24px; font-weight:800; color:${valColor};">${fmtHomeMoney(myRow.amount, 2)}</div>
-          <div class="hw-sub-note">Залишок готівки та Б/Г за проведеними операціями</div>
+        <div class="hw-split-right">
+          <div class="hw-split-total-num" style="color:${valColor};">${fmtHomeIntNum(myRow.amount)}</div>
         </div>
       </div>`;
   }
 
-  const holderRows = m.userBalances.map(u => {
-    const c = u.amount < 0 ? "#dc2626" : "#0f172a";
+  const usersHtml = m.userBalances.map(u => {
+    const numColor = Math.round(u.amount) < 0 ? "#dc2626" : "#0f172a";
     return `
-      <div class="hw-row">
-        <div class="hw-row-left">
+      <div class="hw-split-user-row">
+        <div class="hw-split-user-left">
           <span class="hw-dot" style="background:${u.color};"></span>
-          <span>${u.name}</span>
+          <span class="hw-split-user-name">${u.name}</span>
         </div>
-        <div class="hw-row-val" style="color:${c};">${fmtHomeMoney(u.amount, 2)}</div>
+        <div class="hw-split-user-val" style="color:${numColor};">${fmtHomeIntNum(u.amount)}</div>
       </div>`;
   }).join("");
 
-  const parityBlock = m.parityRows.length > 0
-    ? `<div style="margin-top:4px; padding:5px 7px; background:#fefce8; border:1px solid #fde047; border-radius:7px; font-size:11.5px;">
-         <div style="font-weight:700; color:#854d0e; margin-bottom:2px;">Паритет виведення:</div>
-         ${m.parityRows.map(pr => {
-           const tag = Math.round(pr.diff) > 0
-             ? `<span style="color:#16a34a; font-weight:700;">+${pr.diff.toFixed(0)} грн</span>`
-             : `<span style="color:#64748b;">макс.</span>`;
-           return `<div style="display:flex; justify-content:space-between;"><span>${pr.name} (${pr.sum.toFixed(0)})</span><span>${tag}</span></div>`;
-         }).join("")}
-       </div>`
-    : "";
-
-  const totalNetworkCash = m.totalHoldersCash + m.totalOutletsCash;
+  const totalAll = m.totalHoldersCash + m.totalOutletsCash;
+  const totalColor = Math.round(totalAll) < 0 ? "#dc2626" : "#1d4ed8";
 
   return `
-    <div class="hw-top-part">
-      <div class="hw-header">
-        <div class="hw-title">👛 Гроші у відповідальних та Б/Г</div>
-        <span class="hw-badge">Баланс</span>
+    <div class="hw-split-4x2">
+      <div class="hw-split-left">
+        ${usersHtml}
       </div>
-      <div class="hw-body">
-        ${holderRows}
-        <div class="hw-row" style="margin-top:2px; padding-top:3px; border-top:1px solid #f1f5f9;">
-          <span class="hw-sub-note">Обіг Б/Г після старту:</span>
-          <span style="font-size:12px; font-weight:600; color:#475569;">${fmtHomeMoney(m.totalCashlessFlow, 0)}</span>
-        </div>
-        ${parityBlock}
+      <div class="hw-split-right">
+        <div class="hw-split-total-num" style="color:${totalColor};">${fmtHomeIntNum(totalAll)}</div>
       </div>
-    </div>
-    <div class="hw-footer-total">
-      <span>Загальний кеш:</span>
-      <span style="color:#1d4ed8;">${fmtHomeMoney(totalNetworkCash, 2)}</span>
     </div>`;
 }
 
