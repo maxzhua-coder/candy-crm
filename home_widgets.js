@@ -135,7 +135,7 @@ const HOME_WIDGETS_CATALOG = [
     btnBg: "#475569",
     desc: "Кнопка 1×1: спецціна, списання, взяв додому",
     roles: ["admin", "partner"],
-    actionFn: "openSpecActionsModal"
+    actionFn: "openSpecSelectModal"
   }
 ];
 
@@ -150,10 +150,58 @@ function resolveWidgetSizeForDevice(def, isMob) {
   return def.size || "4x2";
 }
 
-function triggerHomeOpWidgetAction(fnName) {
+function triggerHomeOpWidgetAction(widgetId) {
   if (typeof homeEditMode !== "undefined" && homeEditMode) return;
-  if (fnName && typeof window[fnName] === "function") {
-    window[fnName]();
+
+  const mapById = {
+    op_btn_kasa: ["openKasaSelectOutletModal"],
+    op_btn_expense: ["openExpenseSelectModal", "openExpSelectCatModal", "openExpModal", "openExpenseModal"],
+    op_btn_move: ["openMoveModal", "openMoveSelectOutletModal"],
+    op_btn_buy: ["openBuySelectSupplierModal", "openBuyModal"],
+    op_btn_salary: ["openSalarySelectSellerModal", "openSalaryFormModal"],
+    op_btn_transfer: ["openTransferModal"],
+    op_btn_advance: ["openAdvanceSelectSupplierModal", "openAdvanceFormModal"],
+    op_btn_withdraw: ["openWithdrawModal"],
+    op_btn_spec: ["openSpecSelectModal", "openSpecActionsModal", "openSpecModal"]
+  };
+
+  const candidates = [];
+  const def = getHomeWidgetDefById(widgetId);
+  if (def && def.actionFn) candidates.push(def.actionFn);
+  if (mapById[widgetId]) {
+    mapById[widgetId].forEach(fn => {
+      if (!candidates.includes(fn)) candidates.push(fn);
+    });
+  }
+
+  for (let i = 0; i < candidates.length; i++) {
+    const fn = window[candidates[i]];
+    if (typeof fn === "function") {
+      fn();
+      return;
+    }
+  }
+
+  // Запасний варіант: пошук кнопки в панелі швидких операцій ЖО за назвою
+  if (def && def.title && typeof getOpButtonsHtml === "function") {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = getOpButtonsHtml("jo");
+    const targetTitle = def.title.toLowerCase();
+    const btns = Array.from(tmp.querySelectorAll("button"));
+    const matched = btns.find(b => (b.textContent || "").toLowerCase().includes(targetTitle));
+    if (matched) {
+      const code = matched.getAttribute("onclick");
+      if (code) {
+        try {
+          new Function(code)();
+          return;
+        } catch (e) {}
+      }
+    }
+  }
+
+  if (typeof showAlertModal === "function") {
+    showAlertModal("Не вдалося відкрити форму операції. Спробуйте натиснути червону кнопку «Оновити».", "Увага");
   }
 }
 
@@ -201,7 +249,6 @@ function computeHomeMetrics() {
   const activeOutletsList = (outlets || []).slice().sort((a, b) => a.id - b.id);
   const activeUsersList = (users || []).slice().sort((a, b) => a.id - b.id);
 
-  // 1. Залишки коштів по відповідальних та Б/Г
   const userBalances = [];
   let totalHoldersCash = 0;
   let totalCashlessFlow = 0;
@@ -263,7 +310,6 @@ function computeHomeMetrics() {
     }
   }
 
-  // 2. Гроші в касах торгових точок + контроль останньої зданої каси
   const todayIso = getTodayIsoLocal();
   const yesterdayIso = getYesterdayIsoLocal();
 
@@ -319,7 +365,6 @@ function computeHomeMetrics() {
     });
   });
 
-  // 3. Товарні залишки на точках
   const stockRows = [];
   let totalStockSell = 0;
   let totalStockBuy = 0;
@@ -368,7 +413,6 @@ function computeHomeMetrics() {
     });
   });
 
-  // 4. Пульс роботи: Вчора та Місяць
   const curYm = todayIso.slice(0, 7);
   let yestKasa = 0;
   let yestProfit = 0;
@@ -397,7 +441,6 @@ function computeHomeMetrics() {
     });
   }
 
-  // 5. Борги постачальникам та ЗП продавцям (тільки для admin)
   let totalSuppliersDebt = 0;
   let totalSuppliersAdvance = 0;
   if (typeof buildSupplierDebtReport === "function" && Array.isArray(suppliers)) {
@@ -440,7 +483,6 @@ function computeHomeMetrics() {
   };
 }
 
-/* Віджет 2×2: Гроші на торгових точках */
 function renderWidgetCashOutlets(m) {
   const rows = m.outletCashRows.length === 0
     ? `<div class="hw-sub-note">Точок немає</div>`
@@ -466,7 +508,6 @@ function renderWidgetCashOutlets(m) {
     </div>`;
 }
 
-/* Віджет 2×2: Борги та ЗП */
 function renderWidgetDebtsSummary(m) {
   const supDebtColor = m.totalSuppliersDebt > 0 ? "#dc2626" : "#15803d";
   const zpDebtColor = m.totalUnpaidSalary > 0 ? "#dc2626" : "#15803d";
@@ -493,7 +534,6 @@ function renderWidgetDebtsSummary(m) {
     </div>`;
 }
 
-/* Віджет 4×2: Гроші у відповідальних та Б/Г */
 function renderWidgetCashHolders(m, isAdmin, curName) {
   if (!isAdmin) {
     const myRow = m.userBalances.find(u => u.name === curName) || { name: curName, amount: 0, color: "#2563eb" };
@@ -558,7 +598,6 @@ function renderWidgetCashHolders(m, isAdmin, curName) {
     </div>`;
 }
 
-/* Віджет 4×2: Товарні залишки на точках */
 function renderWidgetStock(m, isAdmin) {
   const rows = m.stockRows.length === 0
     ? `<div class="hw-sub-note">Активних торгових точок немає</div>`
@@ -600,7 +639,6 @@ function renderWidgetStock(m, isAdmin) {
     </div>`;
 }
 
-/* Віджет 4×2: Пульс роботи */
 function renderWidgetPulse(m, isAdmin) {
   const yestDateDisp = typeof fmtDate === "function" ? fmtDate(m.yesterdayIso) : m.yesterdayIso;
   const yProfColor = m.yestProfit < 0 ? "#dc2626" : "#16a34a";
@@ -642,7 +680,6 @@ function renderWidgetPulse(m, isAdmin) {
     </div>`;
 }
 
-/* Віджет 4×2: Контроль кас та непроведених */
 function renderWidgetControl(m) {
   const draftBadge = m.draftsCount > 0
     ? `<span class="hw-pill-draft">⏳ ${m.draftsCount} шт. (натисніть)</span>`
@@ -682,11 +719,10 @@ function renderWidgetControl(m) {
     </div>`;
 }
 
-/* Кнопка-віджет 1×1 для швидкого запуску операції */
 function renderWidgetOpBtn1x1(def) {
   const bg = def.btnBg || "#2563eb";
   return `
-    <div class="hw-op-btn-inner" style="background:${bg};" onclick="triggerHomeOpWidgetAction('${def.actionFn}')">
+    <div class="hw-op-btn-inner" style="background:${bg};" onclick="triggerHomeOpWidgetAction('${def.id}')">
       <div class="hw-op-btn-icon">${def.icon}</div>
       <div class="hw-op-btn-label">${def.title}</div>
     </div>`;
