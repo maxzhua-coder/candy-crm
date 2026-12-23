@@ -54,8 +54,7 @@ const HOME_WIDGETS_CATALOG = [
     icon: "💵",
     btnBg: "#16a34a",
     desc: "Кнопка 1×1: внести касу торгової точки",
-    roles: ["admin", "partner"],
-    actionFn: "openKasaSelectOutletModal"
+    roles: ["admin", "partner"]
   },
   {
     id: "op_btn_expense",
@@ -64,8 +63,7 @@ const HOME_WIDGETS_CATALOG = [
     icon: "💸",
     btnBg: "#dc2626",
     desc: "Кнопка 1×1: записати витрату",
-    roles: ["admin", "partner"],
-    actionFn: "openExpenseModal"
+    roles: ["admin", "partner"]
   },
   {
     id: "op_btn_move",
@@ -74,8 +72,7 @@ const HOME_WIDGETS_CATALOG = [
     icon: "🔄",
     btnBg: "#2563eb",
     desc: "Кнопка 1×1: переміщення товару між точками",
-    roles: ["admin", "partner"],
-    actionFn: "openMoveModal"
+    roles: ["admin", "partner"]
   },
   {
     id: "op_btn_buy",
@@ -84,8 +81,7 @@ const HOME_WIDGETS_CATALOG = [
     icon: "📦",
     btnBg: "#0d9488",
     desc: "Кнопка 1×1: прихід товару від постачальника",
-    roles: ["admin", "partner"],
-    actionFn: "openBuyModal"
+    roles: ["admin", "partner"]
   },
   {
     id: "op_btn_salary",
@@ -94,8 +90,7 @@ const HOME_WIDGETS_CATALOG = [
     icon: "👷",
     btnBg: "#7c3aed",
     desc: "Кнопка 1×1: виплата зарплати продавцю",
-    roles: ["admin", "partner"],
-    actionFn: "openSalarySelectSellerModal"
+    roles: ["admin", "partner"]
   },
   {
     id: "op_btn_transfer",
@@ -104,8 +99,7 @@ const HOME_WIDGETS_CATALOG = [
     icon: "🤝",
     btnBg: "#0284c7",
     desc: "Кнопка 1×1: передача готівки між партнерами",
-    roles: ["admin", "partner"],
-    actionFn: "openTransferModal"
+    roles: ["admin", "partner"]
   },
   {
     id: "op_btn_advance",
@@ -114,8 +108,7 @@ const HOME_WIDGETS_CATALOG = [
     icon: "🧾",
     btnBg: "#d97706",
     desc: "Кнопка 1×1: оплата або аванс постачальнику",
-    roles: ["admin", "partner"],
-    actionFn: "openAdvanceSelectSupplierModal"
+    roles: ["admin", "partner"]
   },
   {
     id: "op_btn_withdraw",
@@ -124,8 +117,25 @@ const HOME_WIDGETS_CATALOG = [
     icon: "🏦",
     btnBg: "#4f46e5",
     desc: "Кнопка 1×1: виведення коштів / прибутку",
-    roles: ["admin", "partner"],
-    actionFn: "openWithdrawModal"
+    roles: ["admin", "partner"]
+  },
+  {
+    id: "op_btn_specprice",
+    size: "1x1",
+    title: "Спецціна",
+    icon: "🏷️",
+    btnBg: "#0f766e",
+    desc: "Кнопка 1×1: продаж за спецціною (кг)",
+    roles: ["admin", "partner"]
+  },
+  {
+    id: "op_btn_writeoff",
+    size: "1x1",
+    title: "Списання",
+    icon: "🗑️",
+    btnBg: "#b91c1c",
+    desc: "Кнопка 1×1: списання товару (кг або грн)",
+    roles: ["admin", "partner"]
   },
   {
     id: "op_btn_spec",
@@ -133,9 +143,8 @@ const HOME_WIDGETS_CATALOG = [
     title: "Спецдії",
     icon: "⚡",
     btnBg: "#475569",
-    desc: "Кнопка 1×1: спецціна, списання, взяв додому",
-    roles: ["admin", "partner"],
-    actionFn: "openSpecSelectModal"
+    desc: "Кнопка 1×1: повне меню спецдій та стартових залишків",
+    roles: ["admin", "partner"]
   }
 ];
 
@@ -152,56 +161,25 @@ function resolveWidgetSizeForDevice(def, isMob) {
 
 function triggerHomeOpWidgetAction(widgetId) {
   if (typeof homeEditMode !== "undefined" && homeEditMode) return;
+  if (typeof openModal !== "function") return;
 
-  const mapById = {
-    op_btn_kasa: ["openKasaSelectOutletModal"],
-    op_btn_expense: ["openExpenseSelectModal", "openExpSelectCatModal", "openExpModal", "openExpenseModal"],
-    op_btn_move: ["openMoveModal", "openMoveSelectOutletModal"],
-    op_btn_buy: ["openBuySelectSupplierModal", "openBuyModal"],
-    op_btn_salary: ["openSalarySelectSellerModal", "openSalaryFormModal"],
-    op_btn_transfer: ["openTransferModal"],
-    op_btn_advance: ["openAdvanceSelectSupplierModal", "openAdvanceFormModal"],
-    op_btn_withdraw: ["openWithdrawModal"],
-    op_btn_spec: ["openSpecSelectModal", "openSpecActionsModal", "openSpecModal"]
+  const modalTypeById = {
+    op_btn_kasa: "kasa",
+    op_btn_expense: "exp",
+    op_btn_move: "move",
+    op_btn_buy: "buy",
+    op_btn_salary: "salary",
+    op_btn_transfer: "transfer",
+    op_btn_advance: "advance",
+    op_btn_withdraw: "withdraw",
+    op_btn_specprice: "specprice",
+    op_btn_writeoff: "writeoff",
+    op_btn_spec: "spec"
   };
 
-  const candidates = [];
-  const def = getHomeWidgetDefById(widgetId);
-  if (def && def.actionFn) candidates.push(def.actionFn);
-  if (mapById[widgetId]) {
-    mapById[widgetId].forEach(fn => {
-      if (!candidates.includes(fn)) candidates.push(fn);
-    });
-  }
-
-  for (let i = 0; i < candidates.length; i++) {
-    const fn = window[candidates[i]];
-    if (typeof fn === "function") {
-      fn();
-      return;
-    }
-  }
-
-  // Запасний варіант: пошук кнопки в панелі швидких операцій ЖО за назвою
-  if (def && def.title && typeof getOpButtonsHtml === "function") {
-    const tmp = document.createElement("div");
-    tmp.innerHTML = getOpButtonsHtml("jo");
-    const targetTitle = def.title.toLowerCase();
-    const btns = Array.from(tmp.querySelectorAll("button"));
-    const matched = btns.find(b => (b.textContent || "").toLowerCase().includes(targetTitle));
-    if (matched) {
-      const code = matched.getAttribute("onclick");
-      if (code) {
-        try {
-          new Function(code)();
-          return;
-        } catch (e) {}
-      }
-    }
-  }
-
-  if (typeof showAlertModal === "function") {
-    showAlertModal("Не вдалося відкрити форму операції. Спробуйте натиснути червону кнопку «Оновити».", "Увага");
+  const mType = modalTypeById[widgetId];
+  if (mType) {
+    openModal(mType);
   }
 }
 
