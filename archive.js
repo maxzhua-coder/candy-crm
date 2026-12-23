@@ -1,610 +1,598 @@
-let archiveDailyCache = null;
+let archiveDailyCache = [];
 let archiveDailyLoaded = false;
-let archiveDailyLoadingPromise = null;
-let archiveParsedPreviewRows = [];
-let archiveLastFileName = "";
-let archiveCutoffDate = "2026-12-21";
+let archiveImportPreviewRows = [];
+let archiveImportFileName = "";
 
-function parseArchNum(val) {
+function normalizeArchiveOutletName(rawName) {
+  const s = String(rawName || "").trim().toLowerCase();
+  if (!s) return "";
+  if (s === "житний" || s === "житній" || s === "житний 1" || s === "житній 1" || s === "житний1" || s === "житній1" || s === "ж1") {
+    return "Житній1";
+  }
+  if (s === "житний2" || s === "житній2" || s === "житний 2" || s === "житній 2" || s === "житн 2" || s === "житн2" || s === "ж2") {
+    return "Житній2";
+  }
+  if (s === "житний3" || s === "житній3" || s === "житний 3" || s === "житній 3" || s === "житн 3" || s === "житн3" || s === "ж3") {
+    return "Житній3";
+  }
+  if (s === "крошня" || s === "кр") {
+    return "Крошня";
+  }
+  if (typeof outlets !== "undefined" && Array.isArray(outlets)) {
+    const found = outlets.find(o => o.name && o.name.trim().toLowerCase() === s);
+    if (found) return found.name;
+  }
+  return "";
+}
+
+function parseArchiveNum(val) {
   if (val === null || val === undefined) return 0;
-  let s = String(val).replace(/\u00A0/g, " ").replace(/\s+/g, "").replace(",", ".");
-  if (!s || s === "-" || s === "—") return 0;
-  const n = parseFloat(s);
+  if (typeof val === "number") return isNaN(val) ? 0 : val;
+  let str = String(val).replace(/\u00A0/g, "").replace(/\s+/g, "").replace(",", ".").trim();
+  if (!str || str === "-" || str === "—") return 0;
+  str = str.replace(/[^0-9.\-]/g, "");
+  const n = parseFloat(str);
   return isNaN(n) ? 0 : n;
 }
 
-function mapArchiveOutletName(raw) {
-  const s = String(raw || "").trim().toLowerCase().replace(/\s+/g, "");
+function formatArchiveDateIso(dStr, fallbackYear) {
+  const s = String(dStr || "").trim();
   if (!s) return "";
-  if (s === "житний" || s === "житний1" || s === "житній" || s === "житній1" || s === "ж1") return "Житній1";
-  if (s === "житний2" || s === "житн2" || s === "житній2" || s === "ж2") return "Житній2";
-  if (s === "житний3" || s === "житн3" || s === "житній3" || s === "ж3") return "Житній3";
-  if (s === "крошня" || s === "кр") return "Крошня";
-  return String(raw || "").trim();
+  const mFull = s.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+  if (mFull) {
+    return `${mFull[3]}-${mFull[2]}-${mFull[1]}`;
+  }
+  const mIso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (mIso) {
+    return `${mIso[1]}-${mIso[2]}-${mIso[3]}`;
+  }
+  const mShort = s.match(/^(\d{2})\.(\d{2})$/);
+  if (mShort && fallbackYear) {
+    return `${fallbackYear}-${mShort[2]}-${mShort[1]}`;
+  }
+  return "";
 }
 
-function decodeCsvArrayBuffer(buf) {
-  try {
-    const utf8 = new TextDecoder("utf-8", { fatal: true }).decode(buf);
-    return utf8;
-  } catch (e) {
-    try {
-      return new TextDecoder("windows-1251").decode(buf);
-    } catch (e2) {
-      return new TextDecoder("utf-8").decode(buf);
+function detectCsvDelimiter(lines) {
+  for (let i = 0; i < Math.min(lines.length, 25); i++) {
+    const line = lines[i] || "";
+    const sc = (line.match(/;/g) || []).length;
+    const cm = (line.match(/,/g) || []).length;
+    if (sc > 3 || cm > 3) {
+      return sc >= cm ? ";" : ",";
     }
   }
+  return ";";
 }
 
-function getDefaultArchiveCutoffDate() {
-  const sb = typeof getStartBalanceConfig === "function" ? getStartBalanceConfig() : null;
-  if (sb && sb.startDate && /^\d{4}-\d{2}-\d{2}$/.test(sb.startDate.trim())) {
-    const parts = sb.startDate.trim().split("-");
-    const dt = new Date(Date.UTC(+parts[0], +parts[1] - 1, +parts[2]));
-    dt.setUTCDate(dt.getUTCDate() - 1);
-    return dt.toISOString().slice(0, 10);
+function splitCsvLine(line, delim) {
+  const res = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delim && !inQuotes) {
+      res.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
   }
-  return "2026-12-21";
+  res.push(cur.trim());
+  return res;
 }
 
-function parseArchiveCsvText(text, fileName) {
-  const lines = String(text || "").split(/\r?\n/).map(l => l.split(";"));
-  let format = 0;
+const ARCHIVE_EXPENSE_ADJUSTMENTS = {
+  "2023-05-03__Житній1": -38621.26,
+  "2023-05-08__Житній1": -34245.0,
+  "2023-05-14__Житній1": -53834.0,
+  "2023-05-26__Житній1": -42640.0,
+  "2023-06-23__Житній1": -54035.08,
+  "2023-07-31__Житній1": -75600.0,
+  "2023-08-07__Житній1": -37600.0,
+  "2023-09-30__Житній1": -76700.0,
+  "2023-11-08__Крошня": -54500.0,
+  "2023-12-17__Житній1": -30500.0,
+  "2024-03-17__Житній1": -78000.0,
+  "2024-03-22__Житній1": -50000.0,
+  "2024-04-12__Житній1": -61547.20,
+  "2024-05-08__Житній1": -44406.80,
+  "2024-05-20__Житній1": -50000.0,
+  "2024-05-22__Житній1": -340000.0,
+  "2024-07-18__Житній1": -83880.0,
+  "2024-07-19__Житній1": -12630.0,
+  "2024-09-16__Крошня": -91960.0,
+  "2024-10-28__Житній1": -55000.0,
+  "2024-11-08__Житній1": -85000.0,
+  "2024-11-17__Житній1": -15000.0,
+  "2025-01-08__Житній1": -39000.0,
+  "2025-01-27__Житній1": -15611.0,
+  "2025-01-29__Житній1": -27365.0,
+  "2025-02-09__Житній1": -14500.0,
+  "2025-02-10__Житній1": -26000.0,
+  "2025-02-17__Житній1": -37150.0,
+  "2025-03-28__Житній1": -10000.0,
+  "2025-04-28__Житній1": -373602.0,
+  "2025-06-19__Житній1": -48000.0,
+  "2025-10-20__Житній1": -200000.0,
+  "2025-10-23__Житній1": -12000.0,
+  "2025-10-26__Житній1": -15000.0,
+  "2025-11-15__Житній1": -20000.0,
+  "2025-12-18__Житній1": -80000.0,
+  "2026-01-05__Житній1": -85000.0,
+  "2026-01-26__Житній1": -95000.0,
+  "2026-02-14__Житній1": -15000.0,
+  "2026-04-19__Житній1": -753000.0,
+  "2026-05-14__Житній1": -17000.0,
+  "2026-09-09__Житній1": -21000.0,
+  "2026-09-10__Житній1": -20000.0,
+  "2026-09-29__Житній1": -64000.0,
+  "2026-10-01__Житній1": -31000.0,
+  "2026-10-17__Житній1": -12000.0,
+  "2026-11-03__Житній1": -42000.0,
+  "2026-11-08__Житній1": -46000.0
+};
 
-  for (let i = 0; i < Math.min(lines.length, 30); i++) {
-    const row = lines[i].map(c => c.trim());
-    const joined = row.join("|");
-    if (joined.includes("Закупка конф") && joined.includes("Штучка в прод")) {
-      format = 4;
+function parseArchiveCsvContent(text, fileName) {
+  const cleanText = String(text || "").replace(/^\uFEFF/, "");
+  const lines = cleanText.split(/\r?\n/);
+  const delim = detectCsvDelimiter(lines);
+  const grid = lines.map(l => splitCsvLine(l, delim));
+
+  let headerIdx = -1;
+  let formatType = "unknown";
+
+  for (let i = 0; i < Math.min(grid.length, 30); i++) {
+    const r = grid[i];
+    const c0 = (r[0] || "").toLowerCase();
+    const c1 = (r[1] || "").toLowerCase();
+    if (c0 === "дата" && c1 === "киоск") {
+      headerIdx = i;
+      const joined = r.join("|").toLowerCase();
+      if (joined.includes("оплата закупки") && joined.includes("другие затраты")) {
+        formatType = "fmt2023";
+      } else if (joined.includes("закупка штучка")) {
+        formatType = "fmt2025";
+      } else {
+        formatType = "fmt2024";
+      }
       break;
     }
-    if (joined.includes("Закупка, грн") && joined.includes("На киоск") && !joined.includes("Оплата закупки")) {
-      format = 3;
-      break;
-    }
-    if (joined.includes("Оплата закупки") && joined.includes("Место, кульки")) {
-      format = 2;
-      break;
-    }
-    if (joined.includes("Заработок за день") && joined.includes("Наличные за день") && joined.includes("Денег в товаре")) {
-      format = 1;
+    if (c0 === "дата" && (r[7] || "").toLowerCase().includes("заработок")) {
+      headerIdx = i;
+      formatType = "fmt2022";
       break;
     }
   }
 
-  const records = [];
+  const outRows = [];
+  const noteLabel = fileName || "Архів Excel";
 
-  if (format === 1) {
-    for (let i = 0; i < lines.length; i++) {
-      const r = lines[i];
-      const dCell = (r[0] || "").trim();
-      if (!/^\d{2}\.\d{2}\.\d{4}$/.test(dCell)) continue;
-      if (!lines[i + 3] || (lines[i + 3][1] || "").trim() !== "Касса") continue;
+  if (formatType === "fmt2022") {
+    for (let i = headerIdx + 1; i < grid.length; i++) {
+      const r = grid[i];
+      if (!r || r.length < 8) continue;
+      const dIso = formatArchiveDateIso(r[0]);
+      if (!dIso) continue;
 
-      const dp = dCell.split(".");
-      const isoDate = `${dp[2]}-${dp[1]}-${dp[0]}`;
+      const rBuy = grid[i + 1] || [];
+      const rKasa = grid[i + 3] || [];
+      const rExp = grid[i + 4] || [];
 
-      const profit = parseArchNum(r[7]);
-      const rBuy = lines[i + 1] || [];
-      const avgBuy = parseArchNum(rBuy[6]);
+      const kasa = parseArchiveNum(rKasa[2]);
+      const sellPrice = parseArchiveNum(rKasa[3]) || 145;
+      const soldKg = parseArchiveNum(rKasa[4]);
+      const stockEndKg = parseArchiveNum(rKasa[5]);
+      const avgBuyPrice = parseArchiveNum(rBuy[6]);
+      const rawExp = parseArchiveNum(rExp[2]);
+      const profit = parseArchiveNum(r[7]);
 
-      const rKasa = lines[i + 3] || [];
-      const kasa = parseArchNum(rKasa[2]);
-      const sellPrice = parseArchNum(rKasa[3]);
-      const soldKg = parseArchNum(rKasa[4]);
-      const stockEndKg = parseArchNum(rKasa[5]);
+      if (kasa === 0 && profit === 0 && rawExp === 0) continue;
 
-      const rExp = lines[i + 4] || [];
-      const expPlusZp = parseArchNum(rExp[2]);
-      const markupPct = parseArchNum(rExp[5]);
+      let salaryAmt = 0;
+      let expAmt = 0;
+      if (kasa > 0 && rawExp > 0) {
+        const calcZp = Math.max(300, Math.round(kasa * 0.06));
+        if (rawExp >= calcZp) {
+          salaryAmt = calcZp;
+          expAmt = +(rawExp - calcZp).toFixed(2);
+        } else {
+          salaryAmt = rawExp;
+          expAmt = 0;
+        }
+      } else {
+        expAmt = rawExp;
+      }
 
-      if (kasa === 0 && expPlusZp === 0 && profit === 0 && soldKg === 0) continue;
+      if (dIso === "2023-01-24") expAmt = +(expAmt + 4016.24).toFixed(2);
+      if (dIso === "2023-04-13") expAmt = +(expAmt + 9300.0).toFixed(2);
 
-      records.push({
-        op_date: isoDate,
+      const markupPct = avgBuyPrice > 0 ? +(((sellPrice / avgBuyPrice) - 1) * 100).toFixed(2) : 0;
+
+      outRows.push({
+        op_date: dIso,
         outlet_name: "Житній1",
         amount_cash: kasa,
         amount_cashless: 0,
         sold_kg: soldKg,
         sell_price: sellPrice,
-        avg_buy_price: avgBuy,
+        avg_buy_price: avgBuyPrice,
         markup_pct: markupPct,
-        expenses_amount: expPlusZp,
-        salary_amount: 0,
+        expenses_amount: expAmt,
+        salary_amount: salaryAmt,
         profit_amount: profit,
         stock_end_kg: stockEndKg,
-        source_note: fileName || "Архів 2022–2023"
+        source_note: noteLabel
       });
-      i += 4;
     }
-    return { format, records };
+    return outRows;
   }
 
-  if (format === 2) {
-    let curYear = 2023;
-    let prevMonth = 4;
-    let curDateIso = "";
+  let curDateIso = "";
+  let inferredYear = 2023;
+  let lastMonthNum = 0;
+  let curDayBuyPrice = 0;
 
-    for (let i = 0; i < lines.length; i++) {
-      const r = lines[i];
-      const dCell = (r[0] || "").trim();
-      const ttRaw = (r[1] || "").trim();
+  for (let i = headerIdx + 1; i < grid.length; i++) {
+    const r = grid[i];
+    if (!r || r.length < 10) continue;
 
-      if (/^\d{2}\.\d{2}$/.test(dCell)) {
-        const dp = dCell.split(".");
-        const dd = dp[0];
-        const mm = parseInt(dp[1], 10);
-        if (mm < prevMonth) curYear += 1;
-        prevMonth = mm;
-        curDateIso = `${curYear}-${String(mm).padStart(2, "0")}-${dd}`;
-      } else if (/^\d{2}\.\d{2}\.\d{4}$/.test(dCell)) {
-        const dp = dCell.split(".");
-        curDateIso = `${dp[2]}-${dp[1]}-${dp[0]}`;
+    const col0 = (r[0] || "").trim();
+    const col1 = (r[1] || "").trim();
+
+    if (/^\d{2}\.\d{2}\.\d{4}$/.test(col0)) {
+      curDateIso = formatArchiveDateIso(col0);
+      curDayBuyPrice = 0;
+    } else if (/^\d{2}\.\d{2}$/.test(col0)) {
+      const mNum = parseInt(col0.slice(3, 5), 10);
+      if (lastMonthNum === 12 && mNum === 1) {
+        inferredYear += 1;
       }
-
-      if (!curDateIso || !ttRaw) continue;
-      if (ttRaw.toLowerCase() === "итого" || ttRaw.toLowerCase() === "киоск") continue;
-
-      const outletName = mapArchiveOutletName(ttRaw);
-      const avgBuy = parseArchNum(r[7]);
-      const markupPct = parseArchNum(r[8]);
-      const kasa = parseArchNum(r[10]);
-      const zp = parseArchNum(r[11]);
-      const placeBag = parseArchNum(r[12]);
-      const sellPrice = parseArchNum(r[14]);
-      const soldKg = parseArchNum(r[15]);
-      const stockEndKg = parseArchNum(r[16]);
-      const profit = parseArchNum(r[17]);
-      const otherExp = parseArchNum(r[18]);
-
-      if (kasa === 0 && zp === 0 && placeBag === 0 && otherExp === 0 && soldKg === 0 && profit === 0) continue;
-
-      records.push({
-        op_date: curDateIso,
-        outlet_name: outletName,
-        amount_cash: kasa,
-        amount_cashless: 0,
-        sold_kg: soldKg,
-        sell_price: sellPrice,
-        avg_buy_price: avgBuy,
-        markup_pct: markupPct,
-        expenses_amount: placeBag + otherExp,
-        salary_amount: zp,
-        profit_amount: profit,
-        stock_end_kg: stockEndKg,
-        source_note: fileName || "Архів 2023–2024"
-      });
+      lastMonthNum = mNum;
+      curDateIso = formatArchiveDateIso(col0, inferredYear);
+      curDayBuyPrice = 0;
     }
-    return { format, records };
-  }
 
-  if (format === 3) {
-    let curDateIso = "";
-    for (let i = 0; i < lines.length; i++) {
-      const r = lines[i];
-      const dCell = (r[0] || "").trim();
-      const ttRaw = (r[1] || "").trim();
+    if (!curDateIso) continue;
+    if (col1.toLowerCase() === "итого") continue;
 
-      if (/^\d{2}\.\d{2}\.\d{4}$/.test(dCell)) {
-        const dp = dCell.split(".");
-        curDateIso = `${dp[2]}-${dp[1]}-${dp[0]}`;
-      } else {
-        continue;
+    const outletName = normalizeArchiveOutletName(col1);
+    if (!outletName) continue;
+
+    let avgBuyPrice = 0;
+    let markupPct = 0;
+    let kasa = 0;
+    let salaryAmt = 0;
+    let expAmt = 0;
+    let sellPrice = 0;
+    let soldKg = 0;
+    let stockEndKg = 0;
+    let profit = 0;
+
+    if (formatType === "fmt2023") {
+      avgBuyPrice = parseArchiveNum(r[7]);
+      markupPct = parseArchiveNum(r[8]);
+      kasa = parseArchiveNum(r[10]);
+      salaryAmt = parseArchiveNum(r[11]);
+      const placeExp = parseArchiveNum(r[12]);
+      sellPrice = parseArchiveNum(r[14]);
+      soldKg = parseArchiveNum(r[15]);
+      stockEndKg = parseArchiveNum(r[16]);
+      profit = parseArchiveNum(r[17]);
+      const otherExp = parseArchiveNum(r[18]);
+
+      let fixedNorm = 0;
+      if (outletName === "Житній1") fixedNorm = curDateIso >= "2023-11-13" ? 220.56 : 150.0;
+      else if (outletName === "Житній2") fixedNorm = curDateIso >= "2023-11-13" ? 198.88 : 173.33;
+      else if (outletName === "Крошня") fixedNorm = curDateIso >= "2023-11-13" ? 335.55 : 216.22;
+
+      expAmt = +(placeExp + otherExp + fixedNorm).toFixed(2);
+    } else if (formatType === "fmt2024") {
+      avgBuyPrice = parseArchiveNum(r[6]);
+      markupPct = parseArchiveNum(r[7]);
+      kasa = parseArchiveNum(r[9]);
+      salaryAmt = parseArchiveNum(r[10]);
+      expAmt = parseArchiveNum(r[11]);
+      sellPrice = parseArchiveNum(r[12]);
+      soldKg = parseArchiveNum(r[13]);
+      stockEndKg = parseArchiveNum(r[14]);
+      profit = parseArchiveNum(r[15]);
+    } else if (formatType === "fmt2025") {
+      avgBuyPrice = parseArchiveNum(r[5]);
+      markupPct = parseArchiveNum(r[6]);
+      kasa = parseArchiveNum(r[10]);
+      salaryAmt = parseArchiveNum(r[11]);
+      expAmt = parseArchiveNum(r[12]);
+      sellPrice = parseArchiveNum(r[13]);
+      soldKg = parseArchiveNum(r[14]);
+      profit = parseArchiveNum(r[15]);
+      stockEndKg = parseArchiveNum(r[17]);
+    }
+
+    if (avgBuyPrice > 0) {
+      curDayBuyPrice = avgBuyPrice;
+    } else if (curDayBuyPrice > 0) {
+      avgBuyPrice = curDayBuyPrice;
+      if (sellPrice > 0 && markupPct === 0) {
+        markupPct = +(((sellPrice / avgBuyPrice) - 1) * 100).toFixed(2);
       }
-
-      if (!ttRaw || ttRaw.toLowerCase() === "итого" || ttRaw.toLowerCase() === "киоск") continue;
-
-      const outletName = mapArchiveOutletName(ttRaw);
-      const avgBuy = parseArchNum(r[6]);
-      const markupPct = parseArchNum(r[7]);
-      const kasa = parseArchNum(r[9]);
-      const zp = parseArchNum(r[10]);
-      const expenses = parseArchNum(r[11]);
-      const sellPrice = parseArchNum(r[12]);
-      const soldKg = parseArchNum(r[13]);
-      const stockEndKg = parseArchNum(r[14]);
-      const profit = parseArchNum(r[15]);
-
-      if (kasa === 0 && zp === 0 && expenses === 0 && soldKg === 0 && profit === 0) continue;
-
-      records.push({
-        op_date: curDateIso,
-        outlet_name: outletName,
-        amount_cash: kasa,
-        amount_cashless: 0,
-        sold_kg: soldKg,
-        sell_price: sellPrice,
-        avg_buy_price: avgBuy,
-        markup_pct: markupPct,
-        expenses_amount: expenses,
-        salary_amount: zp,
-        profit_amount: profit,
-        stock_end_kg: stockEndKg,
-        source_note: fileName || "Архів 2024–2025"
-      });
     }
-    return { format, records };
+
+    const adjKey = `${curDateIso}__${outletName}`;
+    if (ARCHIVE_EXPENSE_ADJUSTMENTS[adjKey] !== undefined) {
+      expAmt = +(expAmt + ARCHIVE_EXPENSE_ADJUSTMENTS[adjKey]).toFixed(2);
+      if (expAmt < 0) expAmt = 0;
+    }
+
+    outRows.push({
+      op_date: curDateIso,
+      outlet_name: outletName,
+      amount_cash: kasa,
+      amount_cashless: 0,
+      sold_kg: soldKg,
+      sell_price: sellPrice,
+      avg_buy_price: avgBuyPrice,
+      markup_pct: markupPct,
+      expenses_amount: expAmt,
+      salary_amount: salaryAmt,
+      profit_amount: profit,
+      stock_end_kg: stockEndKg,
+      source_note: noteLabel
+    });
   }
 
-  if (format === 4) {
-    let curDateIso = "";
-    for (let i = 0; i < lines.length; i++) {
-      const r = lines[i];
-      const dCell = (r[0] || "").trim();
-      const ttRaw = (r[1] || "").trim();
-
-      if (/^\d{2}\.\d{2}\.\d{4}$/.test(dCell)) {
-        const dp = dCell.split(".");
-        curDateIso = `${dp[2]}-${dp[1]}-${dp[0]}`;
-      } else {
-        continue;
-      }
-
-      if (!ttRaw || ttRaw.toLowerCase() === "итого" || ttRaw.toLowerCase() === "киоск") continue;
-
-      const outletName = mapArchiveOutletName(ttRaw);
-      const avgBuy = parseArchNum(r[5]);
-      const markupPct = parseArchNum(r[6]);
-      const kasa = parseArchNum(r[10]);
-      const zp = parseArchNum(r[11]);
-      const expenses = parseArchNum(r[12]);
-      const sellPrice = parseArchNum(r[13]);
-      const soldKg = parseArchNum(r[14]);
-      const profit = parseArchNum(r[15]);
-      const stockEndKg = parseArchNum(r[17]);
-
-      if (kasa === 0 && zp === 0 && expenses === 0 && soldKg === 0) continue;
-
-      records.push({
-        op_date: curDateIso,
-        outlet_name: outletName,
-        amount_cash: kasa,
-        amount_cashless: 0,
-        sold_kg: soldKg,
-        sell_price: sellPrice,
-        avg_buy_price: avgBuy,
-        markup_pct: markupPct,
-        expenses_amount: expenses,
-        salary_amount: zp,
-        profit_amount: profit,
-        stock_end_kg: stockEndKg,
-        source_note: fileName || "Архів 2025–2026"
-      });
-    }
-    return { format, records };
-  }
-
-  return { format: 0, records: [] };
+  return outRows;
 }
 
 async function ensureArchiveDailyLoaded(forceReload) {
-  if (archiveDailyLoaded && !forceReload && Array.isArray(archiveDailyCache)) {
-    return archiveDailyCache;
-  }
-  if (archiveDailyLoadingPromise && !forceReload) {
-    return archiveDailyLoadingPromise;
-  }
+  if (archiveDailyLoaded && !forceReload) return archiveDailyCache;
+  if (typeof db === "undefined" || !db) return [];
 
-  archiveDailyLoadingPromise = (async () => {
-    try {
-      if (typeof db === "undefined") {
-        archiveDailyCache = [];
-        archiveDailyLoaded = true;
-        return archiveDailyCache;
-      }
-      const allRows = [];
-      const pageSize = 1000;
-      let from = 0;
+  let all = [];
+  let from = 0;
+  const step = 1000;
+  while (true) {
+    const { data, error } = await db
+      .from("archive_daily")
+      .select("*")
+      .order("op_date", { ascending: true })
+      .range(from, from + step - 1);
 
-      while (true) {
-        const { data, error } = await db
-          .from("archive_daily")
-          .select("*")
-          .order("op_date", { ascending: true })
-          .range(from, from + pageSize - 1);
-
-        if (error) {
-          console.warn("archive_daily load error:", error.message);
-          break;
-        }
-        if (!data || data.length === 0) break;
-        allRows.push(...data);
-        if (data.length < pageSize) break;
-        from += pageSize;
-      }
-
-      archiveDailyCache = allRows;
-      archiveDailyLoaded = true;
-      return archiveDailyCache;
-    } catch (e) {
-      console.warn("archive_daily exception:", e);
-      archiveDailyCache = [];
-      archiveDailyLoaded = true;
-      return archiveDailyCache;
-    } finally {
-      archiveDailyLoadingPromise = null;
+    if (error) {
+      console.warn("Помилка завантаження archive_daily:", error.message);
+      break;
     }
-  })();
+    if (!data || data.length === 0) break;
+    all = all.concat(data);
+    if (data.length < step) break;
+    from += step;
+  }
 
-  return archiveDailyLoadingPromise;
+  archiveDailyCache = all;
+  archiveDailyLoaded = true;
+  return archiveDailyCache;
+}
+
+function getDefaultArchiveCutoffDate() {
+  const sb = typeof getStartBalanceConfig === "function" ? getStartBalanceConfig() : null;
+  if (sb && sb.startDate && String(sb.startDate).trim()) {
+    return String(sb.startDate).trim();
+  }
+  return "2026-12-22";
 }
 
 function renderArchiveImportTab() {
-  if (!archiveCutoffDate) {
-    archiveCutoffDate = getDefaultArchiveCutoffDate();
+  const count = archiveDailyCache.length;
+  let minDate = "—";
+  let maxDate = "—";
+  if (count > 0) {
+    minDate = fmtDate(archiveDailyCache[0].op_date);
+    maxDate = fmtDate(archiveDailyCache[count - 1].op_date);
   }
-  const sb = typeof getStartBalanceConfig === "function" ? getStartBalanceConfig() : null;
-  const startInfo = (sb && sb.startDate)
-    ? `Дата «Старту обліку» в налаштуваннях: <b>${fmtDate(sb.startDate)}</b>.`
-    : `Дата «Старту обліку» ще не задана — за замовчуванням архів обрізається по <b>21.12.2026</b>.`;
+
+  const cutoffDate = getDefaultArchiveCutoffDate();
+
+  const previewHtml = archiveImportPreviewRows.length > 0
+    ? `
+      <div style="margin-top:14px;">
+        <div style="font-weight:700; margin-bottom:6px; color:#1e3a8a;">
+          Попередній перегляд: ${archiveImportFileName} (знайдено ${archiveImportPreviewRows.length} записів)
+        </div>
+        <div style="overflow-x:auto; border:1px solid #cbd5e1; border-radius:6px; max-height:280px;">
+          <table class="tbl-compact" style="width:100%; font-size:12.5px;">
+            <thead>
+              <tr>
+                <th>Дата</th>
+                <th>Точка</th>
+                <th style="text-align:right;">Каса</th>
+                <th style="text-align:right;">Націнка %</th>
+                <th style="text-align:right;">ЗП</th>
+                <th style="text-align:right;">Витрати</th>
+                <th style="text-align:right;">Заробіток</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${archiveImportPreviewRows.slice(0, 12).map(r => `
+                <tr>
+                  <td>${fmtDate(r.op_date)}</td>
+                  <td>${r.outlet_name}</td>
+                  <td style="text-align:right;">${formatDailyInt(r.amount_cash)}</td>
+                  <td style="text-align:right;">${String(r.markup_pct).replace(".", ",")}%</td>
+                  <td style="text-align:right;">${formatDailyInt(r.salary_amount)}</td>
+                  <td style="text-align:right;">${formatDailyInt(r.expenses_amount)}</td>
+                  <td style="text-align:right; font-weight:700;">${formatDailyInt(r.profit_amount)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+        <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-green" onclick="uploadParsedArchiveRows()">Завантажити в архів (${archiveImportPreviewRows.length} рядків)</button>
+          <button type="button" class="btn btn-gray" onclick="archiveImportPreviewRows=[]; archiveImportFileName=''; renderSettings();">Скасувати</button>
+        </div>
+      </div>`
+    : "";
 
   return `
-    <div style="max-width:760px;">
-      <h3 style="margin:0 0 8px 0; font-size:17px; color:#0f172a;">📥 Імпорт історичного архіву (2022–2026)</h3>
-      <p style="margin:0 0 12px 0; font-size:13.5px; color:#475569; line-height:1.45;">
-        Завантажуйте ваші <b>.csv</b> файли по черзі. Архівні дані зберігаються в окремій таблиці, <b>не потрапляють у Журнал операцій</b>, не змінюють поточні залишки та відображаються <b>сірим кольором</b> у звіті «По днях».
-      </p>
-
-      <div id="archiveStatsBox" style="padding:10px 12px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; margin-bottom:14px; font-size:13.5px;">
-        Завантаження статистики архіву...
-      </div>
-
-      <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; margin-bottom:14px; padding:12px; background:#fff; border:1px solid #e2e8f0; border-radius:8px;">
-        <div style="flex:1; min-width:220px;">
-          <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">1. Оберіть підготовлений .csv файл</label>
-          <input type="file" id="archiveCsvFileInput" accept=".csv,text/csv" onchange="handleArchiveFileSelected(this)" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; background:#f8fafc;">
-        </div>
-        <div>
-          <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">2. Завантажувати дати включно по:</label>
-          <input type="date" id="archiveCutoffInput" value="${archiveCutoffDate}" onchange="onArchiveCutoffChanged(this.value)" style="padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:13.5px; height:34px;">
-        </div>
-      </div>
-
-      <div style="font-size:12.5px; color:#64748b; margin-bottom:12px;">
-        ℹ️ ${startInfo} Якщо при завантаженні наступного файлу дати перетинаються, система автоматично оновить їх без дублів.
-      </div>
-
-      <div id="archivePreviewBox"></div>
+    <h3 style="margin-top:0; margin-bottom:8px;">📥 Імпорт історичного архіву (2022–2026)</h3>
+    <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:12px; margin-bottom:14px; font-size:13.5px; line-height:1.5;">
+      <div>У базі <b>archive_daily</b> зараз збережено: <b>${count}</b> записів.</div>
+      <div>Період архіву в базі: <b>${minDate}</b> — <b>${maxDate}</b>.</div>
+      <div style="color:#475569; margin-top:4px; font-size:12.5px;">Усі 56 правил очищення (виведення прибутку, купівля валюти, оплати постачальникам, поділ ЗП) застосовуються автоматично.</div>
     </div>
+
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px;">
+      <div>
+        <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Оберіть файл (.csv або .txt):</label>
+        <input type="file" id="archiveCsvFileInput" accept=".csv,.txt" onchange="handleArchiveFileSelect(this)" style="padding:6px; border:1px solid #cbd5e1; border-radius:6px; background:#fff;">
+      </div>
+      <div>
+        <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Імпортувати дати строго ДО:</label>
+        <input type="date" id="archiveCutoffDateInput" value="${cutoffDate}" style="padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; height:34px;">
+      </div>
+      ${count > 0 ? `<button type="button" class="btn btn-blue" onclick="exportCleanArchiveCsv()">📤 Експортувати чистий архів (.csv)</button>` : ""}
+      ${count > 0 ? `<button type="button" class="btn btn-red" onclick="confirmClearArchiveDaily()">Очистити архів</button>` : ""}
+    </div>
+
+    ${previewHtml}
   `;
 }
 
-async function loadArchiveStats() {
-  const box = document.getElementById("archiveStatsBox");
-  if (!box) return;
-  box.innerHTML = `<span style="color:#64748b;">Перевірка записів у базі Supabase...</span>`;
-
-  const rows = await ensureArchiveDailyLoaded(true);
-  if (!rows || rows.length === 0) {
-    box.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-        <span>В архівній базі поки що <b>0 записів</b>.</span>
-      </div>`;
-    return;
-  }
-
-  const minDate = rows[0].op_date;
-  const maxDate = rows[rows.length - 1].op_date;
-  const daysSet = new Set(rows.map(r => r.op_date));
-
-  box.innerHTML = `
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-      <div>
-        <div>Завантажено в базу: <b>${rows.length}</b> записів по точках (<b>${daysSet.size}</b> днів)</div>
-        <div style="color:#475569; margin-top:2px;">Період архіву: з <b>${fmtDate(minDate)}</b> по <b>${fmtDate(maxDate)}</b></div>
-      </div>
-      <button type="button" class="btn btn-red" style="padding:6px 12px; font-size:12.5px;" onclick="confirmClearArchiveDaily()">🗑 Очистити архів</button>
-    </div>`;
-}
-
-let archiveRawParsedAll = [];
-let archiveDetectedFormat = 0;
-
-function onArchiveCutoffChanged(newVal) {
-  archiveCutoffDate = newVal || "2026-12-21";
-  renderArchivePreviewFromRaw();
-}
-
-function handleArchiveFileSelected(inputEl) {
+function handleArchiveFileSelect(inputEl) {
   const file = inputEl && inputEl.files && inputEl.files[0];
   if (!file) return;
-  archiveLastFileName = file.name;
+
+  const cutoffEl = document.getElementById("archiveCutoffDateInput");
+  const cutoffDate = (cutoffEl && cutoffEl.value) ? cutoffEl.value.trim() : getDefaultArchiveCutoffDate();
 
   const reader = new FileReader();
   reader.onload = function(e) {
-    const buf = e.target.result;
-    const text = decodeCsvArrayBuffer(buf);
-    const parsed = parseArchiveCsvText(text, file.name);
-    archiveDetectedFormat = parsed.format;
-    archiveRawParsedAll = parsed.records || [];
-    renderArchivePreviewFromRaw();
-  };
-  reader.readAsArrayBuffer(file);
-}
+    const rawText = e.target.result || "";
+    const parsed = parseArchiveCsvContent(rawText, file.name);
 
-function renderArchivePreviewFromRaw() {
-  const prevBox = document.getElementById("archivePreviewBox");
-  if (!prevBox) return;
+    const byDateHasActivity = {};
+    parsed.forEach(r => {
+      if (Math.abs(r.amount_cash) > 0 || Math.abs(r.profit_amount) > 0 || Math.abs(r.expenses_amount) > 0) {
+        byDateHasActivity[r.op_date] = true;
+      }
+    });
 
-  if (!archiveLastFileName) {
-    prevBox.innerHTML = "";
-    return;
-  }
+    const filtered = parsed.filter(r => {
+      if (cutoffDate && r.op_date >= cutoffDate) return false;
+      if (!byDateHasActivity[r.op_date] && r.op_date > "2026-12-21") return false;
+      return true;
+    });
 
-  if (archiveDetectedFormat === 0 || archiveRawParsedAll.length === 0) {
-    prevBox.innerHTML = `
-      <div style="padding:12px; background:#fef2f2; border:1px solid #fecaca; border-radius:8px; color:#991b1b; font-size:13.5px;">
-        Не вдалося розпізнати структуру файлу <b>${archiveLastFileName}</b>. Перевірте, що це один із підготовлених CSV-файлів обліку.
-      </div>`;
-    archiveParsedPreviewRows = [];
-    return;
-  }
+    const dedupMap = new Map();
+    filtered.forEach(r => {
+      dedupMap.set(`${r.op_date}__${r.outlet_name}`, r);
+    });
 
-  const cutoff = archiveCutoffDate || "2026-12-21";
-  const dedupMap = new Map();
-  let skippedAfterCutoff = 0;
+    archiveImportPreviewRows = Array.from(dedupMap.values());
+    archiveImportFileName = file.name;
 
-  archiveRawParsedAll.forEach(r => {
-    if (cutoff && r.op_date > cutoff) {
-      skippedAfterCutoff++;
-      return;
+    if (archiveImportPreviewRows.length === 0) {
+      showAlertModal("Увага", "У вибраному файлі не знайдено підходящих записів до вказаної дати.");
     }
-    const key = `${r.op_date}__${r.outlet_name}`;
-    dedupMap.set(key, r);
-  });
-
-  archiveParsedPreviewRows = Array.from(dedupMap.values()).sort((a, b) => {
-    if (a.op_date !== b.op_date) return a.op_date.localeCompare(b.op_date);
-    return a.outlet_name.localeCompare(b.outlet_name);
-  });
-
-  if (archiveParsedPreviewRows.length === 0) {
-    prevBox.innerHTML = `
-      <div style="padding:12px; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; color:#92400e; font-size:13.5px;">
-        У файлі <b>${archiveLastFileName}</b> немає записів до дати <b>${fmtDate(cutoff)}</b> (відсіяно рядків після дати: ${skippedAfterCutoff}).
-      </div>`;
-    return;
-  }
-
-  const firstDate = archiveParsedPreviewRows[0].op_date;
-  const lastDate = archiveParsedPreviewRows[archiveParsedPreviewRows.length - 1].op_date;
-  const sample = archiveParsedPreviewRows.slice(0, 10);
-
-  const rowsHtml = sample.map(r => `
-    <tr>
-      <td>${fmtDate(r.op_date)}</td>
-      <td><b>${r.outlet_name}</b></td>
-      <td style="text-align:right;">${formatDailyInt(r.amount_cash)}</td>
-      <td style="text-align:right;">${formatDailyInt(r.salary_amount)}</td>
-      <td style="text-align:right;">${formatDailyInt(r.expenses_amount)}</td>
-      <td style="text-align:right; font-weight:700;">${formatDailyInt(r.profit_amount)}</td>
-    </tr>
-  `).join("");
-
-  prevBox.innerHTML = `
-    <div style="padding:12px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; margin-bottom:12px;">
-      <div style="font-weight:700; color:#166534; font-size:14px; margin-bottom:4px;">
-        ✅ Файл розпізнано (формат №${archiveDetectedFormat}): готово до імпорту ${archiveParsedPreviewRows.length} рядків
-      </div>
-      <div style="font-size:13px; color:#15803d;">
-        Період у файлі: з <b>${fmtDate(firstDate)}</b> по <b>${fmtDate(lastDate)}</b>.
-        ${skippedAfterCutoff > 0 ? `Відсіяно порожніх/майбутніх рядків після ${fmtDate(cutoff)}: <b>${skippedAfterCutoff}</b>.` : ""}
-      </div>
-      <div style="margin-top:10px;">
-        <button type="button" id="btnRunArchiveImport" class="btn btn-green" onclick="executeArchiveImport()">
-          ⬆️ Завантажити в архів (${archiveParsedPreviewRows.length} рядків)
-        </button>
-      </div>
-    </div>
-
-    <div style="font-size:12.5px; font-weight:700; color:#475569; margin-bottom:6px;">Попередній перегляд (перші 10 рядків):</div>
-    <div style="overflow-x:auto; border:1px solid #cbd5e1; border-radius:6px;">
-      <table class="tbl-compact" style="width:100%; margin:0; font-size:12.5px;">
-        <thead>
-          <tr>
-            <th>Дата</th>
-            <th>Точка</th>
-            <th style="text-align:right;">Каса</th>
-            <th style="text-align:right;">ЗП</th>
-            <th style="text-align:right;">Витрати</th>
-            <th style="text-align:right;">Заробіток</th>
-          </tr>
-        </thead>
-        <tbody>${rowsHtml}</tbody>
-      </table>
-    </div>
-  `;
+    renderSettings();
+  };
+  reader.readAsText(file, "UTF-8");
 }
 
-async function executeArchiveImport() {
-  if (!archiveParsedPreviewRows || archiveParsedPreviewRows.length === 0) return;
-  const btn = document.getElementById("btnRunArchiveImport");
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = "⏳ Завантаження в базу...";
-  }
+async function uploadParsedArchiveRows() {
+  if (!archiveImportPreviewRows || archiveImportPreviewRows.length === 0) return;
+
+  const rowsToSave = archiveImportPreviewRows.slice();
+  const batchSize = 250;
 
   try {
-    const batchSize = 300;
-    const total = archiveParsedPreviewRows.length;
-
-    for (let i = 0; i < total; i += batchSize) {
-      const chunk = archiveParsedPreviewRows.slice(i, i + batchSize);
-      if (btn) {
-        btn.textContent = `⏳ Завантажено ${Math.min(i + batchSize, total)} із ${total}...`;
-      }
+    for (let i = 0; i < rowsToSave.length; i += batchSize) {
+      const chunk = rowsToSave.slice(i, i + batchSize);
       const { error } = await db
         .from("archive_daily")
         .upsert(chunk, { onConflict: "op_date,outlet_name" });
 
       if (error) {
-        throw new Error(error.message);
+        showAlertModal("Помилка імпорту", "Не вдалося зберегти частину даних: " + error.message);
+        return;
       }
     }
 
-    archiveParsedPreviewRows = [];
-    archiveRawParsedAll = [];
-    archiveLastFileName = "";
-    const fileInp = document.getElementById("archiveCsvFileInput");
-    if (fileInp) fileInp.value = "";
-    const prevBox = document.getElementById("archivePreviewBox");
-    if (prevBox) prevBox.innerHTML = "";
-
-    await loadArchiveStats();
-    if (typeof renderDailyReport === "function") {
-      renderDailyReport();
-    }
-
-    openAppModal({
-      title: "Імпорт завершено",
-      bodyHtml: `<p style="margin:0; font-size:14px;">Успішно завантажено <b>${total}</b> архівних записів у базу даних! Можете обрати наступний CSV-файл або перейти у звіт «По днях».</p>`,
-      buttons: [{ text: "Добре", type: "green", primary: true, onClick: closeAppModal }]
-    });
+    archiveImportPreviewRows = [];
+    archiveImportFileName = "";
+    await ensureArchiveDailyLoaded(true);
+    renderSettings();
+    showAlertModal("Готово", `Успішно завантажено та оновлено ${rowsToSave.length} записів в архіві!`);
   } catch (err) {
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = `⬆️ Завантажити в архів (${archiveParsedPreviewRows.length} рядків)`;
-    }
-    openAppModal({
-      title: "Помилка імпорту",
-      headerRed: true,
-      bodyHtml: `<p style="margin:0; font-size:14px;">Не вдалося зберегти дані в Supabase: <b>${err.message}</b></p>`,
-      buttons: [{ text: "Закрити", type: "gray", primary: true, onClick: closeAppModal }]
-    });
+    showAlertModal("Помилка", String(err && err.message ? err.message : err));
   }
 }
 
 function confirmClearArchiveDaily() {
   openConfirmModal({
     title: "Очистити весь архів?",
-    headerRed: true,
-    bodyHtml: `<p style="margin:0; font-size:14px;">Ви дійсно хочете видалити <b>усі завантажені архівні дані</b> (2022–2026) з бази? Поточний Журнал операцій при цьому не постраждає.</p>`,
-    confirmText: "Так, очистити архів",
-    confirmType: "red",
+    message: "Усі історичні записи (2022–2026) будуть видалені з таблиці archive_daily. Робочий Журнал операцій (ЖО) не постраждає.",
+    confirmText: "Так, очистити",
+    danger: true,
     onConfirm: async () => {
-      closeAppModal();
-      try {
-        const { error } = await db.from("archive_daily").delete().gte("id", 0);
-        if (error) throw new Error(error.message);
-        archiveDailyCache = [];
-        archiveDailyLoaded = true;
-        await loadArchiveStats();
-        if (typeof renderDailyReport === "function") {
-          renderDailyReport();
-        }
-        openAppModal({
-          title: "Архів очищено",
-          bodyHtml: `<p style="margin:0; font-size:14px;">Усі архівні записи успішно видалено.</p>`,
-          buttons: [{ text: "ОК", type: "green", primary: true, onClick: closeAppModal }]
-        });
-      } catch (err) {
-        openAppModal({
-          title: "Помилка очищення",
-          headerRed: true,
-          bodyHtml: `<p style="margin:0; font-size:14px;">Не вдалося очистити архів: <b>${err.message}</b></p>`,
-          buttons: [{ text: "Закрити", type: "gray", primary: true, onClick: closeAppModal }]
-        });
+      const { error } = await db.from("archive_daily").delete().neq("id", 0);
+      if (error) {
+        showAlertModal("Помилка", "Не вдалося очистити архів: " + error.message);
+        return;
       }
+      archiveDailyCache = [];
+      archiveDailyLoaded = true;
+      renderSettings();
+      showAlertModal("Очищено", "Архівну таблицю повністю очищено.");
     }
   });
+}
+
+function exportCleanArchiveCsv() {
+  if (!archiveDailyCache || archiveDailyCache.length === 0) {
+    showAlertModal("Увага", "Архів порожній — нічого експортувати.");
+    return;
+  }
+
+  const headers = [
+    "op_date",
+    "outlet_name",
+    "amount_cash",
+    "amount_cashless",
+    "sold_kg",
+    "sell_price",
+    "avg_buy_price",
+    "markup_pct",
+    "expenses_amount",
+    "salary_amount",
+    "profit_amount",
+    "stock_end_kg",
+    "source_note"
+  ];
+
+  const csvLines = [headers.join(";")];
+  archiveDailyCache.forEach(r => {
+    const line = headers.map(h => {
+      const val = r[h] !== null && r[h] !== undefined ? r[h] : "";
+      return String(val).replace(/;/g, ",");
+    }).join(";");
+    csvLines.push(line);
+  });
+
+  const blob = new Blob(["\uFEFF" + csvLines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "archive_clean_2022_2026.csv";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
