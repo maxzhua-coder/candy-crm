@@ -148,11 +148,23 @@ function parseArchiveCsvContent(text, fileName) {
 
   let headerIdx = -1;
   let formatType = "unknown";
+  let cleanColMap = {};
 
   for (let i = 0; i < Math.min(grid.length, 30); i++) {
     const r = grid[i];
     const c0 = (r[0] || "").toLowerCase();
     const c1 = (r[1] || "").toLowerCase();
+
+    if (c0 === "op_date" && c1 === "outlet_name") {
+      headerIdx = i;
+      formatType = "clean_std";
+      r.forEach((colName, idx) => {
+        const key = String(colName || "").trim().toLowerCase();
+        if (key) cleanColMap[key] = idx;
+      });
+      break;
+    }
+
     if (c0 === "дата" && c1 === "киоск") {
       headerIdx = i;
       const joined = r.join("|").toLowerCase();
@@ -174,6 +186,55 @@ function parseArchiveCsvContent(text, fileName) {
 
   const outRows = [];
   const noteLabel = fileName || "Архів Excel";
+
+  if (formatType === "clean_std") {
+    const getVal = (row, colKey) => {
+      const idx = cleanColMap[colKey];
+      return idx !== undefined ? row[idx] : "";
+    };
+
+    for (let i = headerIdx + 1; i < grid.length; i++) {
+      const r = grid[i];
+      if (!r || r.length < 3) continue;
+      const dIso = formatArchiveDateIso(getVal(r, "op_date"));
+      if (!dIso) continue;
+      const outletName = normalizeArchiveOutletName(getVal(r, "outlet_name"));
+      if (!outletName) continue;
+
+      const amountCash = parseArchiveNum(getVal(r, "amount_cash"));
+      const amountCashless = parseArchiveNum(getVal(r, "amount_cashless"));
+      const soldKg = parseArchiveNum(getVal(r, "sold_kg"));
+      const sellPrice = parseArchiveNum(getVal(r, "sell_price"));
+      const avgBuyPrice = parseArchiveNum(getVal(r, "avg_buy_price"));
+      let markupPct = parseArchiveNum(getVal(r, "markup_pct"));
+      const expensesAmount = parseArchiveNum(getVal(r, "expenses_amount"));
+      const salaryAmount = parseArchiveNum(getVal(r, "salary_amount"));
+      const profitAmount = parseArchiveNum(getVal(r, "profit_amount"));
+      const stockEndKg = parseArchiveNum(getVal(r, "stock_end_kg"));
+      const srcNote = String(getVal(r, "source_note") || "").trim() || noteLabel;
+
+      if (markupPct === 0 && avgBuyPrice > 0 && sellPrice > 0) {
+        markupPct = +(((sellPrice / avgBuyPrice) - 1) * 100).toFixed(2);
+      }
+
+      outRows.push({
+        op_date: dIso,
+        outlet_name: outletName,
+        amount_cash: amountCash,
+        amount_cashless: amountCashless,
+        sold_kg: soldKg,
+        sell_price: sellPrice,
+        avg_buy_price: avgBuyPrice,
+        markup_pct: markupPct,
+        expenses_amount: expensesAmount,
+        salary_amount: salaryAmount,
+        profit_amount: profitAmount,
+        stock_end_kg: stockEndKg,
+        source_note: srcNote
+      });
+    }
+    return outRows;
+  }
 
   if (formatType === "fmt2022") {
     for (let i = headerIdx + 1; i < grid.length; i++) {
@@ -440,12 +501,49 @@ function renderArchiveImportTab() {
       </div>`
     : "";
 
+  const cheatSheetHtml = `
+    <details style="margin-top:16px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
+      <summary style="cursor:pointer; font-weight:700; color:#1e3a8a; font-size:13.5px;">
+        📋 Шпаргалка по стовпцях чистого файлу (.csv) для редагування в Excel
+      </summary>
+      <div style="margin-top:10px; font-size:12.5px; color:#334155; line-height:1.45;">
+        <p style="margin:0 0 8px 0;">Ви можете завантажити чистий архів кнопкою <b>«Експортувати чистий архів (.csv)»</b>, відредагувати потрібні цифри в Excel (зберігши у форматі <b>CSV UTF-8 з роздільником крапка з комою «;»</b>) і завантажити назад — дані оновляться без повторного віднімання виведених коштів.</p>
+        <div style="overflow-x:auto; border:1px solid #e2e8f0; border-radius:6px; background:#fff;">
+          <table class="tbl-compact" style="width:100%; font-size:12px;">
+            <thead>
+              <tr>
+                <th>Стовпець</th>
+                <th>Назва у файлі</th>
+                <th>За що відповідає</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><b>A</b></td><td><code>op_date</code></td><td>Дата робочого дня у форматі <b>РРРР-ММ-ДД</b> (напр. <code>2024-06-18</code>)</td></tr>
+              <tr><td><b>B</b></td><td><code>outlet_name</code></td><td>Назва торгової точки (<code>Житній1</code>, <code>Житній2</code>, <code>Житній3</code> або <code>Крошня</code>)</td></tr>
+              <tr><td><b>C</b></td><td><code>amount_cash</code></td><td>Каса готівкою за день, грн</td></tr>
+              <tr><td><b>D</b></td><td><code>amount_cashless</code></td><td>Каса безготівкою (термінал/картка) за день, грн</td></tr>
+              <tr><td><b>E</b></td><td><code>sold_kg</code></td><td>Продано товару за день, кг</td></tr>
+              <tr><td><b>F</b></td><td><code>sell_price</code></td><td>Роздрібна ціна продажу за 1 кг на цей день, грн</td></tr>
+              <tr><td><b>G</b></td><td><code>avg_buy_price</code></td><td>Середня закупівельна ціна (собівартість) за 1 кг, грн</td></tr>
+              <tr><td><b>H</b></td><td><code>markup_pct</code></td><td>Відсоток націнки (<code>%</code>)</td></tr>
+              <tr><td><b>I</b></td><td><code>expenses_amount</code></td><td>Очищені витрати точки за день (без виведення коштів та оплат постачальникам), грн</td></tr>
+              <tr><td><b>J</b></td><td><code>salary_amount</code></td><td>Нарахована зарплата продавця за день, грн</td></tr>
+              <tr><td><b>K</b></td><td><code>profit_amount</code></td><td>Чистий заробіток точки за день, грн</td></tr>
+              <tr><td><b>L</b></td><td><code>stock_end_kg</code></td><td>Залишок товару на точці на кінець дня, кг</td></tr>
+              <tr><td><b>M</b></td><td><code>source_note</code></td><td>Примітка (назва вихідного файлу)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+  `;
+
   return `
     <h3 style="margin-top:0; margin-bottom:8px;">📥 Імпорт історичного архіву (2022–2026)</h3>
     <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:12px; margin-bottom:14px; font-size:13.5px; line-height:1.5;">
       <div>У базі <b>archive_daily</b> зараз збережено: <b>${count}</b> записів.</div>
       <div>Період архіву в базі: <b>${minDate}</b> — <b>${maxDate}</b>.</div>
-      <div style="color:#475569; margin-top:4px; font-size:12.5px;">Усі 56 правил очищення (виведення прибутку, купівля валюти, оплати постачальникам, поділ ЗП) застосовуються автоматично.</div>
+      <div style="color:#475569; margin-top:4px; font-size:12.5px;">Підтримуються як 4 вихідні файли Excel (із автоматичним очищенням), так і відредагований чистий файл <code>archive_clean_2022_2026.csv</code>.</div>
     </div>
 
     <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px;">
@@ -462,6 +560,7 @@ function renderArchiveImportTab() {
     </div>
 
     ${previewHtml}
+    ${cheatSheetHtml}
   `;
 }
 
@@ -479,7 +578,7 @@ function handleArchiveFileSelect(inputEl) {
 
     const byDateHasActivity = {};
     parsed.forEach(r => {
-      if (Math.abs(r.amount_cash) > 0 || Math.abs(r.profit_amount) > 0 || Math.abs(r.expenses_amount) > 0) {
+      if (Math.abs(r.amount_cash) > 0 || Math.abs(r.amount_cashless) > 0 || Math.abs(r.profit_amount) > 0 || Math.abs(r.expenses_amount) > 0) {
         byDateHasActivity[r.op_date] = true;
       }
     });
