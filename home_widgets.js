@@ -17,10 +17,10 @@ const HOME_WIDGETS_CATALOG = [
   },
   {
     id: "widget_cash_holders",
-    size: "4x2",
+    size: "4x1",
     title: "Гроші у відповідальних",
     icon: "👛",
-    desc: "Залишки коштів у відповідальних та загальна сума (розмір 4×2)",
+    desc: "Залишки коштів у відповідальних, загальна сума та паритет (розмір 4×1)",
     roles: ["admin", "partner"]
   },
   {
@@ -517,12 +517,16 @@ function renderWidgetCashHolders(m, isAdmin, curName) {
       <div class="hw-split-4x2">
         <div class="hw-split-left" style="justify-content:center;">
           <div class="hw-split-user-row">
-            <span class="hw-dot" style="background:${myRow.color};"></span>
-            <span class="hw-split-user-name" style="font-size:15px;">${myRow.name}</span>
+            <div class="hw-split-user-left">
+              <span class="hw-dot" style="background:${myRow.color};"></span>
+              <span class="hw-split-user-name">${myRow.name}</span>
+            </div>
           </div>
         </div>
         <div class="hw-split-right">
-          <div class="hw-split-total-num" style="color:${valColor};">${fmtHomeIntNum(myRow.amount)}</div>
+          <div class="hw-split-total-wrap">
+            <div class="hw-split-total-num" style="color:${valColor};">${fmtHomeIntNum(myRow.amount)}</div>
+          </div>
         </div>
       </div>`;
   }
@@ -542,13 +546,21 @@ function renderWidgetCashHolders(m, isAdmin, curName) {
   const totalAll = m.totalHoldersCash + m.totalOutletsCash;
   const totalColor = Math.round(totalAll) < 0 ? "#dc2626" : "#1d4ed8";
 
+  const needingParity = (m.parityRows || []).filter(pr => Math.round(pr.diff) > 0);
+  const parityHtml = needingParity.length > 0
+    ? `<div class="hw-split-parity">${needingParity.map(pr => `${pr.name} +${fmtHomeIntNum(pr.diff)}`).join(", ")}</div>`
+    : "";
+
   return `
     <div class="hw-split-4x2">
       <div class="hw-split-left">
         ${usersHtml}
       </div>
       <div class="hw-split-right">
-        <div class="hw-split-total-num" style="color:${totalColor};">${fmtHomeIntNum(totalAll)}</div>
+        <div class="hw-split-total-wrap">
+          <div class="hw-split-total-num" style="color:${totalColor};">${fmtHomeIntNum(totalAll)}</div>
+        </div>
+        ${parityHtml}
       </div>
     </div>`;
 }
