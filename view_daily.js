@@ -147,6 +147,10 @@ async function renderDailyReport() {
   const container = document.getElementById("tabDaily");
   if (!container) return;
 
+  const prevScrollEl = document.getElementById("dailyTableScrollWrap");
+  const savedScrollTop = prevScrollEl ? prevScrollEl.scrollTop : 0;
+  const savedScrollLeft = prevScrollEl ? prevScrollEl.scrollLeft : 0;
+
   if (typeof ensureArchiveDailyLoaded === "function" && !archiveDailyLoaded) {
     container.innerHTML = `<div class="card" style="text-align:center; padding:18px; color:#64748b;">⏳ Завантаження звіту та архівних даних...</div>`;
     await ensureArchiveDailyLoaded(false);
@@ -657,11 +661,10 @@ async function renderDailyReport() {
 
       const dateHint = isExp ? "Натисніть на дату, щоб згорнути день" : "Натисніть, щоб розгорнути день";
       const dateColor = isArch ? "#475569" : "#1d4ed8";
-      const archBadge = isArch ? `<span class="daily-arch-badge">архів</span>` : "";
 
       tbodyHtml += `
         <tr class="${rowCls}">
-          <td class="daily-date-cell" style="${tdBase} ${stickyLeftTd} cursor:pointer; color:${dateColor};" onclick="toggleDailyExpand('${day.date}')" title="${dateHint}">${arrow} ${fmtDate(day.date)}${archBadge}</td>
+          <td class="daily-date-cell" style="${tdBase} ${stickyLeftTd} cursor:pointer; color:${dateColor};" onclick="toggleDailyExpand('${day.date}')" title="${dateHint}">${arrow} ${fmtDate(day.date)}</td>
           ${mainCells}
         </tr>`;
 
@@ -767,7 +770,7 @@ async function renderDailyReport() {
         <button type="button" class="btn btn-gray jo-icon-btn" title="${expandAllTitle}" onclick="toggleAllDailyExpand(${!allExpanded})">${expandAllIcon}</button>
         <button type="button" class="btn btn-gray jo-icon-btn" title="Налаштування звіту «По днях»" onclick="openDailySettingsModal()">⚙</button>
       </div>
-      <div style="${wrapStyle}">
+      <div id="dailyTableScrollWrap" style="${wrapStyle}">
         <table style="${tableStyle}">
           ${colGroupHtml}
           <thead>
@@ -783,4 +786,10 @@ async function renderDailyReport() {
         </table>
       </div>
     </div>`;
+
+  const newScrollEl = document.getElementById("dailyTableScrollWrap");
+  if (newScrollEl) {
+    newScrollEl.scrollTop = savedScrollTop;
+    newScrollEl.scrollLeft = savedScrollLeft;
+  }
 }
