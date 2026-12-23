@@ -83,6 +83,49 @@ tr.daily-summary-row.is-expanded td.daily-span-cell {
   background: #ffffff !important;
   border-bottom: 1px solid #000 !important;
 }
+
+/* Архівні рядки у звіті «По днях» (сірий стиль) */
+tr.daily-archive-row td {
+  background: #f1f5f9 !important;
+  color: #475569;
+}
+tr.daily-archive-row td.daily-date-cell {
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+}
+tr.daily-archive-row.is-expanded td {
+  background: #e2e8f0 !important;
+  color: #1e293b !important;
+  border-bottom: 2px solid #94a3b8 !important;
+}
+tr.daily-archive-row.is-expanded td.daily-date-cell {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+  border-bottom: 2px solid #94a3b8 !important;
+}
+tr.daily-archive-row.is-expanded td.daily-span-cell {
+  background: #f1f5f9 !important;
+  color: #64748b !important;
+  border-bottom: 1px solid #000 !important;
+}
+tr.daily-archive-subrow td {
+  background: #f8fafc !important;
+  color: #64748b;
+}
+.daily-arch-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: #475569;
+  background: #e2e8f0;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  vertical-align: middle;
+}
+
 td.daily-cell-clickable {
   cursor: pointer;
   transition: background-color 0.12s ease;
