@@ -212,7 +212,8 @@ async function saveUserPrefsToCloud() {
     periodPreset: getUserPeriodPreset(),
     shortNames: getUserShortNamesPrefs(),
     mobOpsPos: getUserMobOpsPos(),
-    homeWidgets: readJsonLocalSafe(`home_widgets_${uid}`),
+    homeWidgetsMob: readJsonLocalSafe(`home_widgets_mob_${uid}`),
+    homeWidgetsPc: readJsonLocalSafe(`home_widgets_pc_${uid}`),
     joCols: readJsonLocalSafe("candy_jo_cols"),
     joColsOrder: readJsonLocalSafe("candy_jo_cols_order"),
     joWidthsPc: readJsonLocalSafe("candy_jo_widths_pc"),
@@ -266,10 +267,11 @@ async function syncUserPrefsFromCloud() {
       setUserMobOpsPos(p.mobOpsPos);
       syncMobileOpsLayoutClass();
     }
-    if (Array.isArray(p.homeWidgets)) {
-      try {
-        localStorage.setItem(`home_widgets_${uid}`, JSON.stringify(p.homeWidgets));
-      } catch (e) {}
+    if (Array.isArray(p.homeWidgetsMob)) {
+      localStorage.setItem(`home_widgets_mob_${uid}`, JSON.stringify(p.homeWidgetsMob));
+    }
+    if (Array.isArray(p.homeWidgetsPc)) {
+      localStorage.setItem(`home_widgets_pc_${uid}`, JSON.stringify(p.homeWidgetsPc));
     }
     if (Array.isArray(p.joCols) && p.joCols.length > 0) {
       localStorage.setItem("candy_jo_cols", JSON.stringify(p.joCols));
@@ -759,6 +761,10 @@ function showTab(id, btn) {
       b.classList.add("active");
     }
   });
+
+  if (id === "tabHome" && typeof recalculateHomeSquareGrid === "function") {
+    requestAnimationFrame(() => recalculateHomeSquareGrid());
+  }
 
   if (id === "tabJournal" && btn && !wasMobileDrafts) {
     if (typeof joCurrentStatusFilter !== "undefined" && joCurrentStatusFilter === "draft") {

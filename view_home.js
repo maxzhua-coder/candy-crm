@@ -5,6 +5,7 @@ let homeDragStartTimer = null;
 let homeDragState = null;
 let homeEventsBound = false;
 let homeLastSwapTime = 0;
+let homeGridResizeBound = false;
 
 function openMobileDrafts() {
   isMobileDraftsView = true;
@@ -26,6 +27,11 @@ function openMobileDrafts() {
   if (typeof renderJournal === "function") {
     renderJournal();
   }
+}
+
+function isHomeMobileView() {
+  if (typeof isMobileDevice === "function") return !!isMobileDevice();
+  return window.innerWidth <= 768;
 }
 
 function getCurrentUserRole() {
@@ -69,16 +75,19 @@ function getDefaultHomeWidgetIds() {
   ];
 }
 
-function getHomeWidgetsStorageKey() {
+function getHomeWidgetsStorageKey(forMobile) {
   const uid = (curUser && curUser.id) ? curUser.id : "default";
-  return `home_widgets_${uid}`;
+  const isMob = (typeof forMobile === "boolean") ? forMobile : isHomeMobileView();
+  return isMob ? `home_widgets_mob_${uid}` : `home_widgets_pc_${uid}`;
 }
 
-function getUserHomeWidgetIds() {
+function getUserHomeWidgetIds(forMobile) {
   const allowedIds = new Set(getAllowedHomeWidgetsForUser().map(w => w.id));
   const defaults = getDefaultHomeWidgetIds().filter(id => allowedIds.has(id));
+  const key = getHomeWidgetsStorageKey(forMobile);
+
   try {
-    const raw = localStorage.getItem(getHomeWidgetsStorageKey());
+    const raw = localStorage.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
@@ -92,10 +101,11 @@ function getUserHomeWidgetIds() {
       }
     }
   } catch (e) {}
+
   return defaults;
 }
 
-function setUserHomeWidgetIds(ids) {
+function setUserHomeWidgetIds(ids, forMobile) {
   const allowedIds = new Set(getAllowedHomeWidgetsForUser().map(w => w.id));
   const clean = [];
   (Array.isArray(ids) ? ids : []).forEach(id => {
@@ -103,10 +113,37 @@ function setUserHomeWidgetIds(ids) {
       clean.push(id);
     }
   });
+  const key = getHomeWidgetsStorageKey(forMobile);
   try {
-    localStorage.setItem(getHomeWidgetsStorageKey(), JSON.stringify(clean));
+    localStorage.setItem(key, JSON.stringify(clean));
   } catch (e) {}
   return clean;
+}
+
+function recalculateHomeSquareGrid() {
+  const grid = document.getElementById("homeWidgetsGrid");
+  if (!grid) return;
+
+  const isMob = isHomeMobileView();
+  const cols = isMob ? 4 : 12;
+  const gap = isMob ? 8 : 10;
+  const totalWidth = grid.clientWidth;
+
+  if (!totalWidth || totalWidth <= 0) return;
+
+  const cellSize = Math.max(36, Math.floor((totalWidth - gap * (cols - 1)) / cols));
+  grid.style.setProperty("--hw-cols", String(cols));
+  grid.style.setProperty("--hw-gap", gap + "px");
+  grid.style.setProperty("--hw-cell", cellSize + "px");
+  grid.style.gridAutoRows = cellSize + "px";
+}
+
+function bindHomeGridResizeOnce() {
+  if (homeGridResizeBound) return;
+  homeGridResizeBound = true;
+  window.addEventListener("resize", () => {
+    recalculateHomeSquareGrid();
+  });
 }
 
 function enterHomeEditMode() {
@@ -157,20 +194,20 @@ function openAddHomeWidgetModal() {
 
   if (available.length === 0) {
     if (typeof showAlertModal === "function") {
-      showAlertModal("Усі доступні для вашої ролі віджети та кнопки вже додані на Головний екран.", "Немає прихованих віджетів");
+      showAlertModal("Усі доступні для вашої ролі віджети та кнопки вже додані на цей екран.", "Немає прихованих віджетів");
     }
     return;
   }
 
-  const infoWidgets = available.filter(w => w.size !== "btn1x1");
-  const btnWidgets = available.filter(w => w.size === "btn1x1");
+  const infoWidgets = available.filter(w => w.size !== "1x1");
+  const btnWidgets = available.filter(w => w.size === "1x1");
 
   const renderItem = (w) => {
-    const sizeBadge = w.size === "mini" ? "Міні 1×2" : (w.size === "btn1x1" ? "Кнопка 1×1" : "Стандарт 2×2");
+    const dimLabel = (w.size || "4x2").replace("x", "×");
     return `
       <button type="button" class="hw-add-item" onclick="addHomeWidgetById('${w.id}')">
         <div>
-          <div style="font-size:14px; font-weight:700; color:#0f172a;">${w.icon} ${w.title} <span style="font-size:11px; font-weight:600; color:#2563eb; background:#dbeafe; padding:1px 6px; border-radius:4px; margin-left:4px;">${sizeBadge}</span></div>
+          <div style="font-size:14px; font-weight:700; color:#0f172a;">${w.icon} ${w.title} <span style="font-size:11px; font-weight:700; color:#2563eb; background:#dbeafe; padding:1px 6px; border-radius:4px; margin-left:4px;">${dimLabel}</span></div>
           <div style="font-size:12px; color:#64748b; margin-top:2px;">${w.desc}</div>
         </div>
         <span style="font-size:20px; font-weight:700; color:#16a34a; flex-shrink:0;">+</span>
@@ -189,8 +226,9 @@ function openAddHomeWidgetModal() {
   bodyHtml += `</div>`;
 
   if (typeof openAppModal === "function") {
+    const deviceTitle = isHomeMobileView() ? "Телефон" : "Комп'ютер";
     openAppModal({
-      title: "Додати на Головну",
+      title: `Додати на Головну (${deviceTitle})`,
       maxWidth: "460px",
       bodyHtml,
       buttons: [
@@ -330,8 +368,8 @@ function updateHomeDragTargetPosition(clientX, clientY) {
     if (target === draggingCard) continue;
 
     const rect = target.getBoundingClientRect();
-    const marginX = rect.width * 0.20;
-    const marginY = rect.height * 0.22;
+    const marginX = rect.width * 0.18;
+    const marginY = rect.height * 0.18;
     const inCenterX = clientX >= (rect.left + marginX) && clientX <= (rect.right - marginX);
     const inCenterY = clientY >= (rect.top + marginY) && clientY <= (rect.bottom - marginY);
 
@@ -381,7 +419,7 @@ function cleanupHomeDragVisuals() {
 
 /* ============================================================================
    СЕНСОРНІ ПОДІЇ (ТЕЛЕФОН):
-   - Свайп вгору/вниз у режимі редагування = плавна прокрутка сторінки
+   - Швидкий свайп вгору/вниз = плавна прокрутка сторінки
    - Утримання пальця (~260 мс) = старт перетягування
    ============================================================================ */
 function handleHomeTouchStart(e) {
@@ -564,8 +602,15 @@ function bindHomeInteractiveEventsOnce() {
   document.addEventListener("mouseup", handleHomeMouseUp);
 }
 
+function parseWidgetSpan(sizeStr) {
+  const m = String(sizeStr || "4x2").toLowerCase().match(/^(\d+)x(\d+)$/);
+  if (!m) return { w: 4, h: 2 };
+  return { w: Math.max(1, +m[1]), h: Math.max(1, +m[2]) };
+}
+
 function renderDashboard() {
   bindHomeInteractiveEventsOnce();
+  bindHomeGridResizeOnce();
 
   const drafts = (journal || []).filter(j => j.status === "draft").length;
   const badgeEl = document.getElementById("draftBadge");
@@ -582,19 +627,20 @@ function renderDashboard() {
   const tabHome = document.getElementById("tabHome");
   if (!tabHome) return;
 
+  const isMob = isHomeMobileView();
   const allowedWidgets = getAllowedHomeWidgetsForUser();
-  const activeIds = getUserHomeWidgetIds();
+  const activeIds = getUserHomeWidgetIds(isMob);
   const hiddenCount = allowedWidgets.filter(w => !activeIds.includes(w.id)).length;
   const metrics = typeof computeHomeMetrics === "function" ? computeHomeMetrics() : null;
 
-  // Мінімалістичний дизайн: у звичайному режимі верхньої смужки немає взагалі
   let headerBarHtml = "";
   if (homeEditMode) {
+    const devLabel = isMob ? "Телефон" : "ПК";
     headerBarHtml = `
       <div class="home-dash-header">
         <div class="home-edit-toolbar">
           <button type="button" class="home-edit-add-btn" onclick="openAddHomeWidgetModal()" ${hiddenCount === 0 ? "disabled" : ""}>+ Додати${hiddenCount > 0 ? ` (${hiddenCount})` : ""}</button>
-          <span class="home-edit-toolbar-title">Затисніть і перетягуйте</span>
+          <span class="home-edit-toolbar-title">Екран: ${devLabel}</span>
           <button type="button" class="home-edit-done-btn" onclick="exitHomeEditModeAndSave()">Готово</button>
         </div>
       </div>`;
@@ -613,25 +659,38 @@ function renderDashboard() {
       const inner = typeof buildSingleWidgetInnerHtml === "function" ? buildSingleWidgetInnerHtml(id, metrics) : "";
       if (!inner || !def) return "";
 
-      const sizeCls = def.size === "mini"
-        ? "hw-size-mini"
-        : (def.size === "btn1x1" ? "hw-size-btn1x1" : "hw-size-standard");
+      const sizeStr = typeof resolveWidgetSizeForDevice === "function"
+        ? resolveWidgetSizeForDevice(def, isMob)
+        : (def.size || "4x2");
+      const span = parseWidgetSpan(sizeStr);
+      const isBtn1x1 = (span.w === 1 && span.h === 1);
+      const isCompact2x2 = (span.w <= 2 && span.h <= 2 && !isBtn1x1);
 
+      const extraCls = isBtn1x1
+        ? "hw-size-btn1x1"
+        : (isCompact2x2 ? "hw-size-compact" : "hw-size-wide");
+
+      const spanStyle = `grid-column: span ${span.w}; grid-row: span ${span.h};`;
       const removeBtn = homeEditMode
         ? `<button type="button" class="hw-remove-btn" title="Прибрати" onclick="removeHomeWidget('${id}', event)">−</button>`
         : "";
 
       return `
-        <div class="home-widget-card ${sizeCls}" data-widget-id="${id}">
+        <div class="home-widget-card ${extraCls}" data-widget-id="${id}" style="${spanStyle}">
           ${removeBtn}
           ${inner}
         </div>`;
     }).join("");
 
-    cardsHtml = `<div id="homeWidgetsGrid" class="home-widgets-grid${homeEditMode ? " is-edit-mode" : ""}">${items}</div>`;
+    const gridColsCls = isMob ? "hw-grid-4" : "hw-grid-12";
+    cardsHtml = `<div id="homeWidgetsGrid" class="home-widgets-grid ${gridColsCls}${homeEditMode ? " is-edit-mode" : ""}">${items}</div>`;
   }
 
   tabHome.innerHTML = `
     ${headerBarHtml}
     ${cardsHtml}`;
+
+  requestAnimationFrame(() => {
+    recalculateHomeSquareGrid();
+  });
 }
