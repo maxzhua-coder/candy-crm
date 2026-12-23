@@ -4,6 +4,7 @@ let homeLongPressTimer = null;
 let homeDragStartTimer = null;
 let homeDragState = null;
 let homeEventsBound = false;
+let homeLastSwapTime = 0;
 
 function openMobileDrafts() {
   isMobileDraftsView = true;
@@ -185,7 +186,7 @@ function persistOrderFromDomGrid() {
 }
 
 /* ============================================================================
-   ПЛАВНА АНІМАЦІЯ ПЕРЕТЯГУВАННЯ (FLIP + ЛЕТЮЧА КАРТКА + АВТОПРОКРУТКА)
+   СТАБІЛЬНА АНІМАЦІЯ ПЕРЕТЯГУВАННЯ (БЕЗ ДЬОРГАННЯ ТА БЕЗ РУЧКИ ⠿)
    ============================================================================ */
 function animateGridReorderFLIP(grid, draggedCard, mutateDomFn) {
   const cards = Array.from(grid.querySelectorAll(".home-widget-card[data-widget-id]"));
@@ -209,7 +210,7 @@ function animateGridReorderFLIP(grid, draggedCard, mutateDomFn) {
       el.style.transition = "none";
       el.style.transform = `translate(${dx}px, ${dy}px)`;
       el.getBoundingClientRect();
-      el.style.transition = "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+      el.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
       el.style.transform = "";
       const clearTr = () => {
         el.style.transition = "";
@@ -220,7 +221,7 @@ function animateGridReorderFLIP(grid, draggedCard, mutateDomFn) {
   });
 }
 
-function startHomeCardDrag(card, pointerId, clientX, clientY) {
+function startHomeCardDrag(card, pointerId, clientX, clientY, isTouch) {
   const grid = document.getElementById("homeWidgetsGrid");
   if (!grid || !card) return;
 
@@ -237,13 +238,15 @@ function startHomeCardDrag(card, pointerId, clientX, clientY) {
   grid.classList.add("is-dragging-active");
 
   if (navigator.vibrate) {
-    try { navigator.vibrate(25); } catch (e) {}
+    try { navigator.vibrate(30); } catch (e) {}
   }
 
+  homeLastSwapTime = Date.now();
   homeDragState = {
     card,
     ghost,
     pointerId,
+    isTouch: !!isTouch,
     offsetX: clientX - rect.left,
     offsetY: clientY - rect.top,
     lastClientX: clientX,
@@ -251,9 +254,11 @@ function startHomeCardDrag(card, pointerId, clientX, clientY) {
     autoScrollRaf: null
   };
 
-  try {
-    card.setPointerCapture(pointerId);
-  } catch (err) {}
+  if (!isTouch) {
+    try {
+      card.setPointerCapture(pointerId);
+    } catch (err) {}
+  }
 
   runHomeAutoScrollLoop();
 }
@@ -267,10 +272,10 @@ function runHomeAutoScrollLoop() {
 
   if (y < edgeZone) {
     const ratio = Math.max(0.15, (edgeZone - y) / edgeZone);
-    scrollDelta = -Math.round(14 * ratio);
+    scrollDelta = -Math.round(13 * ratio);
   } else if (y > vh - edgeZone) {
     const ratio = Math.max(0.15, (y - (vh - edgeZone)) / edgeZone);
-    scrollDelta = Math.round(14 * ratio);
+    scrollDelta = Math.round(13 * ratio);
   }
 
   if (scrollDelta !== 0) {
@@ -283,33 +288,40 @@ function runHomeAutoScrollLoop() {
 
 function updateHomeDragTargetPosition(clientX, clientY) {
   if (!homeDragState || !homeDragState.card) return;
+
+  // Захист від «дьоргання» (debounce 260 мс поки триває плавна анімація роз'їжджання карток)
+  const now = Date.now();
+  if (now - homeLastSwapTime < 260) return;
+
   const grid = document.getElementById("homeWidgetsGrid");
   if (!grid) return;
 
   const draggingCard = homeDragState.card;
-  const siblings = Array.from(grid.querySelectorAll(".home-widget-card[data-widget-id]")).filter(c => c !== draggingCard);
+  const allCards = Array.from(grid.querySelectorAll(".home-widget-card[data-widget-id]"));
+  const dragIdx = allCards.indexOf(draggingCard);
+  if (dragIdx < 0) return;
 
-  for (let i = 0; i < siblings.length; i++) {
-    const target = siblings[i];
+  for (let i = 0; i < allCards.length; i++) {
+    const target = allCards[i];
+    if (target === draggingCard) continue;
+
     const rect = target.getBoundingClientRect();
-    const padX = rect.width * 0.12;
-    const padY = rect.height * 0.15;
-    const insideX = clientX >= (rect.left + padX) && clientX <= (rect.right - padX);
-    const insideY = clientY >= (rect.top + padY) && clientY <= (rect.bottom - padY);
+    // Перевіряємо попадання саме в центральну зону цільової картки (25% відступ від країв),
+    // щоб на межі двох карток вони не стрибали туди-сюди
+    const marginX = rect.width * 0.22;
+    const marginY = rect.height * 0.25;
+    const inCenterX = clientX >= (rect.left + marginX) && clientX <= (rect.right - marginX);
+    const inCenterY = clientY >= (rect.top + marginY) && clientY <= (rect.bottom - marginY);
 
-    if (insideX && insideY) {
-      const allCards = Array.from(grid.children);
-      const dragIdx = allCards.indexOf(draggingCard);
-      const targetIdx = allCards.indexOf(target);
-      if (dragIdx !== targetIdx) {
-        animateGridReorderFLIP(grid, draggingCard, () => {
-          if (dragIdx < targetIdx) {
-            grid.insertBefore(draggingCard, target.nextSibling);
-          } else {
-            grid.insertBefore(draggingCard, target);
-          }
-        });
-      }
+    if (inCenterX && inCenterY) {
+      homeLastSwapTime = now;
+      animateGridReorderFLIP(grid, draggingCard, () => {
+        if (dragIdx < i) {
+          grid.insertBefore(draggingCard, target.nextSibling);
+        } else {
+          grid.insertBefore(draggingCard, target);
+        }
+      });
       break;
     }
   }
@@ -345,20 +357,26 @@ function cleanupHomeDragVisuals() {
   homeDragState = null;
 }
 
-function handleHomePointerDown(e) {
+/* ============================================================================
+   СЕНСОРНІ ПОДІЇ (ТЕЛЕФОН):
+   - Свайп вгору/вниз у режимі редагування = плавна прокрутка сторінки
+   - Утримання пальця (~260 мс) у будь-якому місці віджета = старт перетягування
+   ============================================================================ */
+function handleHomeTouchStart(e) {
   const tabHome = document.getElementById("tabHome");
   if (!tabHome || tabHome.classList.contains("hidden")) return;
-  if (e.button !== undefined && e.button !== 0) return;
+  if (!e.touches || e.touches.length !== 1) return;
   if (e.target.closest(".hw-remove-btn")) return;
 
   const card = e.target.closest(".home-widget-card[data-widget-id]");
   if (!card) return;
 
-  const startX = e.clientX;
-  const startY = e.clientY;
-  const pointerId = e.pointerId;
+  const touch = e.touches[0];
+  const startX = touch.clientX;
+  const startY = touch.clientY;
+  const touchId = touch.identifier;
 
-  // 1. Звичайний режим: довге утримання (~550 мс) вмикає режим редагування
+  // Якщо режим редагування ще не увімкнений: довге утримання (~550 мс) вмикає його
   if (!homeEditMode) {
     if (homeLongPressTimer) clearTimeout(homeLongPressTimer);
     homeLongPressTimer = setTimeout(() => {
@@ -367,99 +385,151 @@ function handleHomePointerDown(e) {
     }, 550);
 
     const cancelLp = (mvEv) => {
-      if (mvEv.type === "pointermove") {
-        if (Math.abs(mvEv.clientX - startX) < 10 && Math.abs(mvEv.clientY - startY) < 10) return;
+      if (mvEv.type === "touchmove" && mvEv.touches && mvEv.touches[0]) {
+        const dx = Math.abs(mvEv.touches[0].clientX - startX);
+        const dy = Math.abs(mvEv.touches[0].clientY - startY);
+        if (dx < 10 && dy < 10) return;
       }
       if (homeLongPressTimer) {
         clearTimeout(homeLongPressTimer);
         homeLongPressTimer = null;
       }
-      window.removeEventListener("pointermove", cancelLp);
-      window.removeEventListener("pointerup", cancelLp);
-      window.removeEventListener("pointercancel", cancelLp);
+      window.removeEventListener("touchmove", cancelLp);
+      window.removeEventListener("touchend", cancelLp);
+      window.removeEventListener("touchcancel", cancelLp);
     };
 
-    window.addEventListener("pointermove", cancelLp, { passive: true });
-    window.addEventListener("pointerup", cancelLp, { passive: true });
-    window.addEventListener("pointercancel", cancelLp, { passive: true });
+    window.addEventListener("touchmove", cancelLp, { passive: true });
+    window.addEventListener("touchend", cancelLp, { passive: true });
+    window.addEventListener("touchcancel", cancelLp, { passive: true });
     return;
   }
 
-  // 2. Режим редагування:
-  // Якщо натиснули на спеціальну ручку перетягування (.hw-drag-handle) або мишею на ПК — старт одразу!
-  const isHandle = !!e.target.closest(".hw-drag-handle");
-  const isMouse = e.pointerType === "mouse";
-
-  if (isHandle || isMouse) {
-    e.preventDefault();
-    startHomeCardDrag(card, pointerId, startX, startY);
-    return;
-  }
-
-  // На сенсорному екрані при дотику до тіла картки:
-  // Якщо палець одразу поїхав (скрол сторінки вгору/вниз) — дозволяємо вільний скрол!
-  // Якщо палець затримався на ~220 мс — картка «піднімається» і починається перетягування!
+  // Якщо режим редагування УВІМКНЕНИЙ:
+  // Чекаємо 260 мс. Якщо за цей час палець почав рухатись (свайп), таймер скасовується і браузер спокійно скролить сторінку!
+  // Якщо палець утримується на місці 260 мс — віджет відривається і починається перетягування!
   if (homeDragStartTimer) clearTimeout(homeDragStartTimer);
   homeDragStartTimer = setTimeout(() => {
     homeDragStartTimer = null;
-    window.removeEventListener("pointermove", onPreDragMove);
-    window.removeEventListener("pointerup", onPreDragEnd);
-    window.removeEventListener("pointercancel", onPreDragEnd);
-    startHomeCardDrag(card, pointerId, startX, startY);
-  }, 220);
+    window.removeEventListener("touchmove", onPreTouchMove);
+    window.removeEventListener("touchend", onPreTouchEnd);
+    window.removeEventListener("touchcancel", onPreTouchEnd);
+    startHomeCardDrag(card, touchId, startX, startY, true);
+  }, 260);
 
-  const onPreDragMove = (mvEv) => {
-    if (mvEv.pointerId !== pointerId) return;
-    if (Math.abs(mvEv.clientX - startX) > 9 || Math.abs(mvEv.clientY - startY) > 9) {
-      // Користувач гортає сторінку — скасовуємо захват картки, щоб скрол працював вільно
+  const onPreTouchMove = (mvEv) => {
+    const t = Array.from(mvEv.touches || []).find(item => item.identifier === touchId);
+    if (!t) return;
+    if (Math.abs(t.clientX - startX) > 8 || Math.abs(t.clientY - startY) > 8) {
       if (homeDragStartTimer) {
         clearTimeout(homeDragStartTimer);
         homeDragStartTimer = null;
       }
-      window.removeEventListener("pointermove", onPreDragMove);
-      window.removeEventListener("pointerup", onPreDragEnd);
-      window.removeEventListener("pointercancel", onPreDragEnd);
+      window.removeEventListener("touchmove", onPreTouchMove);
+      window.removeEventListener("touchend", onPreTouchEnd);
+      window.removeEventListener("touchcancel", onPreTouchEnd);
     }
   };
 
-  const onPreDragEnd = (endEv) => {
-    if (endEv.pointerId !== pointerId) return;
+  const onPreTouchEnd = () => {
     if (homeDragStartTimer) {
       clearTimeout(homeDragStartTimer);
       homeDragStartTimer = null;
     }
-    window.removeEventListener("pointermove", onPreDragMove);
-    window.removeEventListener("pointerup", onPreDragEnd);
-    window.removeEventListener("pointercancel", onPreDragEnd);
+    window.removeEventListener("touchmove", onPreTouchMove);
+    window.removeEventListener("touchend", onPreTouchEnd);
+    window.removeEventListener("touchcancel", onPreTouchEnd);
   };
 
-  window.addEventListener("pointermove", onPreDragMove, { passive: true });
-  window.addEventListener("pointerup", onPreDragEnd, { passive: true });
-  window.addEventListener("pointercancel", onPreDragEnd, { passive: true });
+  window.addEventListener("touchmove", onPreTouchMove, { passive: true });
+  window.addEventListener("touchend", onPreTouchEnd, { passive: true });
+  window.addEventListener("touchcancel", onPreTouchEnd, { passive: true });
 }
 
-function handleHomePointerMove(e) {
-  if (!homeEditMode || !homeDragState) return;
-  if (homeDragState.pointerId !== e.pointerId) return;
+function handleHomeTouchMove(e) {
+  if (!homeEditMode || !homeDragState || !homeDragState.isTouch) return;
+  const t = Array.from(e.touches || []).find(item => item.identifier === homeDragState.pointerId);
+  if (!t) return;
 
+  // Коли картка вже захоплена — блокуємо скрол сторінки і плавно ведемо картку за пальцем
+  e.preventDefault();
+  homeDragState.lastClientX = t.clientX;
+  homeDragState.lastClientY = t.clientY;
+
+  if (homeDragState.ghost) {
+    homeDragState.ghost.style.left = (t.clientX - homeDragState.offsetX) + "px";
+    homeDragState.ghost.style.top = (t.clientY - homeDragState.offsetY) + "px";
+  }
+
+  updateHomeDragTargetPosition(t.clientX, t.clientY);
+}
+
+function handleHomeTouchEnd(e) {
+  if (!homeDragState || !homeDragState.isTouch) return;
+  cleanupHomeDragVisuals();
+  persistOrderFromDomGrid();
+}
+
+/* ============================================================================
+   ПОДІЇ МИШІ (ПК)
+   ============================================================================ */
+function handleHomeMouseDown(e) {
+  const tabHome = document.getElementById("tabHome");
+  if (!tabHome || tabHome.classList.contains("hidden")) return;
+  if (e.button !== 0) return;
+  if (e.target.closest(".hw-remove-btn")) return;
+
+  const card = e.target.closest(".home-widget-card[data-widget-id]");
+  if (!card) return;
+
+  const startX = e.clientX;
+  const startY = e.clientY;
+
+  if (!homeEditMode) {
+    if (homeLongPressTimer) clearTimeout(homeLongPressTimer);
+    homeLongPressTimer = setTimeout(() => {
+      homeLongPressTimer = null;
+      enterHomeEditMode();
+    }, 550);
+
+    const cancelLp = (mvEv) => {
+      if (mvEv.type === "mousemove") {
+        if (Math.abs(mvEv.clientX - startX) < 8 && Math.abs(mvEv.clientY - startY) < 8) return;
+      }
+      if (homeLongPressTimer) {
+        clearTimeout(homeLongPressTimer);
+        homeLongPressTimer = null;
+      }
+      window.removeEventListener("mousemove", cancelLp);
+      window.removeEventListener("mouseup", cancelLp);
+    };
+
+    window.addEventListener("mousemove", cancelLp);
+    window.addEventListener("mouseup", cancelLp);
+    return;
+  }
+
+  // На ПК у режимі редагування клік по будь-якому місцю картки одразу дозволяє тягнути
+  e.preventDefault();
+  startHomeCardDrag(card, 1, startX, startY, false);
+}
+
+function handleHomeMouseMove(e) {
+  if (!homeEditMode || !homeDragState || homeDragState.isTouch) return;
   e.preventDefault();
   homeDragState.lastClientX = e.clientX;
   homeDragState.lastClientY = e.clientY;
 
   if (homeDragState.ghost) {
-    const newLeft = e.clientX - homeDragState.offsetX;
-    const newTop = e.clientY - homeDragState.offsetY;
-    homeDragState.ghost.style.left = newLeft + "px";
-    homeDragState.ghost.style.top = newTop + "px";
+    homeDragState.ghost.style.left = (e.clientX - homeDragState.offsetX) + "px";
+    homeDragState.ghost.style.top = (e.clientY - homeDragState.offsetY) + "px";
   }
 
   updateHomeDragTargetPosition(e.clientX, e.clientY);
 }
 
-function handleHomePointerUp(e) {
-  if (!homeDragState) return;
-  if (homeDragState.pointerId !== e.pointerId) return;
-
+function handleHomeMouseUp() {
+  if (!homeDragState || homeDragState.isTouch) return;
   cleanupHomeDragVisuals();
   persistOrderFromDomGrid();
 }
@@ -467,10 +537,17 @@ function handleHomePointerUp(e) {
 function bindHomeInteractiveEventsOnce() {
   if (homeEventsBound) return;
   homeEventsBound = true;
-  document.addEventListener("pointerdown", handleHomePointerDown);
-  document.addEventListener("pointermove", handleHomePointerMove, { passive: false });
-  document.addEventListener("pointerup", handleHomePointerUp);
-  document.addEventListener("pointercancel", handleHomePointerUp);
+
+  // Сенсорні події для смартфона/планшета
+  document.addEventListener("touchstart", handleHomeTouchStart, { passive: true });
+  document.addEventListener("touchmove", handleHomeTouchMove, { passive: false });
+  document.addEventListener("touchend", handleHomeTouchEnd, { passive: true });
+  document.addEventListener("touchcancel", handleHomeTouchEnd, { passive: true });
+
+  // Події миші для ПК
+  document.addEventListener("mousedown", handleHomeMouseDown);
+  document.addEventListener("mousemove", handleHomeMouseMove);
+  document.addEventListener("mouseup", handleHomeMouseUp);
 }
 
 function renderDashboard() {
@@ -502,7 +579,7 @@ function renderDashboard() {
       <div class="home-dash-header">
         <div class="home-edit-toolbar">
           <button type="button" class="home-edit-add-btn" onclick="openAddHomeWidgetModal()" ${hiddenCount === 0 ? "disabled" : ""}>+ Додати${hiddenCount > 0 ? ` (${hiddenCount})` : ""}</button>
-          <span class="home-edit-toolbar-title">Тягніть за ⠿ або утримуйте картку</span>
+          <span class="home-edit-toolbar-title">Затисніть віджет і перетягуйте</span>
           <button type="button" class="home-edit-done-btn" onclick="exitHomeEditModeAndSave()">Готово</button>
         </div>
       </div>`;
@@ -529,13 +606,9 @@ function renderDashboard() {
       const removeBtn = homeEditMode
         ? `<button type="button" class="hw-remove-btn" title="Прибрати віджет" onclick="removeHomeWidget('${id}', event)">−</button>`
         : "";
-      const dragHandle = homeEditMode
-        ? `<span class="hw-drag-handle" title="Потягніть, щоб перемістити">⠿</span>`
-        : "";
       return `
         <div class="home-widget-card" data-widget-id="${id}">
           ${removeBtn}
-          ${dragHandle}
           ${inner}
         </div>`;
     }).join("");

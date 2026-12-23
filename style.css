@@ -771,8 +771,8 @@ tr.draft.jo-new-flash {
   50% { transform: rotate(-0.45deg); }
 }
 
-/* У режимі редагування сам віджет НЕ блокує вертикальний скрол пальцем (touch-action: pan-y),
-   а пряме перетягування без затримки працює за значок .hw-drag-handle */
+/* У режимі редагування свайп пальцем вільно прогортає сторінку (touch-action: pan-y),
+   а утримання ~0.26 сек піднімає віджет і вмикає плавне перетягування */
 .home-widgets-grid.is-edit-mode .home-widget-card {
   cursor: grab;
   border-color: #93c5fd;
@@ -786,9 +786,6 @@ tr.draft.jo-new-flash {
 }
 .home-widgets-grid.is-edit-mode .hw-clickable-block {
   pointer-events: none;
-}
-.home-widgets-grid.is-edit-mode .hw-header {
-  padding-right: 26px;
 }
 
 /* Пунктирне місце посадки (placeholder) у сітці, поки картка летить за пальцем */
@@ -812,32 +809,6 @@ tr.draft.jo-new-flash {
   border: 2px solid #2563eb !important;
   background: #ffffff !important;
   opacity: 0.96 !important;
-  transition: transform 120ms ease, box-shadow 120ms ease;
-}
-
-/* Ручка перетягування ⠿ у правому верхньому кутку картки */
-.hw-drag-handle {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1d4ed8;
-  font-size: 16px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: grab;
-  touch-action: none;
-  z-index: 14;
-}
-.hw-drag-handle:active {
-  background: #dbeafe;
-  cursor: grabbing;
 }
 
 /* Кругла кнопка видалення «−» у верхньому лівому кутку віджета */
