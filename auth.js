@@ -212,6 +212,7 @@ async function saveUserPrefsToCloud() {
     periodPreset: getUserPeriodPreset(),
     shortNames: getUserShortNamesPrefs(),
     mobOpsPos: getUserMobOpsPos(),
+    homeWidgets: readJsonLocalSafe(`home_widgets_${uid}`),
     joCols: readJsonLocalSafe("candy_jo_cols"),
     joColsOrder: readJsonLocalSafe("candy_jo_cols_order"),
     joWidthsPc: readJsonLocalSafe("candy_jo_widths_pc"),
@@ -264,6 +265,11 @@ async function syncUserPrefsFromCloud() {
     if (p.mobOpsPos === "bottom" || p.mobOpsPos === "top") {
       setUserMobOpsPos(p.mobOpsPos);
       syncMobileOpsLayoutClass();
+    }
+    if (Array.isArray(p.homeWidgets)) {
+      try {
+        localStorage.setItem(`home_widgets_${uid}`, JSON.stringify(p.homeWidgets));
+      } catch (e) {}
     }
     if (Array.isArray(p.joCols) && p.joCols.length > 0) {
       localStorage.setItem("candy_jo_cols", JSON.stringify(p.joCols));

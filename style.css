@@ -532,6 +532,319 @@ tr.draft.jo-new-flash {
   animation: flashNewDraft 2.5s ease-out forwards;
 }
 
+/* ============================================================================
+   ЕТАП 6: ГОЛОВНА СТОРІНКА — ІНТЕРАКТИВНІ ВІДЖЕТИ У СТИЛІ IPHONE (IOS)
+   ============================================================================ */
+.home-dash-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  min-height: 34px;
+}
+.home-dash-hint {
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.3;
+}
+.home-edit-gear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  cursor: pointer;
+  margin-left: auto;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.home-edit-gear-btn:hover {
+  background: #f8fafc;
+}
+.home-edit-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  background: #e2e8f0;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 7px 10px;
+}
+.home-edit-toolbar-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  text-align: center;
+}
+.home-edit-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.home-edit-add-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.home-edit-done-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  background: #16a34a;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(22, 163, 74, 0.3);
+}
+
+.home-widgets-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 12px;
+  align-items: stretch;
+  margin-bottom: 16px;
+}
+@media (max-width: 680px) {
+  .home-widgets-grid {
+    grid-template-columns: 1fr;
+    gap: 11px;
+  }
+}
+
+.home-widget-card {
+  position: relative;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 13px 14px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: box-shadow 0.16s ease, transform 0.16s ease, border-color 0.16s ease;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.hw-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.hw-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hw-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  white-space: nowrap;
+}
+.hw-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+.hw-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.3;
+  color: #334155;
+}
+.hw-row-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.hw-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.hw-row-val {
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+  text-align: right;
+}
+.hw-sub-note {
+  font-size: 11.5px;
+  color: #64748b;
+  font-weight: 400;
+}
+.hw-footer-total {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+.hw-clickable-block {
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 6px 8px;
+  transition: background-color 0.14s ease;
+}
+.hw-clickable-block:hover {
+  background: #f8fafc;
+}
+.hw-pill-ok {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #dcfce7;
+  color: #15803d;
+}
+.hw-pill-warn {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #fef2f2;
+  color: #dc2626;
+}
+.hw-pill-draft {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: #fef9c3;
+  color: #b45309;
+  border: 1px solid #fde047;
+}
+
+/* Анімація погойдування (iPhone jiggle) у режимі редагування */
+@keyframes widgetJiggleA {
+  0%, 100% { transform: rotate(-0.55deg); }
+  50% { transform: rotate(0.55deg); }
+}
+@keyframes widgetJiggleB {
+  0%, 100% { transform: rotate(0.55deg); }
+  50% { transform: rotate(-0.55deg); }
+}
+
+.home-widgets-grid.is-edit-mode .home-widget-card {
+  cursor: grab;
+  border-color: #93c5fd;
+  touch-action: none;
+}
+.home-widgets-grid.is-edit-mode .home-widget-card:nth-child(odd) {
+  animation: widgetJiggleA 0.34s ease-in-out infinite;
+}
+.home-widgets-grid.is-edit-mode .home-widget-card:nth-child(even) {
+  animation: widgetJiggleB 0.36s ease-in-out infinite;
+}
+.home-widgets-grid.is-edit-mode .home-widget-card.is-dragging {
+  animation: none !important;
+  transform: scale(1.03) !important;
+  box-shadow: 0 14px 28px rgba(15, 23, 42, 0.22) !important;
+  border-color: #2563eb !important;
+  background: #eff6ff !important;
+  z-index: 50;
+  cursor: grabbing;
+  opacity: 0.95;
+}
+.home-widgets-grid.is-edit-mode .hw-clickable-block {
+  pointer-events: none;
+}
+
+/* Кругла кнопка видалення «−» у верхньому лівому кутку віджета */
+.hw-remove-btn {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
+  z-index: 15;
+  padding: 0;
+}
+.hw-remove-btn:hover {
+  background: #dc2626;
+  transform: scale(1.08);
+}
+
+.hw-add-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hw-add-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #f8fafc;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.hw-add-item:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
 @media (max-width: 768px) {
   .nav {
     display: grid;
