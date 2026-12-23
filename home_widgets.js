@@ -136,15 +136,6 @@ const HOME_WIDGETS_CATALOG = [
     btnBg: "#b91c1c",
     desc: "Кнопка 1×1: списання товару (кг або грн)",
     roles: ["admin", "partner"]
-  },
-  {
-    id: "op_btn_spec",
-    size: "1x1",
-    title: "Спецдії",
-    icon: "⚡",
-    btnBg: "#475569",
-    desc: "Кнопка 1×1: повне меню спецдій та стартових залишків",
-    roles: ["admin", "partner"]
   }
 ];
 
@@ -173,8 +164,7 @@ function triggerHomeOpWidgetAction(widgetId) {
     op_btn_advance: "advance",
     op_btn_withdraw: "withdraw",
     op_btn_specprice: "specprice",
-    op_btn_writeoff: "writeoff",
-    op_btn_spec: "spec"
+    op_btn_writeoff: "writeoff"
   };
 
   const mType = modalTypeById[widgetId];
