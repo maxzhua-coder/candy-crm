@@ -1,13 +1,23 @@
 const HOME_WIDGETS_CATALOG = [
   {
     id: "widget_cash_outlets",
-    title: "Гроші на торгових точках",
+    size: "mini",
+    title: "Гроші на точках",
     icon: "🏪",
-    desc: "Залишок готівки в касі по кожній активній точці та загальна сума",
+    desc: "Залишок готівки в касі по кожній активній точці (формат Міні 1×2)",
     roles: ["admin", "partner"]
   },
   {
+    id: "widget_debts_summary",
+    size: "mini",
+    title: "Борги та ЗП",
+    icon: "📋",
+    desc: "Загальний борг постачальникам та невиплачена ЗП продавцям (формат Міні 1×2)",
+    roles: ["admin"]
+  },
+  {
     id: "widget_cash_holders",
+    size: "standard",
     title: "Гроші у відповідальних та Б/Г",
     icon: "👛",
     desc: "Залишки коштів у відповідальних, безготівка та паритет партнерів",
@@ -15,6 +25,7 @@ const HOME_WIDGETS_CATALOG = [
   },
   {
     id: "widget_stock",
+    size: "standard",
     title: "Товарні залишки на точках",
     icon: "🍬",
     desc: "Залишок товару по кожній точці (грн, кг, ціна та націнка)",
@@ -22,6 +33,7 @@ const HOME_WIDGETS_CATALOG = [
   },
   {
     id: "widget_pulse",
+    size: "standard",
     title: "Пульс роботи: Вчора та Місяць",
     icon: "📈",
     desc: "Виручка за вчора, накопичена каса за місяць та орієнтовний прибуток",
@@ -29,19 +41,114 @@ const HOME_WIDGETS_CATALOG = [
   },
   {
     id: "widget_control",
+    size: "standard",
     title: "Контроль кас та непроведених",
     icon: "🔔",
     desc: "Непроведені документи та контроль внесення кас по точках за вчора",
     roles: ["admin", "partner"]
   },
   {
-    id: "widget_debts_summary",
-    title: "Борги постачальникам та ЗП",
-    icon: "📋",
-    desc: "Загальний борг перед постачальниками та невиплачена зарплата продавцям",
-    roles: ["admin"]
+    id: "op_btn_kasa",
+    size: "btn1x1",
+    title: "Каса",
+    icon: "💵",
+    btnBg: "#16a34a",
+    desc: "Швидка кнопка 1×1: внести касу торгової точки",
+    roles: ["admin", "partner"],
+    actionFn: "openKasaSelectOutletModal"
+  },
+  {
+    id: "op_btn_expense",
+    size: "btn1x1",
+    title: "Витрата",
+    icon: "💸",
+    btnBg: "#dc2626",
+    desc: "Швидка кнопка 1×1: записати витрату",
+    roles: ["admin", "partner"],
+    actionFn: "openExpenseModal"
+  },
+  {
+    id: "op_btn_move",
+    size: "btn1x1",
+    title: "Переміщення",
+    icon: "🔄",
+    btnBg: "#2563eb",
+    desc: "Швидка кнопка 1×1: переміщення товару між точками",
+    roles: ["admin", "partner"],
+    actionFn: "openMoveModal"
+  },
+  {
+    id: "op_btn_buy",
+    size: "btn1x1",
+    title: "Закупівля",
+    icon: "📦",
+    btnBg: "#0d9488",
+    desc: "Швидка кнопка 1×1: прихід товару від постачальника",
+    roles: ["admin", "partner"],
+    actionFn: "openBuyModal"
+  },
+  {
+    id: "op_btn_salary",
+    size: "btn1x1",
+    title: "Виплата ЗП",
+    icon: "👷",
+    btnBg: "#7c3aed",
+    desc: "Швидка кнопка 1×1: виплата зарплати продавцю",
+    roles: ["admin", "partner"],
+    actionFn: "openSalarySelectSellerModal"
+  },
+  {
+    id: "op_btn_transfer",
+    size: "btn1x1",
+    title: "Передача коштів",
+    icon: "🤝",
+    btnBg: "#0284c7",
+    desc: "Швидка кнопка 1×1: передача готівки між партнерами",
+    roles: ["admin", "partner"],
+    actionFn: "openTransferModal"
+  },
+  {
+    id: "op_btn_advance",
+    size: "btn1x1",
+    title: "Опл. пост.",
+    icon: "🧾",
+    btnBg: "#d97706",
+    desc: "Швидка кнопка 1×1: оплата або аванс постачальнику",
+    roles: ["admin", "partner"],
+    actionFn: "openAdvanceSelectSupplierModal"
+  },
+  {
+    id: "op_btn_withdraw",
+    size: "btn1x1",
+    title: "Виведення",
+    icon: "🏦",
+    btnBg: "#4f46e5",
+    desc: "Швидка кнопка 1×1: виведення коштів / прибутку",
+    roles: ["admin", "partner"],
+    actionFn: "openWithdrawModal"
+  },
+  {
+    id: "op_btn_spec",
+    size: "btn1x1",
+    title: "Спецдії",
+    icon: "⚡",
+    btnBg: "#475569",
+    desc: "Швидка кнопка 1×1: спецціна, списання, взяв додому",
+    roles: ["admin", "partner"],
+    actionFn: "openSpecActionsModal"
   }
 ];
+
+function getHomeWidgetDefById(widgetId) {
+  return HOME_WIDGETS_CATALOG.find(w => w.id === widgetId) || null;
+}
+
+function triggerHomeOpWidgetAction(fnName) {
+  if (typeof homeEditMode !== "undefined" && homeEditMode) return;
+  if (fnName && typeof window[fnName] === "function") {
+    window[fnName]();
+  }
+}
 
 function fmtHomeMoney(val, decimals) {
   const n = +val || 0;
@@ -189,6 +296,7 @@ function computeHomeMetrics() {
     totalOutletsCash += ttCash;
     outletCashRows.push({
       name: o.name,
+      shortName: o.short_name || o.name,
       color: o.badge_color || "#16a34a",
       amount: +ttCash.toFixed(2)
     });
@@ -325,32 +433,60 @@ function computeHomeMetrics() {
   };
 }
 
+/* Міні-віджет 1×2: Гроші на торгових точках */
 function renderWidgetCashOutlets(m) {
   const rows = m.outletCashRows.length === 0
-    ? `<div class="hw-sub-note">Активних торгових точок немає</div>`
+    ? `<div class="hw-sub-note">Точок немає</div>`
     : m.outletCashRows.map(r => `
-        <div class="hw-row">
+        <div class="hw-mini-row">
           <div class="hw-row-left">
             <span class="hw-dot" style="background:${r.color};"></span>
-            <span>${r.name}</span>
+            <span class="hw-mini-lbl">${r.shortName || r.name}</span>
           </div>
-          <div class="hw-row-val">${fmtHomeMoney(r.amount, 0)}</div>
+          <div class="hw-mini-val">${Math.round(r.amount)}</div>
         </div>`).join("");
 
   return `
     <div>
-      <div class="hw-header">
-        <div class="hw-title">🏪 Гроші на торгових точках</div>
-        <span class="hw-badge">Каси</span>
+      <div class="hw-header hw-header-mini">
+        <div class="hw-title">🏪 На точках</div>
       </div>
       <div class="hw-body">${rows}</div>
     </div>
-    <div class="hw-footer-total">
-      <span>Разом у касах точок:</span>
+    <div class="hw-footer-total hw-footer-mini">
+      <span>Разом:</span>
       <span style="color:#15803d;">${fmtHomeMoney(m.totalOutletsCash, 0)}</span>
     </div>`;
 }
 
+/* Міні-віджет 1×2: Борги та ЗП */
+function renderWidgetDebtsSummary(m) {
+  const supDebtColor = m.totalSuppliersDebt > 0 ? "#dc2626" : "#15803d";
+  const zpDebtColor = m.totalUnpaidSalary > 0 ? "#dc2626" : "#15803d";
+
+  return `
+    <div>
+      <div class="hw-header hw-header-mini">
+        <div class="hw-title">📋 Борги та ЗП</div>
+      </div>
+      <div class="hw-body">
+        <div class="hw-mini-block hw-clickable-block" onclick="showTab('tabDebts')" title="Перейти в Борги">
+          <div class="hw-sub-note">Постачальникам:</div>
+          <div class="hw-mini-big" style="color:${supDebtColor};">${fmtHomeMoney(m.totalSuppliersDebt, 0)}</div>
+        </div>
+        <div class="hw-mini-block hw-clickable-block" onclick="showTab('tabSalary')" title="Перейти в ЗП">
+          <div class="hw-sub-note">ЗП продавцям:</div>
+          <div class="hw-mini-big" style="color:${zpDebtColor};">${fmtHomeMoney(m.totalUnpaidSalary, 0)}</div>
+        </div>
+      </div>
+    </div>
+    <div class="hw-footer-total hw-footer-mini">
+      <span>Всього:</span>
+      <span style="color:#dc2626;">${fmtHomeMoney(m.totalSuppliersDebt + m.totalUnpaidSalary, 0)}</span>
+    </div>`;
+}
+
+/* Стандартний віджет 2×2: Гроші у відповідальних та Б/Г */
 function renderWidgetCashHolders(m, isAdmin, curName) {
   if (!isAdmin) {
     const myRow = m.userBalances.find(u => u.name === curName) || { name: curName, amount: 0, color: "#2563eb" };
@@ -415,6 +551,7 @@ function renderWidgetCashHolders(m, isAdmin, curName) {
     </div>`;
 }
 
+/* Стандартний віджет 2×2: Товарні залишки на точках */
 function renderWidgetStock(m, isAdmin) {
   const rows = m.stockRows.length === 0
     ? `<div class="hw-sub-note">Активних торгових точок немає</div>`
@@ -456,6 +593,7 @@ function renderWidgetStock(m, isAdmin) {
     </div>`;
 }
 
+/* Стандартний віджет 2×2: Пульс роботи */
 function renderWidgetPulse(m, isAdmin) {
   const yestDateDisp = typeof fmtDate === "function" ? fmtDate(m.yesterdayIso) : m.yesterdayIso;
   const yProfColor = m.yestProfit < 0 ? "#dc2626" : "#16a34a";
@@ -498,6 +636,7 @@ function renderWidgetPulse(m, isAdmin) {
     </div>`;
 }
 
+/* Стандартний віджет 2×2: Контроль кас та непроведених */
 function renderWidgetControl(m) {
   const draftBadge = m.draftsCount > 0
     ? `<span class="hw-pill-draft">⏳ ${m.draftsCount} шт. (натисніть)</span>`
@@ -537,40 +676,24 @@ function renderWidgetControl(m) {
     </div>`;
 }
 
-function renderWidgetDebtsSummary(m) {
-  const supDebtColor = m.totalSuppliersDebt > 0 ? "#dc2626" : "#15803d";
-  const zpDebtColor = m.totalUnpaidSalary > 0 ? "#dc2626" : "#15803d";
-  const advLine = m.totalSuppliersAdvance > 0
-    ? `<div class="hw-sub-note" style="color:#15803d;">Вільні аванси постачальникам: <b>${fmtHomeMoney(m.totalSuppliersAdvance, 0)}</b></div>`
-    : "";
-
+/* Кнопка-віджет 1×1 для швидкого запуску операції */
+function renderWidgetOpBtn1x1(def) {
+  const bg = def.btnBg || "#2563eb";
   return `
-    <div>
-      <div class="hw-header">
-        <div class="hw-title">📋 Борги постачальникам та ЗП</div>
-        <span class="hw-badge">Зобов'язання</span>
-      </div>
-      <div class="hw-body">
-        <div class="hw-row hw-clickable-block" style="border:1px solid #f1f5f9;" onclick="showTab('tabDebts')" title="Перейти у розділ «Борги»">
-          <span><b>Борг постачальникам:</b></span>
-          <span class="hw-row-val" style="font-size:15px; color:${supDebtColor};">${fmtHomeMoney(m.totalSuppliersDebt, 0)}</span>
-        </div>
-        ${advLine}
-        <div class="hw-row hw-clickable-block" style="border:1px solid #f1f5f9;" onclick="showTab('tabSalary')" title="Перейти у розділ «ЗП»">
-          <span><b>Невиплачена ЗП продавцям:</b></span>
-          <span class="hw-row-val" style="font-size:15px; color:${zpDebtColor};">${fmtHomeMoney(m.totalUnpaidSalary, 0)}</span>
-        </div>
-      </div>
-    </div>
-    <div class="hw-footer-total">
-      <span>Разом поточних боргів:</span>
-      <span style="color:#dc2626;">${fmtHomeMoney(m.totalSuppliersDebt + m.totalUnpaidSalary, 0)}</span>
+    <div class="hw-op-btn-inner" style="background:${bg};" onclick="triggerHomeOpWidgetAction('${def.actionFn}')">
+      <div class="hw-op-btn-icon">${def.icon}</div>
+      <div class="hw-op-btn-label">${def.title}</div>
     </div>`;
 }
 
 function buildSingleWidgetInnerHtml(widgetId, m) {
   const isAdmin = (curUser && curUser.role === "admin");
   const curName = curUser ? curUser.display_name : "";
+
+  const def = getHomeWidgetDefById(widgetId);
+  if (def && def.size === "btn1x1") {
+    return renderWidgetOpBtn1x1(def);
+  }
 
   if (widgetId === "widget_cash_outlets") return renderWidgetCashOutlets(m);
   if (widgetId === "widget_cash_holders") return renderWidgetCashHolders(m, isAdmin, curName);

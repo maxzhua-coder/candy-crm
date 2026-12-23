@@ -44,18 +44,26 @@ function getDefaultHomeWidgetIds() {
   const role = getCurrentUserRole();
   if (role === "admin") {
     return [
+      "op_btn_kasa",
+      "op_btn_expense",
+      "op_btn_move",
+      "op_btn_buy",
+      "widget_cash_outlets",
+      "widget_debts_summary",
       "widget_pulse",
       "widget_cash_holders",
-      "widget_cash_outlets",
       "widget_stock",
-      "widget_control",
-      "widget_debts_summary"
+      "widget_control"
     ];
   }
   return [
+    "op_btn_kasa",
+    "op_btn_expense",
+    "op_btn_move",
+    "op_btn_buy",
+    "widget_cash_outlets",
     "widget_control",
     "widget_cash_holders",
-    "widget_cash_outlets",
     "widget_stock",
     "widget_pulse"
   ];
@@ -149,25 +157,42 @@ function openAddHomeWidgetModal() {
 
   if (available.length === 0) {
     if (typeof showAlertModal === "function") {
-      showAlertModal("Усі доступні для вашої ролі віджети вже додані на Головний екран.", "Немає прихованих віджетів");
+      showAlertModal("Усі доступні для вашої ролі віджети та кнопки вже додані на Головний екран.", "Немає прихованих віджетів");
     }
     return;
   }
 
-  const listHtml = available.map(w => `
-    <button type="button" class="hw-add-item" onclick="addHomeWidgetById('${w.id}')">
-      <div>
-        <div style="font-size:14px; font-weight:700; color:#0f172a;">${w.icon} ${w.title}</div>
-        <div style="font-size:12px; color:#64748b; margin-top:2px;">${w.desc}</div>
-      </div>
-      <span style="font-size:20px; font-weight:700; color:#16a34a; flex-shrink:0;">+</span>
-    </button>`).join("");
+  const infoWidgets = available.filter(w => w.size !== "btn1x1");
+  const btnWidgets = available.filter(w => w.size === "btn1x1");
+
+  const renderItem = (w) => {
+    const sizeBadge = w.size === "mini" ? "Міні 1×2" : (w.size === "btn1x1" ? "Кнопка 1×1" : "Стандарт 2×2");
+    return `
+      <button type="button" class="hw-add-item" onclick="addHomeWidgetById('${w.id}')">
+        <div>
+          <div style="font-size:14px; font-weight:700; color:#0f172a;">${w.icon} ${w.title} <span style="font-size:11px; font-weight:600; color:#2563eb; background:#dbeafe; padding:1px 6px; border-radius:4px; margin-left:4px;">${sizeBadge}</span></div>
+          <div style="font-size:12px; color:#64748b; margin-top:2px;">${w.desc}</div>
+        </div>
+        <span style="font-size:20px; font-weight:700; color:#16a34a; flex-shrink:0;">+</span>
+      </button>`;
+  };
+
+  let bodyHtml = `<div class="hw-add-list">`;
+  if (infoWidgets.length > 0) {
+    bodyHtml += `<div style="font-size:12px; font-weight:700; color:#475569; text-transform:uppercase; margin-top:2px;">Інформаційні віджети</div>`;
+    bodyHtml += infoWidgets.map(renderItem).join("");
+  }
+  if (btnWidgets.length > 0) {
+    bodyHtml += `<div style="font-size:12px; font-weight:700; color:#475569; text-transform:uppercase; margin-top:${infoWidgets.length > 0 ? '8px' : '2px'};">Кнопки швидких операцій (1×1)</div>`;
+    bodyHtml += btnWidgets.map(renderItem).join("");
+  }
+  bodyHtml += `</div>`;
 
   if (typeof openAppModal === "function") {
     openAppModal({
-      title: "Додати віджет на Головну",
+      title: "Додати на Головну",
       maxWidth: "460px",
-      bodyHtml: `<div class="hw-add-list">${listHtml}</div>`,
+      bodyHtml,
       buttons: [
         { text: "Закрити", type: "gray", onClick: closeAppModal }
       ]
@@ -186,7 +211,7 @@ function persistOrderFromDomGrid() {
 }
 
 /* ============================================================================
-   СТАБІЛЬНА АНІМАЦІЯ ПЕРЕТЯГУВАННЯ (БЕЗ ДЬОРГАННЯ ТА БЕЗ РУЧКИ ⠿)
+   СТАБІЛЬНА АНІМАЦІЯ ПЕРЕТЯГУВАННЯ (БЕЗ ДЬОРГАННЯ)
    ============================================================================ */
 function animateGridReorderFLIP(grid, draggedCard, mutateDomFn) {
   const cards = Array.from(grid.querySelectorAll(".home-widget-card[data-widget-id]"));
@@ -289,7 +314,6 @@ function runHomeAutoScrollLoop() {
 function updateHomeDragTargetPosition(clientX, clientY) {
   if (!homeDragState || !homeDragState.card) return;
 
-  // Захист від «дьоргання» (debounce 260 мс поки триває плавна анімація роз'їжджання карток)
   const now = Date.now();
   if (now - homeLastSwapTime < 260) return;
 
@@ -306,10 +330,8 @@ function updateHomeDragTargetPosition(clientX, clientY) {
     if (target === draggingCard) continue;
 
     const rect = target.getBoundingClientRect();
-    // Перевіряємо попадання саме в центральну зону цільової картки (25% відступ від країв),
-    // щоб на межі двох карток вони не стрибали туди-сюди
-    const marginX = rect.width * 0.22;
-    const marginY = rect.height * 0.25;
+    const marginX = rect.width * 0.20;
+    const marginY = rect.height * 0.22;
     const inCenterX = clientX >= (rect.left + marginX) && clientX <= (rect.right - marginX);
     const inCenterY = clientY >= (rect.top + marginY) && clientY <= (rect.bottom - marginY);
 
@@ -360,7 +382,7 @@ function cleanupHomeDragVisuals() {
 /* ============================================================================
    СЕНСОРНІ ПОДІЇ (ТЕЛЕФОН):
    - Свайп вгору/вниз у режимі редагування = плавна прокрутка сторінки
-   - Утримання пальця (~260 мс) у будь-якому місці віджета = старт перетягування
+   - Утримання пальця (~260 мс) = старт перетягування
    ============================================================================ */
 function handleHomeTouchStart(e) {
   const tabHome = document.getElementById("tabHome");
@@ -376,7 +398,6 @@ function handleHomeTouchStart(e) {
   const startY = touch.clientY;
   const touchId = touch.identifier;
 
-  // Якщо режим редагування ще не увімкнений: довге утримання (~550 мс) вмикає його
   if (!homeEditMode) {
     if (homeLongPressTimer) clearTimeout(homeLongPressTimer);
     homeLongPressTimer = setTimeout(() => {
@@ -405,9 +426,6 @@ function handleHomeTouchStart(e) {
     return;
   }
 
-  // Якщо режим редагування УВІМКНЕНИЙ:
-  // Чекаємо 260 мс. Якщо за цей час палець почав рухатись (свайп), таймер скасовується і браузер спокійно скролить сторінку!
-  // Якщо палець утримується на місці 260 мс — віджет відривається і починається перетягування!
   if (homeDragStartTimer) clearTimeout(homeDragStartTimer);
   homeDragStartTimer = setTimeout(() => {
     homeDragStartTimer = null;
@@ -451,7 +469,6 @@ function handleHomeTouchMove(e) {
   const t = Array.from(e.touches || []).find(item => item.identifier === homeDragState.pointerId);
   if (!t) return;
 
-  // Коли картка вже захоплена — блокуємо скрол сторінки і плавно ведемо картку за пальцем
   e.preventDefault();
   homeDragState.lastClientX = t.clientX;
   homeDragState.lastClientY = t.clientY;
@@ -464,7 +481,7 @@ function handleHomeTouchMove(e) {
   updateHomeDragTargetPosition(t.clientX, t.clientY);
 }
 
-function handleHomeTouchEnd(e) {
+function handleHomeTouchEnd() {
   if (!homeDragState || !homeDragState.isTouch) return;
   cleanupHomeDragVisuals();
   persistOrderFromDomGrid();
@@ -509,7 +526,6 @@ function handleHomeMouseDown(e) {
     return;
   }
 
-  // На ПК у режимі редагування клік по будь-якому місцю картки одразу дозволяє тягнути
   e.preventDefault();
   startHomeCardDrag(card, 1, startX, startY, false);
 }
@@ -538,13 +554,11 @@ function bindHomeInteractiveEventsOnce() {
   if (homeEventsBound) return;
   homeEventsBound = true;
 
-  // Сенсорні події для смартфона/планшета
   document.addEventListener("touchstart", handleHomeTouchStart, { passive: true });
   document.addEventListener("touchmove", handleHomeTouchMove, { passive: false });
   document.addEventListener("touchend", handleHomeTouchEnd, { passive: true });
   document.addEventListener("touchcancel", handleHomeTouchEnd, { passive: true });
 
-  // Події миші для ПК
   document.addEventListener("mousedown", handleHomeMouseDown);
   document.addEventListener("mousemove", handleHomeMouseMove);
   document.addEventListener("mouseup", handleHomeMouseUp);
@@ -573,21 +587,16 @@ function renderDashboard() {
   const hiddenCount = allowedWidgets.filter(w => !activeIds.includes(w.id)).length;
   const metrics = typeof computeHomeMetrics === "function" ? computeHomeMetrics() : null;
 
+  // Мінімалістичний дизайн: у звичайному режимі верхньої смужки немає взагалі
   let headerBarHtml = "";
   if (homeEditMode) {
     headerBarHtml = `
       <div class="home-dash-header">
         <div class="home-edit-toolbar">
           <button type="button" class="home-edit-add-btn" onclick="openAddHomeWidgetModal()" ${hiddenCount === 0 ? "disabled" : ""}>+ Додати${hiddenCount > 0 ? ` (${hiddenCount})` : ""}</button>
-          <span class="home-edit-toolbar-title">Затисніть віджет і перетягуйте</span>
+          <span class="home-edit-toolbar-title">Затисніть і перетягуйте</span>
           <button type="button" class="home-edit-done-btn" onclick="exitHomeEditModeAndSave()">Готово</button>
         </div>
-      </div>`;
-  } else {
-    headerBarHtml = `
-      <div class="home-dash-header">
-        <span class="home-dash-hint">Утримуйте картку, щоб змінити порядок</span>
-        <button type="button" class="home-edit-gear-btn" onclick="enterHomeEditMode()">⚙ Налаштувати</button>
       </div>`;
   }
 
@@ -595,19 +604,25 @@ function renderDashboard() {
   if (activeIds.length === 0 || !metrics) {
     cardsHtml = `
       <div class="card" style="text-align:center; padding:24px 16px;">
-        <div style="font-size:15px; font-weight:700; color:#334155; margin-bottom:6px;">На Головній сторінці зараз немає віджетів</div>
-        <div style="font-size:13px; color:#64748b; margin-bottom:12px;">Натисніть кнопку нижче, щоб обрати потрібні показники.</div>
+        <div style="font-size:15px; font-weight:700; color:#334155; margin-bottom:6px;">На Головній сторінці немає віджетів</div>
         <button type="button" class="btn btn-blue" onclick="enterHomeEditMode(); openAddHomeWidgetModal();">+ Додати віджети</button>
       </div>`;
   } else {
     const items = activeIds.map(id => {
+      const def = typeof getHomeWidgetDefById === "function" ? getHomeWidgetDefById(id) : null;
       const inner = typeof buildSingleWidgetInnerHtml === "function" ? buildSingleWidgetInnerHtml(id, metrics) : "";
-      if (!inner) return "";
+      if (!inner || !def) return "";
+
+      const sizeCls = def.size === "mini"
+        ? "hw-size-mini"
+        : (def.size === "btn1x1" ? "hw-size-btn1x1" : "hw-size-standard");
+
       const removeBtn = homeEditMode
-        ? `<button type="button" class="hw-remove-btn" title="Прибрати віджет" onclick="removeHomeWidget('${id}', event)">−</button>`
+        ? `<button type="button" class="hw-remove-btn" title="Прибрати" onclick="removeHomeWidget('${id}', event)">−</button>`
         : "";
+
       return `
-        <div class="home-widget-card" data-widget-id="${id}">
+        <div class="home-widget-card ${sizeCls}" data-widget-id="${id}">
           ${removeBtn}
           ${inner}
         </div>`;
@@ -617,7 +632,6 @@ function renderDashboard() {
   }
 
   tabHome.innerHTML = `
-    ${typeof getOpButtonsHtml === "function" ? getOpButtonsHtml("home") : ""}
     ${headerBarHtml}
     ${cardsHtml}`;
 }

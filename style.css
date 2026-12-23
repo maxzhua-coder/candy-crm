@@ -533,7 +533,7 @@ tr.draft.jo-new-flash {
 }
 
 /* ============================================================================
-   ЕТАП 6: ГОЛОВНА СТОРІНКА — ІНТЕРАКТИВНІ ВІДЖЕТИ У СТИЛІ IPHONE (IOS)
+   ЕТАП 6: ГОЛОВНА СТОРІНКА — МІНІМАЛІСТИЧНІ ВІДЖЕТИ (2×2, 1×2, 1×1)
    ============================================================================ */
 .home-dash-header {
   display: flex;
@@ -541,30 +541,6 @@ tr.draft.jo-new-flash {
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 10px;
-  min-height: 34px;
-}
-.home-dash-hint {
-  font-size: 12px;
-  color: #64748b;
-  line-height: 1.3;
-}
-.home-edit-gear-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 11px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #334155;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  cursor: pointer;
-  margin-left: auto;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-.home-edit-gear-btn:hover {
-  background: #f8fafc;
 }
 .home-edit-toolbar {
   display: flex;
@@ -620,23 +596,48 @@ tr.draft.jo-new-flash {
 
 .home-widgets-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: minmax(76px, auto);
+  grid-auto-flow: dense;
+  gap: 11px;
   align-items: stretch;
   margin-bottom: 16px;
 }
+@media (max-width: 960px) {
+  .home-widgets-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 @media (max-width: 680px) {
   .home-widgets-grid {
-    grid-template-columns: 1fr;
-    gap: 11px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(74px, auto);
+    gap: 10px;
   }
+}
+
+.home-widget-card.hw-size-standard {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+.home-widget-card.hw-size-mini {
+  grid-column: span 1;
+  grid-row: span 2;
+}
+.home-widget-card.hw-size-btn1x1 {
+  grid-column: span 1;
+  grid-row: span 1;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 .home-widget-card {
   position: relative;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  border-radius: 13px;
   padding: 13px 14px;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
   display: flex;
@@ -645,6 +646,41 @@ tr.draft.jo-new-flash {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+}
+.home-widget-card.hw-size-mini {
+  padding: 11px 10px;
+}
+
+.hw-op-btn-inner {
+  width: 100%;
+  height: 100%;
+  min-height: 74px;
+  border-radius: 13px;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 6px;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.hw-op-btn-inner:active {
+  transform: scale(0.96);
+  filter: brightness(0.94);
+}
+.hw-op-btn-icon {
+  font-size: 22px;
+  line-height: 1.1;
+}
+.hw-op-btn-label {
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.15;
+  letter-spacing: 0.1px;
 }
 
 .hw-header {
@@ -656,6 +692,10 @@ tr.draft.jo-new-flash {
   padding-bottom: 7px;
   border-bottom: 1px solid #f1f5f9;
 }
+.hw-header-mini {
+  margin-bottom: 7px;
+  padding-bottom: 5px;
+}
 .hw-title {
   font-size: 13.5px;
   font-weight: 700;
@@ -663,6 +703,9 @@ tr.draft.jo-new-flash {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.hw-header-mini .hw-title {
+  font-size: 12.5px;
 }
 .hw-badge {
   font-size: 11.5px;
@@ -687,6 +730,34 @@ tr.draft.jo-new-flash {
   font-size: 13.5px;
   line-height: 1.3;
   color: #334155;
+}
+.hw-mini-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.25;
+  color: #334155;
+}
+.hw-mini-lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hw-mini-val {
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+}
+.hw-mini-block {
+  padding: 4px 5px !important;
+  border: 1px solid #f1f5f9;
+}
+.hw-mini-big {
+  font-size: 14px;
+  font-weight: 800;
+  margin-top: 1px;
 }
 .hw-row-left {
   display: flex;
@@ -718,10 +789,15 @@ tr.draft.jo-new-flash {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   font-size: 14px;
   font-weight: 700;
   color: #0f172a;
+}
+.hw-footer-mini {
+  margin-top: 6px;
+  padding-top: 6px;
+  font-size: 12.5px;
 }
 .hw-clickable-block {
   cursor: pointer;
@@ -761,7 +837,6 @@ tr.draft.jo-new-flash {
   border: 1px solid #fde047;
 }
 
-/* Анімація погойдування (iPhone jiggle) у режимі редагування */
 @keyframes widgetJiggleA {
   0%, 100% { transform: rotate(-0.45deg); }
   50% { transform: rotate(0.45deg); }
@@ -771,12 +846,12 @@ tr.draft.jo-new-flash {
   50% { transform: rotate(-0.45deg); }
 }
 
-/* У режимі редагування свайп пальцем вільно прогортає сторінку (touch-action: pan-y),
-   а утримання ~0.26 сек піднімає віджет і вмикає плавне перетягування */
 .home-widgets-grid.is-edit-mode .home-widget-card {
   cursor: grab;
-  border-color: #93c5fd;
   touch-action: pan-y;
+}
+.home-widgets-grid.is-edit-mode .home-widget-card:not(.hw-size-btn1x1) {
+  border-color: #93c5fd;
 }
 .home-widgets-grid.is-edit-mode:not(.is-dragging-active) .home-widget-card:nth-child(odd) {
   animation: widgetJiggleA 0.36s ease-in-out infinite;
@@ -784,11 +859,11 @@ tr.draft.jo-new-flash {
 .home-widgets-grid.is-edit-mode:not(.is-dragging-active) .home-widget-card:nth-child(even) {
   animation: widgetJiggleB 0.38s ease-in-out infinite;
 }
-.home-widgets-grid.is-edit-mode .hw-clickable-block {
+.home-widgets-grid.is-edit-mode .hw-clickable-block,
+.home-widgets-grid.is-edit-mode .hw-op-btn-inner {
   pointer-events: none;
 }
 
-/* Пунктирне місце посадки (placeholder) у сітці, поки картка летить за пальцем */
 .home-widget-card.is-placeholder {
   animation: none !important;
   opacity: 0.25 !important;
@@ -797,7 +872,6 @@ tr.draft.jo-new-flash {
   box-shadow: none !important;
 }
 
-/* Летюча копія картки, яка плавно їздить за пальцем або курсором */
 .hw-drag-ghost {
   position: fixed !important;
   margin: 0 !important;
@@ -806,12 +880,13 @@ tr.draft.jo-new-flash {
   animation: none !important;
   transform: scale(1.03) rotate(1deg) !important;
   box-shadow: 0 18px 36px rgba(15, 23, 42, 0.26) !important;
-  border: 2px solid #2563eb !important;
-  background: #ffffff !important;
   opacity: 0.96 !important;
 }
+.hw-drag-ghost:not(.hw-size-btn1x1) {
+  border: 2px solid #2563eb !important;
+  background: #ffffff !important;
+}
 
-/* Кругла кнопка видалення «−» у верхньому лівому кутку віджета */
 .hw-remove-btn {
   position: absolute;
   top: -8px;
