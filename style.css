@@ -54,7 +54,7 @@ tr.deleted { background: #fee2e2; color: #991b1b; }
   background: #ffffff;
 }
 
-/* Швидкий календар в 1 тап для телефону (фіксований по центру екрана, 6 тижнів без стрибків) */
+/* Швидкий календар в 1 тап на смартфоні (фіксований по центру екрана, 6 тижнів без стрибків) */
 .mob-dp-backdrop {
   position: fixed;
   inset: 0;
@@ -453,7 +453,7 @@ table.jo-fixed-table td.jo-comm-cell {
 .tbl-compact td.jo-actions-cell,
 .jo-actions-cell {
   padding-left: 3px !important;
-  padding-right: 18px !important;
+  padding-right: 5px !important;
   text-align: left !important;
 }
 .jo-actions-wrap {

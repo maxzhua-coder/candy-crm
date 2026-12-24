@@ -329,7 +329,7 @@ function renderJournal() {
 
   const wProfile = typeof getJoColWidthsForDevice === "function"
     ? getJoColWidthsForDevice(isMob)
-    : { date: 94, op: 135, tt1: 90, tt2: 90, resp: 90, sum: 95, seller: 90, supplier: 90, goods: 95, comment: 220, actions: 108 };
+    : { date: 94, op: 135, tt1: 90, tt2: 90, resp: 90, sum: 95, seller: 90, supplier: 90, goods: 95, comment: 220, actions: 92 };
 
   let totalTableWidth = 0;
   const colTags = activeDefs.map(c => {
@@ -338,7 +338,7 @@ function renderJournal() {
     return `<col style="width:${w}px;">`;
   });
   if (isAdmin) {
-    const actW = Math.max(108, wProfile.actions || 108);
+    const actW = Math.max(92, wProfile.actions || 92);
     totalTableWidth += actW;
     colTags.push(`<col style="width:${actW}px;">`);
   }

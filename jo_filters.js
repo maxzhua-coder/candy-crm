@@ -12,7 +12,7 @@ const DEFAULT_JO_COL_WIDTHS = {
     supplier: 90,
     goods: 95,
     comment: 220,
-    actions: 108
+    actions: 92
   },
   mob: {
     date: 90,
@@ -25,7 +25,7 @@ const DEFAULT_JO_COL_WIDTHS = {
     supplier: 80,
     goods: 95,
     comment: 180,
-    actions: 108
+    actions: 92
   }
 };
 
@@ -42,7 +42,7 @@ function getJoColWidthsForDevice(isMob) {
       });
     }
   } catch (e) {}
-  if (res.actions < 108) res.actions = 108;
+  if (res.actions < 92) res.actions = 92;
   return res;
 }
 
