@@ -5,6 +5,7 @@ let joTouchStartX = 0;
 let joTouchStartY = 0;
 let joCurrentStatusFilter = "all";
 let joStatusMenuOpen = false;
+let joStatusMenuCoords = null;
 
 const JO_COL_ALIGN = {
   date: "center",
@@ -34,12 +35,26 @@ function toggleJoStatusMenu(ev) {
     ev.preventDefault();
   }
   joStatusMenuOpen = !joStatusMenuOpen;
+  if (joStatusMenuOpen && ev && ev.currentTarget && ev.currentTarget.getBoundingClientRect) {
+    const rect = ev.currentTarget.getBoundingClientRect();
+    const menuW = 205;
+    let leftPos = rect.left + rect.width / 2 - menuW / 2;
+    if (leftPos < 8) leftPos = 8;
+    if (leftPos + menuW > window.innerWidth - 8) leftPos = Math.max(8, window.innerWidth - menuW - 8);
+    joStatusMenuCoords = {
+      top: Math.round(rect.bottom + 4),
+      left: Math.round(leftPos)
+    };
+  } else {
+    joStatusMenuCoords = null;
+  }
   renderJournal();
 }
 
 function selectJoStatusFilter(newVal) {
   joCurrentStatusFilter = newVal || "all";
   joStatusMenuOpen = false;
+  joStatusMenuCoords = null;
   if (typeof isMobileDraftsView !== "undefined" && newVal !== "draft") {
     isMobileDraftsView = false;
   }
@@ -48,9 +63,10 @@ function selectJoStatusFilter(newVal) {
 
 document.addEventListener("click", (e) => {
   if (joStatusMenuOpen) {
-    const wrap = e.target && e.target.closest ? e.target.closest(".jo-status-menu-wrap") : null;
+    const wrap = e.target && e.target.closest ? e.target.closest(".jo-status-menu-wrap, .jo-status-dropdown") : null;
     if (!wrap) {
       joStatusMenuOpen = false;
+      joStatusMenuCoords = null;
       renderJournal();
     }
   }
@@ -473,8 +489,11 @@ function renderJournal() {
   const statusBtnStyle = isStatusFiltered
     ? "background:#dbeafe; color:#1d4ed8; border:1px solid #93c5fd;"
     : "";
+  const dropdownPosStyle = joStatusMenuCoords
+    ? `top:${joStatusMenuCoords.top}px; left:${joStatusMenuCoords.left}px; transform:none;`
+    : "";
   const statusDropdownHtml = joStatusMenuOpen
-    ? `<div class="jo-status-dropdown" onclick="event.stopPropagation()">
+    ? `<div class="jo-status-dropdown" style="${dropdownPosStyle}" onclick="event.stopPropagation()">
         ${statusOpts.map(o => `<button type="button" class="jo-status-opt${o.val === st ? " is-active" : ""}" onclick="selectJoStatusFilter('${o.val}')"><span>${o.label}</span>${o.val === st ? "<span>✓</span>" : ""}</button>`).join("")}
       </div>`
     : "";
@@ -492,8 +511,8 @@ function renderJournal() {
     ${getOpButtonsHtml('jo')}
     <div style="${outerAlign}">
       <div style="${controlsStyle}">
-        <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">З</span><input type="date" id="fDateFrom" value="${joFilters.dateFrom}" onchange="joFilters.dateFrom=this.value; renderJournal();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;"></div>
-        <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">По</span><input type="date" id="fDateTo" value="${joFilters.dateTo}" onchange="joFilters.dateTo=this.value; renderJournal();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;"></div>
+        <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">З</span><input type="date" id="fDateFrom" value="${joFilters.dateFrom}" onchange="handleSafeDateFilterInput(this, v => { joFilters.dateFrom = v; }, renderJournal)" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;"></div>
+        <div style="display:flex; align-items:center; gap:4px;"><span style="font-size:13px; color:#475569;">По</span><input type="date" id="fDateTo" value="${joFilters.dateTo}" onchange="handleSafeDateFilterInput(this, v => { joFilters.dateTo = v; }, renderJournal)" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;"></div>
         ${hasDateFilter ? `<button type="button" class="btn btn-gray jo-icon-btn" title="Скинути дати" onclick="resetJoDateFilter()">✕</button>` : ""}
         <div class="jo-status-menu-wrap">
           <button type="button" class="btn btn-gray jo-icon-btn" style="${statusBtnStyle}" title="Фільтр статусу: ${curStatusObj.label}" onclick="toggleJoStatusMenu(event)">☰</button>
@@ -503,7 +522,7 @@ function renderJournal() {
         <button type="button" class="btn btn-gray jo-icon-btn" title="Налаштування таблиці ЖО" onclick="openJoSettingsModal()">⚙</button>
         ${showPostAllBtn ? `<button type="button" class="btn btn-green" style="height:30px; padding:0 10px; font-size:13px;" onclick="postAllFilteredDrafts()">✓ Провести всі (${draftIds.length})</button>` : ""}
       </div>
-      <div style="${wrapStyle}">
+      <div class="jo-scroll-wrap" style="${wrapStyle}">
         <table class="tbl-compact jo-fixed-table" style="${tableStyle}">${trs}</table>
       </div>
     </div>`;

@@ -79,6 +79,34 @@ function toggleJoSortOrder() {
   renderJournal();
 }
 
+/* Захист для мобільного Safari (iPhone): не перемальовувати звіт під час відкритого вибору дати,
+   а оновлювати лише після закриття календаря (blur) або підтвердження значення */
+function handleSafeDateFilterInput(inp, setterFn, renderFn) {
+  if (!inp) return;
+  const val = inp.value || "";
+  if (typeof setterFn === "function") setterFn(val);
+  const isMob = typeof isMobileDevice === "function"
+    ? isMobileDevice()
+    : (window.innerWidth <= 768 || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || ""));
+
+  if (!isMob) {
+    if (typeof renderFn === "function") renderFn();
+    return;
+  }
+
+  inp.dataset.pendingRender = "1";
+  if (!inp.dataset.safeBlurBound) {
+    inp.dataset.safeBlurBound = "1";
+    inp.addEventListener("blur", () => {
+      if (inp.dataset.pendingRender === "1") {
+        inp.dataset.pendingRender = "";
+        if (typeof setterFn === "function") setterFn(inp.value || "");
+        if (typeof renderFn === "function") renderFn();
+      }
+    });
+  }
+}
+
 function getJoRawFilterVal(j, key) {
   let v = "";
   if (key === "op") {

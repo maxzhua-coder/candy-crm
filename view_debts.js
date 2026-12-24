@@ -416,11 +416,11 @@ function renderDebtsReport() {
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
           <div style="display:flex; align-items:center; gap:4px;">
             <span style="font-size:13px; color:#475569;">З</span>
-            <input type="date" value="${debtsViewState.dateFrom}" onchange="debtsViewState.dateFrom=this.value; renderDebtsReport();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;">
+            <input type="date" value="${debtsViewState.dateFrom}" onchange="handleSafeDateFilterInput(this, v => { debtsViewState.dateFrom = v; }, renderDebtsReport)" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;">
           </div>
           <div style="display:flex; align-items:center; gap:4px;">
             <span style="font-size:13px; color:#475569;">По</span>
-            <input type="date" value="${debtsViewState.dateTo}" onchange="debtsViewState.dateTo=this.value; renderDebtsReport();" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;">
+            <input type="date" value="${debtsViewState.dateTo}" onchange="handleSafeDateFilterInput(this, v => { debtsViewState.dateTo = v; }, renderDebtsReport)" style="padding:5px 8px; border-radius:6px; border:1px solid #cbd5e1;">
           </div>
           <button type="button" class="btn btn-gray" style="padding:5px 10px; font-size:13px;" onclick="toggleDebtsSortOrder()">${sortBtnText}</button>
           ${hasDateFilter ? `<button type="button" class="btn btn-red" style="padding:5px 10px; font-size:13px;" onclick="resetDebtsDateFilter()">Скинути дати</button>` : ""}

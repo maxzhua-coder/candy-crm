@@ -759,18 +759,18 @@ async function renderDailyReport() {
       <div style="${controlsStyle}">
         <div style="display:flex; align-items:center; gap:4px;">
           <span style="font-size:13px; color:#475569;">З</span>
-          <input type="date" value="${dailyViewState.dateFrom}" onchange="dailyViewState.dateFrom=this.value; renderDailyReport();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;">
+          <input type="date" value="${dailyViewState.dateFrom}" onchange="handleSafeDateFilterInput(this, v => { dailyViewState.dateFrom = v; }, renderDailyReport)" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;">
         </div>
         <div style="display:flex; align-items:center; gap:4px;">
           <span style="font-size:13px; color:#475569;">По</span>
-          <input type="date" value="${dailyViewState.dateTo}" onchange="dailyViewState.dateTo=this.value; renderDailyReport();" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;">
+          <input type="date" value="${dailyViewState.dateTo}" onchange="handleSafeDateFilterInput(this, v => { dailyViewState.dateTo = v; }, renderDailyReport)" style="padding:5px 7px; border-radius:6px; border:1px solid #cbd5e1; height:30px;">
         </div>
         ${hasDateFilter ? `<button type="button" class="btn btn-gray jo-icon-btn" title="Скинути дати" onclick="resetDailyDateFilter()">✕</button>` : ""}
         <button type="button" class="btn btn-gray jo-icon-btn" title="${sortTitle}" onclick="toggleDailySortOrder()">${sortIcon}</button>
         <button type="button" class="btn btn-gray jo-icon-btn" title="${expandAllTitle}" onclick="toggleAllDailyExpand(${!allExpanded})">${expandAllIcon}</button>
         <button type="button" class="btn btn-gray jo-icon-btn" title="Налаштування звіту «По днях»" onclick="openDailySettingsModal()">⚙</button>
       </div>
-      <div id="dailyTableScrollWrap" style="${wrapStyle}">
+      <div id="dailyTableScrollWrap" class="daily-scroll-wrap" style="${wrapStyle}">
         <table style="${tableStyle}">
           ${colGroupHtml}
           <thead>
