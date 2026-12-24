@@ -345,7 +345,7 @@ function parseArchiveCsvContent(text, fileName) {
     dayRowsBuffer.forEach((item, idx) => {
       if (idx === 0) {
         item.wallets_amount = dayWalletsVal;
-        if (Math.abs(stockDiff) > 0.5 && sumOutletsStock > 0) {
+        if (Math.abs(stockDiff) > 5 && sumOutletsStock > 0) {
           item.stock_sell_amount = +((+item.stock_sell_amount || 0) + stockDiff).toFixed(2);
         }
         if (dayTotalAssetsVal !== null) {
