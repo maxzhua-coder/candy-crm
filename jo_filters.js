@@ -79,32 +79,153 @@ function toggleJoSortOrder() {
   renderJournal();
 }
 
-/* Захист для мобільного Safari (iPhone): не перемальовувати звіт під час відкритого вибору дати,
-   а оновлювати лише після закриття календаря (blur) або підтвердження значення */
+/* Швидкий календар в 1 тап на смартфоні (одразу вибирає дату при натисканні на число без кнопки ✓) */
+const MOB_DP_MONTHS = [
+  "Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень",
+  "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"
+];
+let mobDpState = null;
+
+function closeMobileOneTapDatePicker() {
+  const el = document.getElementById("mobOneTapDatePicker");
+  if (el) el.remove();
+  mobDpState = null;
+}
+
+function renderMobileOneTapDatePicker() {
+  if (!mobDpState) return;
+  let root = document.getElementById("mobOneTapDatePicker");
+  if (!root) {
+    root = document.createElement("div");
+    root.id = "mobOneTapDatePicker";
+    root.className = "mob-dp-backdrop";
+    root.onclick = (e) => {
+      if (e.target === root) closeMobileOneTapDatePicker();
+    };
+    document.body.appendChild(root);
+  }
+
+  const { year, month, selectedIso, todayIso } = mobDpState;
+  const firstDay = new Date(year, month, 1);
+  const startOffset = (firstDay.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  let cellsHtml = "";
+  for (let i = 0; i < startOffset; i++) {
+    cellsHtml += `<div></div>`;
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const cls = [
+      "mob-dp-day",
+      iso === todayIso ? "is-today" : "",
+      iso === selectedIso ? "is-selected" : ""
+    ].filter(Boolean).join(" ");
+    cellsHtml += `<button type="button" class="${cls}" onclick="pickMobileOneTapDate('${iso}')">${d}</button>`;
+  }
+
+  root.innerHTML = `
+    <div class="mob-dp-card" onclick="event.stopPropagation()">
+      <div class="mob-dp-head">
+        <div class="mob-dp-title">${MOB_DP_MONTHS[month]} ${year} р.</div>
+        <div class="mob-dp-nav">
+          <button type="button" class="mob-dp-nav-btn" onclick="shiftMobileOneTapMonth(-1)">‹</button>
+          <button type="button" class="mob-dp-nav-btn" onclick="shiftMobileOneTapMonth(1)">›</button>
+        </div>
+      </div>
+      <div class="mob-dp-weekdays">
+        <div>ПН</div><div>ВТ</div><div>СР</div><div>ЧТ</div><div>ПТ</div><div>СБ</div><div>НД</div>
+      </div>
+      <div class="mob-dp-days">${cellsHtml}</div>
+      <div class="mob-dp-foot">
+        <button type="button" class="btn btn-gray" style="padding:7px 12px; font-size:13px;" onclick="pickMobileOneTapDate('')">Скинути</button>
+        <button type="button" class="btn btn-gray" style="padding:7px 12px; font-size:13px;" onclick="closeMobileOneTapDatePicker()">Закрити</button>
+      </div>
+    </div>`;
+}
+
+function shiftMobileOneTapMonth(delta) {
+  if (!mobDpState) return;
+  let m = mobDpState.month + delta;
+  let y = mobDpState.year;
+  if (m < 0) { m = 11; y -= 1; }
+  else if (m > 11) { m = 0; y += 1; }
+  mobDpState.month = m;
+  mobDpState.year = y;
+  renderMobileOneTapDatePicker();
+}
+
+function pickMobileOneTapDate(isoVal) {
+  if (!mobDpState) return;
+  const { setterFn, renderFn } = mobDpState;
+  closeMobileOneTapDatePicker();
+  if (typeof setterFn === "function") setterFn(isoVal || "");
+  if (typeof renderFn === "function") renderFn();
+}
+
+function openMobileOneTapDatePicker(inp, setterFn, renderFn) {
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const curVal = (inp && inp.value) ? inp.value : "";
+  const baseIso = /^\d{4}-\d{2}-\d{2}$/.test(curVal) ? curVal : todayIso;
+  const parts = baseIso.split("-");
+  mobDpState = {
+    year: +parts[0] || now.getFullYear(),
+    month: Math.max(0, Math.min(11, (+parts[1] || (now.getMonth() + 1)) - 1)),
+    selectedIso: curVal,
+    todayIso,
+    setterFn,
+    renderFn
+  };
+  renderMobileOneTapDatePicker();
+}
+
+function bindMobileOneTapDateInputs() {
+  const isMob = typeof isMobileDevice === "function"
+    ? isMobileDevice()
+    : (window.innerWidth <= 768 || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || ""));
+  if (!isMob) return;
+
+  document.querySelectorAll('input[type="date"][onchange*="handleSafeDateFilterInput"]').forEach(inp => {
+    if (inp.dataset.oneTapBound === "1") return;
+    inp.dataset.oneTapBound = "1";
+    const handlerCode = inp.getAttribute("onchange") || "";
+    inp.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      try {
+        const fn = new Function("handleSafeDateFilterInput", handlerCode);
+        fn((_el, setterFn, renderFn) => {
+          openMobileOneTapDatePicker(inp, setterFn, renderFn);
+        });
+      } catch (err) {}
+    }, { passive: false });
+    inp.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+  });
+}
+
+if (typeof document !== "undefined" && !window._mobDateTapObserver) {
+  window._mobDateTapObserver = new MutationObserver(() => {
+    bindMobileOneTapDateInputs();
+  });
+  if (document.body) {
+    window._mobDateTapObserver.observe(document.body, { childList: true, subtree: true });
+  } else {
+    document.addEventListener("DOMContentLoaded", () => {
+      bindMobileOneTapDateInputs();
+      window._mobDateTapObserver.observe(document.body, { childList: true, subtree: true });
+    });
+  }
+}
+
 function handleSafeDateFilterInput(inp, setterFn, renderFn) {
   if (!inp) return;
   const val = inp.value || "";
   if (typeof setterFn === "function") setterFn(val);
-  const isMob = typeof isMobileDevice === "function"
-    ? isMobileDevice()
-    : (window.innerWidth <= 768 || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || ""));
-
-  if (!isMob) {
-    if (typeof renderFn === "function") renderFn();
-    return;
-  }
-
-  inp.dataset.pendingRender = "1";
-  if (!inp.dataset.safeBlurBound) {
-    inp.dataset.safeBlurBound = "1";
-    inp.addEventListener("blur", () => {
-      if (inp.dataset.pendingRender === "1") {
-        inp.dataset.pendingRender = "";
-        if (typeof setterFn === "function") setterFn(inp.value || "");
-        if (typeof renderFn === "function") renderFn();
-      }
-    });
-  }
+  if (typeof renderFn === "function") renderFn();
 }
 
 function getJoRawFilterVal(j, key) {
