@@ -129,7 +129,7 @@ function openDailyArchiveDayModal(dateStr, outletName, colTitle) {
         <div style="${rowCss}"><span>Націнка:</span><b>${String(tt.markupPct).replace(".", ",")}%</b></div>
         <div style="${rowCss}"><span>ЗП продавця:</span><b>${formatDailyInt(tt.zp)} грн</b></div>
         <div style="${rowCss}"><span>Витрати дня:</span><b>${formatDailyInt(tt.expenses)} грн</b></div>
-        <div style="${rowCss}"><span>Залишок товару (кін. дня):</span><b>${formatDailyInt(tt.stockSellEnd)} грн (${stockKgStr})</b></div>
+        <div style="${rowCss}"><span>Залишок в прод. цінах:</span><b>${formatDailyInt(tt.stockSellEnd)} грн (${stockKgStr})</b></div>
         <div style="margin-top:10px; padding:10px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; display:flex; justify-content:space-between; font-size:15px;">
           <span><b>Заробіток за день:</b></span>
           <b style="color:${profColor};">${formatDailyInt(tt.profit)} грн</b>
@@ -145,6 +145,18 @@ function openDailyArchiveDayModal(dateStr, outletName, colTitle) {
   }).join("");
 
   const totCol = Math.round(dayObj.profit) < 0 ? "#dc2626" : (Math.round(dayObj.profit) > 0 ? "#16a34a" : "#0f172a");
+  const walletsRowHtml = dayObj.walletsEnd !== null && dayObj.walletsEnd !== undefined
+    ? `<div style="display:flex; justify-content:space-between; font-size:14px; margin-bottom:4px;">
+         <span>Гроші в гаманцях:</span>
+         <b>${formatDailyInt(dayObj.walletsEnd)} грн</b>
+       </div>`
+    : "";
+  const totalAssetsRowHtml = dayObj.totalAssetsEnd !== null && dayObj.totalAssetsEnd !== undefined
+    ? `<div style="display:flex; justify-content:space-between; font-size:14px; margin-bottom:6px;">
+         <span>Залишок + гроші в гаманцях:</span>
+         <b>${formatDailyInt(dayObj.totalAssetsEnd)} грн</b>
+       </div>`
+    : "";
 
   openAppModal({
     title: `Архів за ${fmtDate(dateStr)} — ${colTitle}`,
@@ -168,10 +180,12 @@ function openDailyArchiveDayModal(dateStr, outletName, colTitle) {
           <span>Витрати дня:</span>
           <b>${formatDailyInt(dayObj.expenses)} грн</b>
         </div>
-        <div style="display:flex; justify-content:space-between; font-size:14px; margin-bottom:6px;">
-          <span>Залишок товару (в прод. цінах):</span>
+        <div style="display:flex; justify-content:space-between; font-size:14px; margin-bottom:4px;">
+          <span>Залишок в прод. цінах:</span>
           <b>${formatDailyInt(dayObj.stockSellEnd)} грн</b>
         </div>
+        ${walletsRowHtml}
+        ${totalAssetsRowHtml}
         <div style="display:flex; justify-content:space-between; font-size:15px; border-top:1px solid #cbd5e1; padding-top:6px;">
           <span><b>Заробіток за день (мережа):</b></span>
           <b style="color:${totCol};">${formatDailyInt(dayObj.profit)} грн</b>

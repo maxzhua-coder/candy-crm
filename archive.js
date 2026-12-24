@@ -35,6 +35,17 @@ function parseArchiveNum(val) {
   return isNaN(n) ? 0 : n;
 }
 
+function parseArchiveNullableNum(val) {
+  if (val === null || val === undefined) return null;
+  if (typeof val === "number") return isNaN(val) ? null : val;
+  let str = String(val).replace(/\u00A0/g, "").replace(/\s+/g, "").replace(",", ".").trim();
+  if (!str || str === "-" || str === "—") return null;
+  str = str.replace(/[^0-9.\-]/g, "");
+  if (!str || str === "-" || str === ".") return null;
+  const n = parseFloat(str);
+  return isNaN(n) ? null : n;
+}
+
 function formatArchiveDateIso(dStr, fallbackYear) {
   const s = String(dStr || "").trim();
   if (!s) return "";
@@ -211,6 +222,9 @@ function parseArchiveCsvContent(text, fileName) {
       const salaryAmount = parseArchiveNum(getVal(r, "salary_amount"));
       const profitAmount = parseArchiveNum(getVal(r, "profit_amount"));
       const stockEndKg = parseArchiveNum(getVal(r, "stock_end_kg"));
+      const stockSellAmount = parseArchiveNullableNum(getVal(r, "stock_sell_amount"));
+      const walletsAmount = parseArchiveNullableNum(getVal(r, "wallets_amount"));
+      const totalAssetsAmount = parseArchiveNullableNum(getVal(r, "total_assets_amount"));
       const srcNote = String(getVal(r, "source_note") || "").trim() || noteLabel;
 
       if (markupPct === 0 && avgBuyPrice > 0 && sellPrice > 0) {
@@ -230,6 +244,9 @@ function parseArchiveCsvContent(text, fileName) {
         salary_amount: salaryAmount,
         profit_amount: profitAmount,
         stock_end_kg: stockEndKg,
+        stock_sell_amount: stockSellAmount,
+        wallets_amount: walletsAmount,
+        total_assets_amount: totalAssetsAmount,
         source_note: srcNote
       });
     }
@@ -254,6 +271,9 @@ function parseArchiveCsvContent(text, fileName) {
       const avgBuyPrice = parseArchiveNum(rBuy[6]);
       const rawExp = parseArchiveNum(rExp[2]);
       const profit = parseArchiveNum(r[7]);
+      const stockSellVal = parseArchiveNullableNum(r[11]);
+      const walletsVal = parseArchiveNullableNum(rExp[8]);
+      const totalAssetsVal = parseArchiveNullableNum(rExp[10]);
 
       if (kasa === 0 && profit === 0 && rawExp === 0) continue;
 
@@ -275,7 +295,15 @@ function parseArchiveCsvContent(text, fileName) {
       if (dIso === "2023-01-24") expAmt = +(expAmt + 4016.24).toFixed(2);
       if (dIso === "2023-04-13") expAmt = +(expAmt + 9300.0).toFixed(2);
 
-      const markupPct = avgBuyPrice > 0 ? +(((sellPrice / avgBuyPrice) - 1) * 100).toFixed(2) : 0;
+      let markupPct = parseArchiveNum(rExp[6]);
+      if (markupPct === 0 && avgBuyPrice > 0) {
+        markupPct = +(((sellPrice / avgBuyPrice) - 1) * 100).toFixed(2);
+      }
+
+      const finalStockSell = stockSellVal !== null ? stockSellVal : Math.max(0, +(stockEndKg * sellPrice).toFixed(2));
+      const finalTotalAssets = totalAssetsVal !== null
+        ? totalAssetsVal
+        : (walletsVal !== null ? +(finalStockSell + walletsVal).toFixed(2) : null);
 
       outRows.push({
         op_date: dIso,
@@ -290,6 +318,9 @@ function parseArchiveCsvContent(text, fileName) {
         salary_amount: salaryAmt,
         profit_amount: profit,
         stock_end_kg: stockEndKg,
+        stock_sell_amount: finalStockSell,
+        wallets_amount: walletsVal,
+        total_assets_amount: finalTotalAssets,
         source_note: noteLabel
       });
     }
@@ -300,6 +331,42 @@ function parseArchiveCsvContent(text, fileName) {
   let inferredYear = 2023;
   let lastMonthNum = 0;
   let curDayBuyPrice = 0;
+  let dayRowsBuffer = [];
+  let dayWalletsVal = null;
+  let dayTotalStockSellVal = null;
+  let dayTotalAssetsVal = null;
+
+  const flushDayBuffer = () => {
+    if (!dayRowsBuffer.length) return;
+    const sumOutletsStock = dayRowsBuffer.reduce((s, x) => s + (+x.stock_sell_amount || 0), 0);
+    const networkStock = dayTotalStockSellVal !== null ? dayTotalStockSellVal : sumOutletsStock;
+    const stockDiff = +(networkStock - sumOutletsStock).toFixed(2);
+
+    dayRowsBuffer.forEach((item, idx) => {
+      if (idx === 0) {
+        item.wallets_amount = dayWalletsVal;
+        if (Math.abs(stockDiff) > 0.5 && sumOutletsStock > 0) {
+          item.stock_sell_amount = +((+item.stock_sell_amount || 0) + stockDiff).toFixed(2);
+        }
+        if (dayTotalAssetsVal !== null) {
+          item.total_assets_amount = dayTotalAssetsVal;
+        } else if (dayWalletsVal !== null) {
+          item.total_assets_amount = +(networkStock + dayWalletsVal).toFixed(2);
+        } else {
+          item.total_assets_amount = null;
+        }
+      } else {
+        item.wallets_amount = null;
+        item.total_assets_amount = null;
+      }
+      outRows.push(item);
+    });
+
+    dayRowsBuffer = [];
+    dayWalletsVal = null;
+    dayTotalStockSellVal = null;
+    dayTotalAssetsVal = null;
+  };
 
   for (let i = headerIdx + 1; i < grid.length; i++) {
     const r = grid[i];
@@ -309,9 +376,11 @@ function parseArchiveCsvContent(text, fileName) {
     const col1 = (r[1] || "").trim();
 
     if (/^\d{2}\.\d{2}\.\d{4}$/.test(col0)) {
+      flushDayBuffer();
       curDateIso = formatArchiveDateIso(col0);
       curDayBuyPrice = 0;
     } else if (/^\d{2}\.\d{2}$/.test(col0)) {
+      flushDayBuffer();
       const mNum = parseInt(col0.slice(3, 5), 10);
       if (lastMonthNum === 12 && mNum === 1) {
         inferredYear += 1;
@@ -322,7 +391,29 @@ function parseArchiveCsvContent(text, fileName) {
     }
 
     if (!curDateIso) continue;
-    if (col1.toLowerCase() === "итого") continue;
+
+    if (col1.toLowerCase() === "итого") {
+      if (formatType === "fmt2023") {
+        const w = parseArchiveNullableNum(r[19]);
+        if (w !== null) dayWalletsVal = w;
+        const st = parseArchiveNullableNum(r[21]);
+        if (st !== null) dayTotalStockSellVal = st;
+      } else if (formatType === "fmt2024") {
+        const w = parseArchiveNullableNum(r[16]);
+        if (w !== null) dayWalletsVal = w;
+        const st = parseArchiveNullableNum(r[18]);
+        if (st !== null) dayTotalStockSellVal = st;
+      } else if (formatType === "fmt2025") {
+        const w = parseArchiveNullableNum(r[16]);
+        if (w !== null) dayWalletsVal = w;
+        const st = parseArchiveNullableNum(r[20]);
+        if (st !== null) dayTotalStockSellVal = st;
+        const totAst = parseArchiveNullableNum(r[21]);
+        if (totAst !== null) dayTotalAssetsVal = totAst;
+      }
+      flushDayBuffer();
+      continue;
+    }
 
     const outletName = normalizeArchiveOutletName(col1);
     if (!outletName) continue;
@@ -336,6 +427,7 @@ function parseArchiveCsvContent(text, fileName) {
     let soldKg = 0;
     let stockEndKg = 0;
     let profit = 0;
+    let stockSellVal = null;
 
     if (formatType === "fmt2023") {
       avgBuyPrice = parseArchiveNum(r[7]);
@@ -348,6 +440,9 @@ function parseArchiveCsvContent(text, fileName) {
       stockEndKg = parseArchiveNum(r[16]);
       profit = parseArchiveNum(r[17]);
       const otherExp = parseArchiveNum(r[18]);
+      const wRow = parseArchiveNullableNum(r[19]);
+      if (wRow !== null && dayWalletsVal === null) dayWalletsVal = wRow;
+      stockSellVal = parseArchiveNullableNum(r[21]);
 
       let fixedNorm = 0;
       if (outletName === "Житній1") fixedNorm = curDateIso >= "2023-11-13" ? 220.56 : 150.0;
@@ -365,6 +460,9 @@ function parseArchiveCsvContent(text, fileName) {
       soldKg = parseArchiveNum(r[13]);
       stockEndKg = parseArchiveNum(r[14]);
       profit = parseArchiveNum(r[15]);
+      const wRow = parseArchiveNullableNum(r[16]);
+      if (wRow !== null && dayWalletsVal === null) dayWalletsVal = wRow;
+      stockSellVal = parseArchiveNullableNum(r[18]);
     } else if (formatType === "fmt2025") {
       avgBuyPrice = parseArchiveNum(r[5]);
       markupPct = parseArchiveNum(r[6]);
@@ -374,7 +472,12 @@ function parseArchiveCsvContent(text, fileName) {
       sellPrice = parseArchiveNum(r[13]);
       soldKg = parseArchiveNum(r[14]);
       profit = parseArchiveNum(r[15]);
+      const wRow = parseArchiveNullableNum(r[16]);
+      if (wRow !== null && dayWalletsVal === null) dayWalletsVal = wRow;
       stockEndKg = parseArchiveNum(r[17]);
+      stockSellVal = parseArchiveNullableNum(r[20]);
+      const totRow = parseArchiveNullableNum(r[21]);
+      if (totRow !== null && dayTotalAssetsVal === null) dayTotalAssetsVal = totRow;
     }
 
     if (avgBuyPrice > 0) {
@@ -392,7 +495,11 @@ function parseArchiveCsvContent(text, fileName) {
       if (expAmt < 0) expAmt = 0;
     }
 
-    outRows.push({
+    const finalStockSell = stockSellVal !== null
+      ? stockSellVal
+      : Math.max(0, +(stockEndKg * sellPrice).toFixed(2));
+
+    dayRowsBuffer.push({
       op_date: curDateIso,
       outlet_name: outletName,
       amount_cash: kasa,
@@ -405,10 +512,14 @@ function parseArchiveCsvContent(text, fileName) {
       salary_amount: salaryAmt,
       profit_amount: profit,
       stock_end_kg: stockEndKg,
+      stock_sell_amount: finalStockSell,
+      wallets_amount: null,
+      total_assets_amount: null,
       source_note: noteLabel
     });
   }
 
+  flushDayBuffer();
   return outRows;
 }
 
@@ -477,6 +588,8 @@ function renderArchiveImportTab() {
                 <th style="text-align:right;">ЗП</th>
                 <th style="text-align:right;">Витрати</th>
                 <th style="text-align:right;">Заробіток</th>
+                <th style="text-align:right;">Залишок (прод.)</th>
+                <th style="text-align:right;">Гроші в гаманцях</th>
               </tr>
             </thead>
             <tbody>
@@ -489,6 +602,8 @@ function renderArchiveImportTab() {
                   <td style="text-align:right;">${formatDailyInt(r.salary_amount)}</td>
                   <td style="text-align:right;">${formatDailyInt(r.expenses_amount)}</td>
                   <td style="text-align:right; font-weight:700;">${formatDailyInt(r.profit_amount)}</td>
+                  <td style="text-align:right;">${r.stock_sell_amount !== null && r.stock_sell_amount !== undefined ? formatDailyInt(r.stock_sell_amount) : "—"}</td>
+                  <td style="text-align:right;">${r.wallets_amount !== null && r.wallets_amount !== undefined ? formatDailyInt(r.wallets_amount) : "—"}</td>
                 </tr>
               `).join("")}
             </tbody>
@@ -529,8 +644,11 @@ function renderArchiveImportTab() {
               <tr><td><b>I</b></td><td><code>expenses_amount</code></td><td>Очищені витрати точки за день (без виведення коштів та оплат постачальникам), грн</td></tr>
               <tr><td><b>J</b></td><td><code>salary_amount</code></td><td>Нарахована зарплата продавця за день, грн</td></tr>
               <tr><td><b>K</b></td><td><code>profit_amount</code></td><td>Чистий заробіток точки за день, грн</td></tr>
-              <tr><td><b>L</b></td><td><code>stock_end_kg</code></td><td>Залишок товару на точці на кінець дня, кг</td></tr>
-              <tr><td><b>M</b></td><td><code>source_note</code></td><td>Примітка (назва вихідного файлу)</td></tr>
+              <tr><td><b>L</b></td><td><code>stock_end_kg</code></td><td>Залишок вагового товару на точці на кінець дня, кг</td></tr>
+              <tr><td><b>M</b></td><td><code>stock_sell_amount</code></td><td>Загальний залишок товару (разом зі штучним) у продажних цінах, грн</td></tr>
+              <tr><td><b>N</b></td><td><code>wallets_amount</code></td><td>Гроші в гаманцях на кінець дня (заповнюється в першому рядку дня), грн</td></tr>
+              <tr><td><b>O</b></td><td><code>total_assets_amount</code></td><td>Залишок товару + гроші в гаманцях на кінець дня, грн</td></tr>
+              <tr><td><b>P</b></td><td><code>source_note</code></td><td>Примітка (назва вихідного файлу)</td></tr>
             </tbody>
           </table>
         </div>
@@ -673,6 +791,9 @@ function exportCleanArchiveCsv() {
     "salary_amount",
     "profit_amount",
     "stock_end_kg",
+    "stock_sell_amount",
+    "wallets_amount",
+    "total_assets_amount",
     "source_note"
   ];
 

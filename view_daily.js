@@ -77,7 +77,10 @@ function buildArchiveDayRows(archiveRows, activeOutletsList, startDateStr) {
     let totalExp = 0;
     let totalProfit = 0;
     let totalStockSell = 0;
-    let totalStockBuy = 0;
+    let walletsVal = null;
+    let totalAssetsVal = null;
+    let weightedMarkupSum = 0;
+    let weightedKasaSum = 0;
 
     const perOutlet = items.map(r => {
       const kasa = (+r.amount_cash || 0) + (+r.amount_cashless || 0);
@@ -87,20 +90,34 @@ function buildArchiveDayRows(archiveRows, activeOutletsList, startDateStr) {
       const stockKg = +r.stock_end_kg || 0;
       const sellPrice = +r.sell_price || 0;
       const avgBuy = +r.avg_buy_price || 0;
-      const stockSell = Math.max(0, stockKg * sellPrice);
-      const stockBuy = Math.max(0, stockKg * avgBuy);
+      const mPct = +r.markup_pct || 0;
+
+      const stockSell = (r.stock_sell_amount !== null && r.stock_sell_amount !== undefined)
+        ? (+r.stock_sell_amount || 0)
+        : Math.max(0, stockKg * sellPrice);
+
+      if (r.wallets_amount !== null && r.wallets_amount !== undefined && walletsVal === null) {
+        walletsVal = +r.wallets_amount;
+      }
+      if (r.total_assets_amount !== null && r.total_assets_amount !== undefined && totalAssetsVal === null) {
+        totalAssetsVal = +r.total_assets_amount;
+      }
 
       totalKasa += kasa;
       totalZp += zp;
       totalExp += exp;
       totalProfit += prof;
       totalStockSell += stockSell;
-      totalStockBuy += stockBuy;
+
+      if (kasa > 0 && mPct > 0) {
+        weightedMarkupSum += kasa * mPct;
+        weightedKasaSum += kasa;
+      }
 
       return {
         name: r.outlet_name,
         isArchive: true,
-        markupPct: +r.markup_pct || 0,
+        markupPct: mPct,
         kasa: kasa,
         zp: zp,
         expenses: exp,
@@ -115,14 +132,18 @@ function buildArchiveDayRows(archiveRows, activeOutletsList, startDateStr) {
     });
 
     let avgMarkupPct = 0;
-    if (totalStockBuy > 0.004 && totalStockSell > 0.004) {
-      avgMarkupPct = +(((totalStockSell / totalStockBuy) - 1) * 100).toFixed(1);
+    if (weightedKasaSum > 0) {
+      avgMarkupPct = +(weightedMarkupSum / weightedKasaSum).toFixed(1);
     } else if (perOutlet.length > 0) {
       const validM = perOutlet.filter(x => x.markupPct > 0);
       if (validM.length > 0) {
         avgMarkupPct = +(validM.reduce((s, x) => s + x.markupPct, 0) / validM.length).toFixed(1);
       }
     }
+
+    const finalTotalAssets = totalAssetsVal !== null
+      ? totalAssetsVal
+      : (walletsVal !== null ? +(totalStockSell + walletsVal).toFixed(2) : null);
 
     res.push({
       date: dStr,
@@ -134,8 +155,8 @@ function buildArchiveDayRows(archiveRows, activeOutletsList, startDateStr) {
       generalExpenses: 0,
       profit: totalProfit,
       stockSellEnd: totalStockSell,
-      walletsEnd: null,
-      totalAssetsEnd: null,
+      walletsEnd: walletsVal,
+      totalAssetsEnd: finalTotalAssets,
       perOutlet: perOutlet
     });
   });
@@ -647,8 +668,9 @@ async function renderDailyReport() {
 
         if (c.key === "wallets" || c.key === "totalAssets") {
           const spanCls = isExp ? " daily-span-cell" : "";
-          const alignStyle = isArch ? "text-align:center; color:#94a3b8;" : "";
-          return `<td rowspan="${rowSpanCount}" class="${spanCls}${clickCls}" style="${tdNum} ${alignStyle} vertical-align:middle;" ${clickAttr} ${hintTitle}>${getCellValForDay(day, c.key)}</td>`;
+          const valRaw = c.key === "wallets" ? day.walletsEnd : day.totalAssetsEnd;
+          const emptyStyle = valRaw === null ? "text-align:center; color:#94a3b8;" : "";
+          return `<td rowspan="${rowSpanCount}" class="${spanCls}${clickCls}" style="${tdNum} ${emptyStyle} vertical-align:middle;" ${clickAttr} ${hintTitle}>${getCellValForDay(day, c.key)}</td>`;
         }
         if (c.key === "profit") {
           const pColor = isArch
@@ -748,7 +770,7 @@ async function renderDailyReport() {
 
   const wrapStyle = isMob
     ? "overflow:auto; max-height:calc(100vh - 200px); border:1px solid #000; border-radius:8px; width:100%;"
-    : "display:inline-block; max-width:100%; overflow:auto; max-height:calc(100vh - 200px); border:1px solid #000; border-radius:8px;";
+    : "display:inline-block; max-width:none; overflow-x:hidden; overflow-y:auto; max-height:calc(100vh - 200px); border:1px solid #000; border-radius:8px;";
 
   const tableStyle = isMob
     ? `width:${tableTotalW}px; min-width:${tableTotalW}px; margin:0; border-collapse:collapse; table-layout:fixed;`
