@@ -483,10 +483,9 @@ function renderJournal() {
   const controlsStyle = isMob
     ? "margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; width:100%;"
     : "margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:center;";
-  const pcWrapWidth = totalTableWidth + 20;
   const wrapStyle = isMob
     ? "overflow:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px; width:100%;"
-    : `display:block; width:${pcWrapWidth}px; max-width:100%; overflow-x:auto; overflow-y:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;`;
+    : "display:inline-block; max-width:none; overflow-x:hidden; overflow-y:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;";
   const tableStyle = `width:${totalTableWidth}px !important; min-width:${totalTableWidth}px; margin:0; border-collapse:collapse;`;
 
   document.getElementById("tabJournal").innerHTML = `
