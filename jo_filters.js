@@ -79,7 +79,7 @@ function toggleJoSortOrder() {
   renderJournal();
 }
 
-/* Швидкий календар в 1 тап на смартфоні (одразу вибирає дату при натисканні на число без кнопки ✓) */
+/* Швидкий календар в 1 тап на смартфоні (фіксовані 6 рядків тижнів, щоб не скакав при перемиканні) */
 const MOB_DP_MONTHS = [
   "Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень",
   "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"
@@ -112,7 +112,7 @@ function renderMobileOneTapDatePicker() {
 
   let cellsHtml = "";
   for (let i = 0; i < startOffset; i++) {
-    cellsHtml += `<div></div>`;
+    cellsHtml += `<div class="mob-dp-empty"></div>`;
   }
   for (let d = 1; d <= daysInMonth; d++) {
     const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
@@ -122,6 +122,10 @@ function renderMobileOneTapDatePicker() {
       iso === selectedIso ? "is-selected" : ""
     ].filter(Boolean).join(" ");
     cellsHtml += `<button type="button" class="${cls}" onclick="pickMobileOneTapDate('${iso}')">${d}</button>`;
+  }
+  const totalRendered = startOffset + daysInMonth;
+  for (let k = totalRendered; k < 42; k++) {
+    cellsHtml += `<div class="mob-dp-empty"></div>`;
   }
 
   root.innerHTML = `
@@ -138,8 +142,8 @@ function renderMobileOneTapDatePicker() {
       </div>
       <div class="mob-dp-days">${cellsHtml}</div>
       <div class="mob-dp-foot">
-        <button type="button" class="btn btn-gray" style="padding:7px 12px; font-size:13px;" onclick="pickMobileOneTapDate('')">Скинути</button>
-        <button type="button" class="btn btn-gray" style="padding:7px 12px; font-size:13px;" onclick="closeMobileOneTapDatePicker()">Закрити</button>
+        <button type="button" class="btn btn-gray" style="padding:8px 14px; font-size:13.5px;" onclick="pickMobileOneTapDate('')">Скинути</button>
+        <button type="button" class="btn btn-gray" style="padding:8px 14px; font-size:13.5px;" onclick="closeMobileOneTapDatePicker()">Закрити</button>
       </div>
     </div>`;
 }
