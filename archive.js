@@ -340,14 +340,10 @@ function parseArchiveCsvContent(text, fileName) {
     if (!dayRowsBuffer.length) return;
     const sumOutletsStock = dayRowsBuffer.reduce((s, x) => s + (+x.stock_sell_amount || 0), 0);
     const networkStock = dayTotalStockSellVal !== null ? dayTotalStockSellVal : sumOutletsStock;
-    const stockDiff = +(networkStock - sumOutletsStock).toFixed(2);
 
     dayRowsBuffer.forEach((item, idx) => {
       if (idx === 0) {
         item.wallets_amount = dayWalletsVal;
-        if (Math.abs(stockDiff) > 5 && sumOutletsStock > 0) {
-          item.stock_sell_amount = +((+item.stock_sell_amount || 0) + stockDiff).toFixed(2);
-        }
         if (dayTotalAssetsVal !== null) {
           item.total_assets_amount = dayTotalAssetsVal;
         } else if (dayWalletsVal !== null) {
