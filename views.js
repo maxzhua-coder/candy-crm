@@ -5,7 +5,6 @@ let joTouchStartX = 0;
 let joTouchStartY = 0;
 let joCurrentStatusFilter = "all";
 let joStatusMenuOpen = false;
-let joStatusMenuCoords = null;
 
 const JO_COL_ALIGN = {
   date: "center",
@@ -35,26 +34,12 @@ function toggleJoStatusMenu(ev) {
     ev.preventDefault();
   }
   joStatusMenuOpen = !joStatusMenuOpen;
-  if (joStatusMenuOpen && ev && ev.currentTarget && ev.currentTarget.getBoundingClientRect) {
-    const rect = ev.currentTarget.getBoundingClientRect();
-    const menuW = 205;
-    let leftPos = rect.left + rect.width / 2 - menuW / 2;
-    if (leftPos < 8) leftPos = 8;
-    if (leftPos + menuW > window.innerWidth - 8) leftPos = Math.max(8, window.innerWidth - menuW - 8);
-    joStatusMenuCoords = {
-      top: Math.round(rect.bottom + 4),
-      left: Math.round(leftPos)
-    };
-  } else {
-    joStatusMenuCoords = null;
-  }
   renderJournal();
 }
 
 function selectJoStatusFilter(newVal) {
   joCurrentStatusFilter = newVal || "all";
   joStatusMenuOpen = false;
-  joStatusMenuCoords = null;
   if (typeof isMobileDraftsView !== "undefined" && newVal !== "draft") {
     isMobileDraftsView = false;
   }
@@ -63,10 +48,9 @@ function selectJoStatusFilter(newVal) {
 
 document.addEventListener("click", (e) => {
   if (joStatusMenuOpen) {
-    const wrap = e.target && e.target.closest ? e.target.closest(".jo-status-menu-wrap, .jo-status-dropdown") : null;
+    const wrap = e.target && e.target.closest ? e.target.closest(".jo-status-menu-wrap") : null;
     if (!wrap) {
       joStatusMenuOpen = false;
-      joStatusMenuCoords = null;
       renderJournal();
     }
   }
@@ -345,7 +329,7 @@ function renderJournal() {
 
   const wProfile = typeof getJoColWidthsForDevice === "function"
     ? getJoColWidthsForDevice(isMob)
-    : { date: 94, op: 135, tt1: 90, tt2: 90, resp: 90, sum: 95, seller: 90, supplier: 90, goods: 95, comment: 220, actions: 88 };
+    : { date: 94, op: 135, tt1: 90, tt2: 90, resp: 90, sum: 95, seller: 90, supplier: 90, goods: 95, comment: 220, actions: 108 };
 
   let totalTableWidth = 0;
   const colTags = activeDefs.map(c => {
@@ -354,7 +338,7 @@ function renderJournal() {
     return `<col style="width:${w}px;">`;
   });
   if (isAdmin) {
-    const actW = wProfile.actions || 88;
+    const actW = Math.max(108, wProfile.actions || 108);
     totalTableWidth += actW;
     colTags.push(`<col style="width:${actW}px;">`);
   }
@@ -489,11 +473,8 @@ function renderJournal() {
   const statusBtnStyle = isStatusFiltered
     ? "background:#dbeafe; color:#1d4ed8; border:1px solid #93c5fd;"
     : "";
-  const dropdownPosStyle = joStatusMenuCoords
-    ? `top:${joStatusMenuCoords.top}px; left:${joStatusMenuCoords.left}px; transform:none;`
-    : "";
   const statusDropdownHtml = joStatusMenuOpen
-    ? `<div class="jo-status-dropdown" style="${dropdownPosStyle}" onclick="event.stopPropagation()">
+    ? `<div class="jo-status-dropdown" onclick="event.stopPropagation()">
         ${statusOpts.map(o => `<button type="button" class="jo-status-opt${o.val === st ? " is-active" : ""}" onclick="selectJoStatusFilter('${o.val}')"><span>${o.label}</span>${o.val === st ? "<span>✓</span>" : ""}</button>`).join("")}
       </div>`
     : "";
@@ -502,9 +483,10 @@ function renderJournal() {
   const controlsStyle = isMob
     ? "margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; width:100%;"
     : "margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:center;";
+  const pcWrapWidth = totalTableWidth + 20;
   const wrapStyle = isMob
     ? "overflow:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px; width:100%;"
-    : "display:inline-block; max-width:100%; overflow-x:auto; overflow-y:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;";
+    : `display:block; width:${pcWrapWidth}px; max-width:100%; overflow-x:auto; overflow-y:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;`;
   const tableStyle = `width:${totalTableWidth}px !important; min-width:${totalTableWidth}px; margin:0; border-collapse:collapse;`;
 
   document.getElementById("tabJournal").innerHTML = `
