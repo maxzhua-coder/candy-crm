@@ -136,7 +136,27 @@ function openAppModal(opts) {
   }
 }
 
-function showAlertModal(message, titleText, onOk) {
+function isSuccessAlertTitle(titleText) {
+  if (!titleText) return false;
+  const t = String(titleText).trim().toLowerCase();
+  const successWords = [
+    'збережено',
+    'оновлено',
+    'готово',
+    'успішно',
+    'успіх',
+    'виконано',
+    'імпортовано',
+    'експортовано',
+    'очищено',
+    'підтверджено',
+    'створено',
+    'додано'
+  ];
+  return successWords.some(w => t.includes(w));
+}
+
+function showAlertModal(message, titleText, onOk, typeOrOpts) {
   let alertBg = document.getElementById('appAlertBg');
   if (!alertBg) {
     alertBg = document.createElement('div');
@@ -145,13 +165,23 @@ function showAlertModal(message, titleText, onOk) {
     document.body.appendChild(alertBg);
   }
 
+  let explicitType = '';
+  if (typeof typeOrOpts === 'string') {
+    explicitType = typeOrOpts.toLowerCase();
+  } else if (typeOrOpts && typeof typeOrOpts === 'object' && typeOrOpts.type) {
+    explicitType = String(typeOrOpts.type).toLowerCase();
+  }
+
+  const isSuccess = explicitType === 'success' || explicitType === 'info' || (explicitType !== 'error' && isSuccessAlertTitle(titleText));
+  const titleColor = isSuccess ? '#2563eb' : '#dc2626';
+
   const isMob = isMobileDevice();
   const boxWidth = isMob ? 'calc(100vw - 24px)' : '360px';
   const actBtnStyle = isMob ? 'width:100%; padding:13px; font-size:16px;' : 'padding:8px 20px; font-size:14px;';
 
   alertBg.innerHTML = `
     <div style="background:#fff; border-radius:12px; width:${boxWidth}; max-width:400px; padding:${isMob ? '18px' : '20px'}; box-shadow:0 12px 30px rgba(0,0,0,0.28); box-sizing:border-box; touch-action:pan-y;">
-      <h3 style="margin-top:0; margin-bottom:10px; font-size:${isMob ? '19px' : '17px'}; color:#dc2626;">${titleText || 'Увага'}</h3>
+      <h3 style="margin-top:0; margin-bottom:10px; font-size:${isMob ? '19px' : '17px'}; color:${titleColor};">${titleText || 'Увага'}</h3>
       <p style="margin:0 0 16px 0; font-size:15px; line-height:1.45; color:#1e293b;">${message || ''}</p>
       <div style="display:flex; justify-content:flex-end;">
         <button type="button" id="appAlertOkBtn" class="btn btn-gray" style="${actBtnStyle}">ОК</button>
