@@ -712,7 +712,7 @@ function handleArchiveFileSelect(inputEl) {
     archiveImportFileName = file.name;
 
     if (archiveImportPreviewRows.length === 0) {
-      showAlertModal("Увага", "У вибраному файлі не знайдено підходящих записів до вказаної дати.");
+      showAlertModal("У вибраному файлі не знайдено підходящих записів до вказаної дати.", "Увага");
     }
     renderSettings();
   };
@@ -733,7 +733,7 @@ async function uploadParsedArchiveRows() {
         .upsert(chunk, { onConflict: "op_date,outlet_name" });
 
       if (error) {
-        showAlertModal("Помилка імпорту", "Не вдалося зберегти частину даних: " + error.message);
+        showAlertModal("Не вдалося зберегти частину даних: " + error.message, "Помилка імпорту");
         return;
       }
     }
@@ -742,35 +742,35 @@ async function uploadParsedArchiveRows() {
     archiveImportFileName = "";
     await ensureArchiveDailyLoaded(true);
     renderSettings();
-    showAlertModal("Готово", `Успішно завантажено та оновлено ${rowsToSave.length} записів в архіві!`);
+    showAlertModal(`Успішно завантажено та оновлено ${rowsToSave.length} записів в архіві!`, "Готово");
   } catch (err) {
-    showAlertModal("Помилка", String(err && err.message ? err.message : err));
+    showAlertModal(String(err && err.message ? err.message : err), "Помилка");
   }
 }
 
 function confirmClearArchiveDaily() {
   openConfirmModal({
     title: "Очистити весь архів?",
-    message: "Усі історичні записи (2022–2026) будуть видалені з таблиці archive_daily. Робочий Журнал операцій (ЖО) не постраждає.",
-    confirmText: "Так, очистити",
+    message: "Усі архівні записи будуть видалені назавжди. Продовжити?",
+    confirmText: "Так",
     danger: true,
     onConfirm: async () => {
       const { error } = await db.from("archive_daily").delete().neq("id", 0);
       if (error) {
-        showAlertModal("Помилка", "Не вдалося очистити архів: " + error.message);
+        showAlertModal("Не вдалося очистити архів: " + error.message, "Помилка");
         return;
       }
       archiveDailyCache = [];
       archiveDailyLoaded = true;
       renderSettings();
-      showAlertModal("Очищено", "Архівну таблицю повністю очищено.");
+      showAlertModal("Архівну таблицю повністю очищено.", "Готово");
     }
   });
 }
 
 function exportCleanArchiveCsv() {
   if (!archiveDailyCache || archiveDailyCache.length === 0) {
-    showAlertModal("Увага", "Архів порожній — нічого експортувати.");
+    showAlertModal("Архів порожній — нічого експортувати.", "Увага");
     return;
   }
 
