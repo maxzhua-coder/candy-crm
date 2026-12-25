@@ -1,8 +1,10 @@
-let dailyViewState = {
-  dateFrom: "",
-  dateTo: "",
-  expandedDates: {}
-};
+if (typeof dailyViewState === "undefined") {
+  var dailyViewState = {
+    dateFrom: "",
+    dateTo: "",
+    expandedDates: {}
+  };
+}
 
 let lastCalculatedDailyMap = {};
 
