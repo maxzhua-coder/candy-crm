@@ -495,6 +495,7 @@ function renderDailyReport() {
       visibleCols.forEach((c, idx) => {
         const isFirst = idx === 0;
         const isSpanCol = (c.key === "walletsEnd" || c.key === "totalAssetsEnd");
+        const safeLbl = String(c.label || "").replace(/'/g, "");
 
         if (isFirst) {
           tbodyRowsHtml += `
@@ -520,7 +521,7 @@ function renderDailyReport() {
           } else {
             valStr = formatDailyInt(dayObj[c.key]);
           }
-          tbodyRowsHtml += `<td class="daily-cell-clickable" onclick="handleDailySummaryCellClick(event, '${d}', '${c.key}', '${c.label.replace(/'/g, "\\'")}')" style="text-align:right; border:1px solid #000; padding:6px 6px; ${extraColor}" title="Натисніть для деталізації">${valStr}</td>`;
+          tbodyRowsHtml += `<td class="daily-cell-clickable" onclick="handleDailySummaryCellClick(event, '${d}', '${c.key}', '${safeLbl}')" style="text-align:right; border:1px solid #000; padding:6px 6px; ${extraColor}" title="Натисніть для деталізації">${valStr}</td>`;
         }
       });
       tbodyRowsHtml += `</tr>`;
@@ -528,10 +529,12 @@ function renderDailyReport() {
       if (isExp) {
         subRows.forEach(tt => {
           const subRowCls = isArch ? ' class="daily-archive-subrow"' : "";
+          const safeTtName = String(tt.name || "").replace(/'/g, "");
           tbodyRowsHtml += `<tr${subRowCls} style="${isArch ? "" : "background:#f8fafc;"} font-size:13px;">`;
           visibleCols.forEach((c, idx) => {
             if (c.key === "walletsEnd" || c.key === "totalAssetsEnd") return;
             const isFirst = idx === 0;
+            const safeLbl = String(c.label || "").replace(/'/g, "");
             if (isFirst) {
               tbodyRowsHtml += `<td class="sb-sticky-col" style="text-align:left; border:1px solid #000; padding:5px 8px 5px 18px; background:${isArch ? "#f8fafc" : "#f1f5f9"}; color:${isArch ? "#475569" : "#334155"}; font-weight:600; white-space:nowrap;">${tt.name}</td>`;
             } else {
@@ -548,7 +551,7 @@ function renderDailyReport() {
               } else {
                 valStr = formatDailyInt(tt[c.key]);
               }
-              tbodyRowsHtml += `<td class="daily-cell-clickable" onclick="openDailyCellDetails('${d}', '${tt.name.replace(/'/g, "\\'")}', '${c.key}', '${c.label.replace(/'/g, "\\'")}')" style="text-align:right; border:1px solid #000; padding:5px 6px; ${extraColor}" title="Натисніть для деталізації по точці">${valStr}</td>`;
+              tbodyRowsHtml += `<td class="daily-cell-clickable" onclick="openDailyCellDetails('${d}', '${safeTtName}', '${c.key}', '${safeLbl}')" style="text-align:right; border:1px solid #000; padding:5px 6px; ${extraColor}" title="Натисніть для деталізації по точці">${valStr}</td>`;
             }
           });
           tbodyRowsHtml += `</tr>`;

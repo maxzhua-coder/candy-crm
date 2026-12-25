@@ -752,7 +752,7 @@ function confirmClearArchiveDaily() {
   openConfirmModal({
     title: "Очистити весь архів?",
     message: "Усі архівні записи будуть видалені назавжди. Продовжити?",
-    confirmText: "Так",
+    okText: "Так, очистити",
     danger: true,
     onConfirm: async () => {
       const { error } = await db.from("archive_daily").delete().neq("id", 0);
