@@ -6,6 +6,11 @@ function formatDailyInt(val) {
   return sign + digits;
 }
 
+function formatDailyPct(val) {
+  const num = (+val || 0);
+  return `${num.toFixed(1).replace(".", ",")}%`;
+}
+
 function getDaysInMonthIso(ymStr) {
   const parts = ymStr.split("-");
   const y = +parts[0] || 2026;
@@ -624,7 +629,7 @@ async function renderDailyReport() {
     </colgroup>`;
 
   const getCellValForDay = (day, key) => {
-    if (key === "markup") return `${String(day.markupPct).replace(".", ",")}%`;
+    if (key === "markup") return formatDailyPct(day.markupPct);
     if (key === "kasa") return formatDailyInt(day.kasa);
     if (key === "zp") return formatDailyInt(day.zp);
     if (key === "expenses") return formatDailyInt(day.expenses);
@@ -636,7 +641,7 @@ async function renderDailyReport() {
   };
 
   const getCellValForTt = (tt, key) => {
-    if (key === "markup") return `${String(tt.markupPct).replace(".", ",")}%`;
+    if (key === "markup") return formatDailyPct(tt.markupPct);
     if (key === "kasa") return formatDailyInt(tt.kasa);
     if (key === "zp") return formatDailyInt(tt.zp);
     if (key === "expenses") return formatDailyInt(tt.expenses);

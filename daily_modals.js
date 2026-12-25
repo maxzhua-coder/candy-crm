@@ -67,6 +67,8 @@ function openDailyOutletDetailsModal(dateStr, ttName) {
     : `<div style="font-size:13px; color:#64748b;">Переміщень та закупівель не було</div>`;
 
   const profColor = Math.round(tt.profit) < 0 ? "#dc2626" : (Math.round(tt.profit) > 0 ? "#16a34a" : "#0f172a");
+  const stockColor = Math.round(tt.stockSellEnd) < 0 ? "#dc2626" : "#0f172a";
+  const pctFormatted = typeof formatDailyPct === "function" ? formatDailyPct(tt.markupPct) : `${(+tt.markupPct || 0).toFixed(1).replace(".", ",")}%`;
 
   openAppModal({
     title: `Заробіток за день — ${fmtDate(dateStr)} (${ttName})`,
@@ -74,7 +76,7 @@ function openDailyOutletDetailsModal(dateStr, ttName) {
     bodyHtml: `
       <div style="${secTitle} margin-top:0;">1. Виторг та валовий дохід</div>
       <div style="${rowCss}"><span>Каса (готівка + б/г):</span><b>${formatDailyInt(tt.kasa)} грн</b></div>
-      <div style="${rowCss}"><span>Націнка точки на дату:</span><b>${String(tt.markupPct).replace(".", ",")}%</b></div>
+      <div style="${rowCss}"><span>Націнка точки на дату:</span><b>${pctFormatted}</b></div>
       <div style="${rowCss}"><span>Валовий дохід із каси:</span><b>${formatDailyInt(tt.grossRegular)} грн</b></div>
       ${tt.specDiff !== 0 ? `<div style="${rowCss}"><span>Дохід зі спеццін (поза касою):</span><b>${formatDailyInt(tt.specDiff)} грн</b></div>` : ""}
 
@@ -93,7 +95,7 @@ function openDailyOutletDetailsModal(dateStr, ttName) {
         </div>
         <div style="display:flex; justify-content:space-between; font-size:14px; color:#334155;">
           <span>Залишок товару на кінець дня:</span>
-          <b>${formatDailyInt(tt.stockSellEnd)} грн</b>
+          <b style="color:${stockColor};">${formatDailyInt(tt.stockSellEnd)} грн</b>
         </div>
       </div>`,
     buttons: [
@@ -116,6 +118,7 @@ function openDailyArchiveDayModal(dateStr, outletName, colTitle) {
     const profColor = Math.round(tt.profit) < 0 ? "#dc2626" : (Math.round(tt.profit) > 0 ? "#16a34a" : "#0f172a");
     const soldKgStr = tt.soldKg ? `${String(tt.soldKg).replace(".", ",")} кг` : "—";
     const stockKgStr = tt.stockEndKg ? `${String(tt.stockEndKg).replace(".", ",")} кг` : "—";
+    const pctFormatted = typeof formatDailyPct === "function" ? formatDailyPct(tt.markupPct) : `${(+tt.markupPct || 0).toFixed(1).replace(".", ",")}%`;
 
     openAppModal({
       title: `Архів: ${fmtDate(dateStr)} — ${outletName}`,
@@ -126,7 +129,7 @@ function openDailyArchiveDayModal(dateStr, outletName, colTitle) {
         </div>
         <div style="${rowCss}"><span>Каса за день:</span><b>${formatDailyInt(tt.kasa)} грн</b></div>
         <div style="${rowCss}"><span>Продано вага:</span><b>${soldKgStr}</b></div>
-        <div style="${rowCss}"><span>Націнка:</span><b>${String(tt.markupPct).replace(".", ",")}%</b></div>
+        <div style="${rowCss}"><span>Націнка:</span><b>${pctFormatted}</b></div>
         <div style="${rowCss}"><span>ЗП продавця:</span><b>${formatDailyInt(tt.zp)} грн</b></div>
         <div style="${rowCss}"><span>Витрати дня:</span><b>${formatDailyInt(tt.expenses)} грн</b></div>
         <div style="${rowCss}"><span>Залишок в прод. цінах:</span><b>${formatDailyInt(tt.stockSellEnd)} грн (${stockKgStr})</b></div>
