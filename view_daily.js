@@ -94,7 +94,7 @@ function buildArchiveDayRows(archiveRows, activeOutletsList, startDateStr) {
 
       const stockSell = (r.stock_sell_amount !== null && r.stock_sell_amount !== undefined)
         ? (+r.stock_sell_amount || 0)
-        : Math.max(0, stockKg * sellPrice);
+        : (stockKg * sellPrice);
 
       if (r.wallets_amount !== null && r.wallets_amount !== undefined && walletsVal === null) {
         walletsVal = +r.wallets_amount;
@@ -306,7 +306,7 @@ async function renderDailyReport() {
     const ttMarkupCoef = {};
     activeOutletsList.forEach(o => {
       const st = ttStock[o.name];
-      if (st && st.buy > 0.004 && st.sell > 0.004) {
+      if (st && Math.abs(st.buy) > 0.004 && Math.abs(st.sell) > 0.004 && (st.sell / st.buy) > 0) {
         const coef = st.sell / st.buy;
         ttMarkupCoef[o.name] = coef;
         ttMarkupPct[o.name] = +((coef - 1) * 100).toFixed(1);
@@ -516,20 +516,20 @@ async function renderDailyReport() {
       item.grossRegular = grossRegular;
 
       item.profit = grossRegular + item.specDiff - item.zp - item.expenses - item.writeoffLoss;
-      item.stockSellEnd = Math.max(0, ttStock[o.name].sell);
+      item.stockSellEnd = ttStock[o.name].sell;
 
       totalKasa += item.kasa;
       totalZp += item.zp;
       totalExp += item.expenses;
       totalProfit += item.profit;
 
-      totalStockSell += Math.max(0, ttStock[o.name].sell);
-      totalStockBuy += Math.max(0, ttStock[o.name].buy);
+      totalStockSell += ttStock[o.name].sell;
+      totalStockBuy += ttStock[o.name].buy;
     });
 
     totalProfit -= generalOnceExpenses;
 
-    const avgMarkupPct = totalStockBuy > 0.004 && totalStockSell > 0.004
+    const avgMarkupPct = Math.abs(totalStockBuy) > 0.004 && Math.abs(totalStockSell) > 0.004 && (totalStockSell / totalStockBuy) > 0
       ? +(((totalStockSell / totalStockBuy) - 1) * 100).toFixed(1)
       : 0;
 
@@ -670,7 +670,12 @@ async function renderDailyReport() {
           const spanCls = isExp ? " daily-span-cell" : "";
           const valRaw = c.key === "wallets" ? day.walletsEnd : day.totalAssetsEnd;
           const emptyStyle = valRaw === null ? "text-align:center; color:#94a3b8;" : "";
-          return `<td rowspan="${rowSpanCount}" class="${spanCls}${clickCls}" style="${tdNum} ${emptyStyle} vertical-align:middle;" ${clickAttr} ${hintTitle}>${getCellValForDay(day, c.key)}</td>`;
+          const negStyle = (valRaw !== null && Math.round(valRaw) < 0) ? "color:#dc2626;" : "";
+          return `<td rowspan="${rowSpanCount}" class="${spanCls}${clickCls}" style="${tdNum} ${emptyStyle} ${negStyle} vertical-align:middle;" ${clickAttr} ${hintTitle}>${getCellValForDay(day, c.key)}</td>`;
+        }
+        if (c.key === "stock") {
+          const sColor = Math.round(day.stockSellEnd) < 0 ? "color:#dc2626;" : "";
+          return `<td class="${clickCls}" style="${tdNum} ${sColor}" ${clickAttr} ${hintTitle}>${getCellValForDay(day, c.key)}</td>`;
         }
         if (c.key === "profit") {
           const pColor = isArch
@@ -703,6 +708,10 @@ async function renderDailyReport() {
               const safeColTitle = c.label.replace(/'/g, "\'");
               const cellClick = `onclick="openDailyCellDetails('${day.date}', '${safeTt}', '${c.key}', '${safeColTitle}')"`;
               const cellTitle = `title="${tt.name}: ${c.label}"`;
+              if (c.key === "stock") {
+                const ttStockColor = Math.round(tt.stockSellEnd) < 0 ? "color:#dc2626;" : "";
+                return `<td class="daily-cell-clickable" style="${tdNum} background:#f8fafc; ${ttStockColor}" ${cellClick} ${cellTitle}>${getCellValForTt(tt, c.key)}</td>`;
+              }
               if (c.key === "profit") {
                 const ttProfColor = isArch
                   ? (Math.round(tt.profit) < 0 ? "#b91c1c" : "#64748b")

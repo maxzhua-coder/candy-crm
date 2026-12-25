@@ -368,20 +368,18 @@ function computeHomeMetrics() {
       }
     });
 
-    const safeSell = Math.max(0, s);
-    const safeBuy = Math.max(0, b);
     const curPrice = typeof getOutletPrice === "function" ? (+getOutletPrice(t.name) || 0) : 0;
-    const estKg = curPrice > 0 ? +(safeSell / curPrice).toFixed(1) : 0;
-    const markupPct = safeBuy > 0.004 ? (((safeSell / safeBuy) - 1) * 100).toFixed(1) : "0.0";
+    const estKg = curPrice > 0 ? +(s / curPrice).toFixed(1) : 0;
+    const markupPct = (Math.abs(b) > 0.004 && (s / b) > 0) ? (((s / b) - 1) * 100).toFixed(1) : "0.0";
 
-    totalStockSell += safeSell;
-    totalStockBuy += safeBuy;
+    totalStockSell += s;
+    totalStockBuy += b;
 
     stockRows.push({
       name: t.name,
       color: t.badge_color || "#2563eb",
-      sell: +safeSell.toFixed(0),
-      buy: +safeBuy.toFixed(0),
+      sell: +s.toFixed(0),
+      buy: +b.toFixed(0),
       price: curPrice,
       estKg,
       markupPct
@@ -572,6 +570,7 @@ function renderWidgetStock(m, isAdmin) {
         const subLine = isAdmin
           ? `Зак.: ${fmtHomeMoney(t.buy, 0)} • Націнка: ${t.markupPct}% • ~${t.estKg} кг`
           : `Ціна: ${t.price} грн/кг • Орієнтовно ~${t.estKg} кг`;
+        const valColor = t.sell < 0 ? "#dc2626" : "#0f172a";
         return `
           <div style="padding:2px 0; border-bottom:1px solid #f8fafc;">
             <div class="hw-row">
@@ -579,12 +578,13 @@ function renderWidgetStock(m, isAdmin) {
                 <span class="hw-dot" style="background:${t.color};"></span>
                 <b>${t.name}</b>
               </div>
-              <div class="hw-row-val">${fmtHomeMoney(t.sell, 0)}</div>
+              <div class="hw-row-val" style="color:${valColor};">${fmtHomeMoney(t.sell, 0)}</div>
             </div>
             <div class="hw-sub-note" style="padding-left:14px;">${subLine}</div>
           </div>`;
       }).join("");
 
+  const totSellColor = m.totalStockSell < 0 ? "#dc2626" : "#0f172a";
   const footerSub = isAdmin
     ? `<div class="hw-sub-note" style="margin-top:1px;">У закупівлі: <b>${fmtHomeMoney(m.totalStockBuy, 0)}</b></div>`
     : "";
@@ -600,7 +600,7 @@ function renderWidgetStock(m, isAdmin) {
     <div style="margin-top:6px; padding-top:6px; border-top:1px dashed #cbd5e1;">
       <div style="display:flex; justify-content:space-between; align-items:center; font-size:13.5px; font-weight:700;">
         <span>Всього товару:</span>
-        <span style="color:#0f172a;">${fmtHomeMoney(m.totalStockSell, 0)}</span>
+        <span style="color:${totSellColor};">${fmtHomeMoney(m.totalStockSell, 0)}</span>
       </div>
       ${footerSub}
     </div>`;
