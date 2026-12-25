@@ -10,7 +10,7 @@ function openDailyNetworkDayCard(dateStr) {
 
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   const rowCss = "display:flex; justify-content:space-between; align-items:center; gap:10px; padding:4px 0; border-bottom:1px solid #f1f5f9; font-size:13.5px;";
-  const secTitle = "font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.03em; color:#64748b; margin:10px 0 4px 0;";
+  const secTitle = "font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#1e3a8a; background:#eff6ff; border-left:3px solid #2563eb; padding:5px 8px; border-radius:4px; margin:11px 0 6px 0;";
 
   const ttRowsHtml = (dayObj.perOutlet || []).map(tt => {
     const pCol = Math.round(tt.profit) < 0 ? "#dc2626" : (Math.round(tt.profit) > 0 ? "#16a34a" : "#0f172a");
@@ -64,7 +64,7 @@ function openDailyNetworkDayCard(dateStr) {
       ${dayObj.walletsEnd !== null && dayObj.walletsEnd !== undefined ? `<div style="${rowCss}"><span>Гроші в гаманцях:</span><b style="color:${walletsColor};">${formatDailyInt(dayObj.walletsEnd)} грн</b></div>${walletsDetailHtml}` : ""}
       ${dayObj.totalAssetsEnd !== null && dayObj.totalAssetsEnd !== undefined ? `<div style="${rowCss}"><span>Товар + гаманці:</span><b style="color:${totalAssetsColor};">${formatDailyInt(dayObj.totalAssetsEnd)} грн</b></div>` : ""}
 
-      <div style="margin-top:10px; padding:9px 11px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; display:flex; justify-content:space-between; align-items:center; font-size:15px;">
+      <div style="margin-top:11px; padding:9px 11px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; display:flex; justify-content:space-between; align-items:center; font-size:15px;">
         <span><b>Заробіток дня:</b></span>
         <b style="color:${totCol};">${formatDailyInt(dayObj.profit)} грн</b>
       </div>`,
@@ -82,7 +82,7 @@ function openDailyOutletDayCard(dateStr, ttName, fromNetwork) {
 
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   const rowCss = "display:flex; justify-content:space-between; align-items:center; gap:10px; padding:4px 0; border-bottom:1px solid #f1f5f9; font-size:13.5px;";
-  const secTitle = "font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.03em; color:#64748b; margin:10px 0 4px 0;";
+  const secTitle = "font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#1e3a8a; background:#eff6ff; border-left:3px solid #2563eb; padding:5px 8px; border-radius:4px; margin:11px 0 6px 0;";
 
   const hasCashSplit = (tt.kasaCash > 0 && tt.kasaCashless > 0);
   const kasaSplitHtml = hasCashSplit
@@ -95,7 +95,7 @@ function openDailyOutletDayCard(dateStr, ttName, fromNetwork) {
     : "";
 
   const moveBlockHtml = (tt.moveDetails && tt.moveDetails.length > 0)
-    ? `<div style="${secTitle}">Рух товару</div>` + tt.moveDetails.map(m => `<div style="${rowCss}"><span>${m.label}</span><b>${m.amountStr}</b></div>`).join("")
+    ? `<div style="${secTitle}">Рух товару</div>` + tt.moveDetails.map(m => `<div style="${rowCss}"><span>${m.label}</span><b style="text-align:right;">${m.amountStr}</b></div>`).join("")
     : "";
 
   const kgNote = tt.estKgEnd ? ` (~${String(tt.estKgEnd).replace(".", ",")} кг)` : "";
@@ -129,7 +129,7 @@ function openDailyOutletDayCard(dateStr, ttName, fromNetwork) {
 
       ${moveBlockHtml}
 
-      <div style="margin-top:10px; padding:9px 11px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px;">
+      <div style="margin-top:11px; padding:9px 11px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px;">
         <div style="display:flex; justify-content:space-between; align-items:center; font-size:15px; margin-bottom:4px;">
           <span><b>Заробіток точки:</b></span>
           <b style="color:${profColor};">${formatDailyInt(tt.profit)} грн</b>
@@ -149,7 +149,7 @@ function openDailyArchiveDayModal(dateStr, outletName, fromNetwork) {
 
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   const rowCss = "display:flex; justify-content:space-between; align-items:center; gap:10px; padding:4px 0; border-bottom:1px solid #f1f5f9; font-size:13.5px;";
-  const secTitle = "font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.03em; color:#64748b; margin:10px 0 4px 0;";
+  const secTitle = "font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#334155; background:#f1f5f9; border-left:3px solid #64748b; padding:5px 8px; border-radius:4px; margin:11px 0 6px 0;";
 
   if (outletName) {
     const tt = (dayObj.perOutlet || []).find(x => x.name === outletName);
@@ -175,7 +175,7 @@ function openDailyArchiveDayModal(dateStr, outletName, fromNetwork) {
         <div style="${rowCss}"><span>ЗП продавця:</span><b>${formatDailyInt(tt.zp)} грн</b></div>
         <div style="${rowCss}"><span>Витрати дня:</span><b>${formatDailyInt(tt.expenses)} грн</b></div>
         <div style="${rowCss}"><span>Залишок товару:</span><b>${formatDailyInt(tt.stockSellEnd)} грн${stockKgStr}</b></div>
-        <div style="margin-top:10px; padding:9px 11px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; display:flex; justify-content:space-between; font-size:15px;">
+        <div style="margin-top:11px; padding:9px 11px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; display:flex; justify-content:space-between; font-size:15px;">
           <span><b>Заробіток точки:</b></span>
           <b style="color:${profColor};">${formatDailyInt(tt.profit)} грн</b>
         </div>`,
@@ -214,7 +214,7 @@ function openDailyArchiveDayModal(dateStr, outletName, fromNetwork) {
       ${dayObj.walletsEnd !== null && dayObj.walletsEnd !== undefined ? `<div style="${rowCss}"><span>Гроші в гаманцях:</span><b>${formatDailyInt(dayObj.walletsEnd)} грн</b></div>` : ""}
       ${dayObj.totalAssetsEnd !== null && dayObj.totalAssetsEnd !== undefined ? `<div style="${rowCss}"><span>Товар + гаманці:</span><b>${formatDailyInt(dayObj.totalAssetsEnd)} грн</b></div>` : ""}
 
-      <div style="margin-top:10px; padding:9px 11px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; display:flex; justify-content:space-between; font-size:15px;">
+      <div style="margin-top:11px; padding:9px 11px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; display:flex; justify-content:space-between; font-size:15px;">
         <span><b>Заробіток дня:</b></span>
         <b style="color:${totCol};">${formatDailyInt(dayObj.profit)} грн</b>
       </div>`,

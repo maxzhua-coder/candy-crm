@@ -6,6 +6,13 @@ function formatDailyInt(val) {
   return sign + digits;
 }
 
+function formatDailyKgStr(val) {
+  const num = +val || 0;
+  if (Math.abs(num) < 0.0005) return "";
+  const fixed = Number.isInteger(num) ? String(num) : String(+num.toFixed(3));
+  return fixed.replace(".", ",");
+}
+
 function formatDailyPct(val) {
   const num = (+val || 0);
   return `${num.toFixed(1).replace(".", ",")}%`;
@@ -286,14 +293,19 @@ async function renderDailyReport() {
 
     dayOps.forEach(j => {
       const op = j.op_type || "";
+      const kgStr = formatDailyKgStr(j.weight_kg);
+
       if ([...buyOps, "Стартовий залишок товару"].includes(op) && j.outlet_to && ttStock[j.outlet_to]) {
         const sVal = +j.amount_sell || 0;
         const bVal = +j.amount_buy || 0;
         ttStock[j.outlet_to].sell += sVal;
         ttStock[j.outlet_to].buy += bVal;
+        const amountDesc = kgStr
+          ? `+${kgStr} кг (+${formatDailyInt(sVal)} / зак. ${formatDailyInt(bVal)} грн)`
+          : `+${formatDailyInt(sVal)} грн (зак. ${formatDailyInt(bVal)} грн)`;
         moveDetailsByTt[j.outlet_to].push({
           label: `Закупівля (${j.supplier || "—"})`,
-          amountStr: `+${formatDailyInt(sVal)} грн`
+          amountStr: amountDesc
         });
       }
       if (moveOps.includes(op)) {
@@ -303,17 +315,23 @@ async function renderDailyReport() {
         if (j.outlet_from && ttStock[j.outlet_from]) {
           ttStock[j.outlet_from].sell -= sFrom;
           ttStock[j.outlet_from].buy -= bVal;
+          const fromDesc = kgStr
+            ? `−${kgStr} кг (−${formatDailyInt(sFrom)} грн)`
+            : `−${formatDailyInt(sFrom)} грн`;
           moveDetailsByTt[j.outlet_from].push({
             label: `Переміщення → ${j.outlet_to || "—"}`,
-            amountStr: `−${formatDailyInt(sFrom)} грн`
+            amountStr: fromDesc
           });
         }
         if (j.outlet_to && ttStock[j.outlet_to]) {
           ttStock[j.outlet_to].sell += sTo;
           ttStock[j.outlet_to].buy += bVal;
+          const toDesc = kgStr
+            ? `+${kgStr} кг (+${formatDailyInt(sTo)} грн)`
+            : `+${formatDailyInt(sTo)} грн`;
           moveDetailsByTt[j.outlet_to].push({
             label: `Переміщення ← ${j.outlet_from || "—"}`,
-            amountStr: `+${formatDailyInt(sTo)} грн`
+            amountStr: toDesc
           });
         }
       }
@@ -417,9 +435,7 @@ async function renderDailyReport() {
         if (totalMonthForOutlet > 0) {
           const dailyShare = totalMonthForOutlet / daysInMonth;
           perOutlet[o.name].expenses += dailyShare;
-          const modeLabel = isClosedMonth
-            ? "факт міс."
-            : (mode === "last1" ? "ост. міс." : "3 міс.");
+          const modeLabel = isClosedMonth ? "факт міс." : "розрахункові";
           perOutlet[o.name].expDetails.push({
             label: `${cleanCatName} (${modeLabel})`,
             amount: dailyShare
@@ -433,6 +449,7 @@ async function renderDailyReport() {
     dayOps.forEach(j => {
       const op = j.op_type || "";
       const ttFrom = j.outlet_from || "";
+      const kgStr = formatDailyKgStr(j.weight_kg);
 
       if (op === "Каса" || op === "Каса б/г") {
         const cAmt = +j.amount_cash || 0;
@@ -466,9 +483,12 @@ async function renderDailyReport() {
           if (!inKasa) {
             perOutlet[ttFrom].specDiff += (cashGot - buyVal);
           }
+          const spDesc = kgStr
+            ? `−${kgStr} кг (${formatDailyInt(cashGot)} / база ${formatDailyInt(retailVal)} грн)`
+            : `${formatDailyInt(cashGot)} грн (база ${formatDailyInt(retailVal)} грн)`;
           perOutlet[ttFrom].moveDetails.push({
-            label: `Спецціна (${j.weight_kg || 0} кг${inKasa ? ", у касі" : ""})`,
-            amountStr: `${formatDailyInt(cashGot)} грн`
+            label: `Спецціна${inKasa ? " (у касі)" : ""}`,
+            amountStr: spDesc
           });
         }
         if (ttFrom && ttStock[ttFrom]) {
@@ -480,9 +500,12 @@ async function renderDailyReport() {
         const buyVal = +j.amount_buy || 0;
         if (ttFrom && perOutlet[ttFrom]) {
           perOutlet[ttFrom].writeoffLoss += buyVal;
+          const woDesc = kgStr
+            ? `−${kgStr} кг (−${formatDailyInt(retailVal)} грн)`
+            : `−${formatDailyInt(retailVal)} грн`;
           perOutlet[ttFrom].moveDetails.push({
             label: op,
-            amountStr: `−${formatDailyInt(retailVal)} грн`
+            amountStr: woDesc
           });
         }
         if (ttFrom && ttStock[ttFrom]) {
