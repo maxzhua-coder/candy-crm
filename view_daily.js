@@ -78,6 +78,8 @@ function buildArchiveDayRows(archiveRows, activeOutletsList, startDateStr) {
     });
 
     let totalKasa = 0;
+    let totalKasaCash = 0;
+    let totalKasaCashless = 0;
     let totalZp = 0;
     let totalExp = 0;
     let totalProfit = 0;
@@ -88,7 +90,9 @@ function buildArchiveDayRows(archiveRows, activeOutletsList, startDateStr) {
     let weightedKasaSum = 0;
 
     const perOutlet = items.map(r => {
-      const kasa = (+r.amount_cash || 0) + (+r.amount_cashless || 0);
+      const cash = +r.amount_cash || 0;
+      const cashless = +r.amount_cashless || 0;
+      const kasa = cash + cashless;
       const zp = +r.salary_amount || 0;
       const exp = +r.expenses_amount || 0;
       const prof = +r.profit_amount || 0;
@@ -109,6 +113,8 @@ function buildArchiveDayRows(archiveRows, activeOutletsList, startDateStr) {
       }
 
       totalKasa += kasa;
+      totalKasaCash += cash;
+      totalKasaCashless += cashless;
       totalZp += zp;
       totalExp += exp;
       totalProfit += prof;
@@ -124,6 +130,8 @@ function buildArchiveDayRows(archiveRows, activeOutletsList, startDateStr) {
         isArchive: true,
         markupPct: mPct,
         kasa: kasa,
+        kasaCash: cash,
+        kasaCashless: cashless,
         zp: zp,
         expenses: exp,
         profit: prof,
@@ -155,12 +163,16 @@ function buildArchiveDayRows(archiveRows, activeOutletsList, startDateStr) {
       isArchive: true,
       markupPct: avgMarkupPct,
       kasa: totalKasa,
+      kasaCash: totalKasaCash,
+      kasaCashless: totalKasaCashless,
       zp: totalZp,
       expenses: totalExp,
       generalExpenses: 0,
+      generalExpDetails: [],
       profit: totalProfit,
       stockSellEnd: totalStockSell,
       walletsEnd: walletsVal,
+      walletsBreakdown: [],
       totalAssetsEnd: finalTotalAssets,
       perOutlet: perOutlet
     });
@@ -281,7 +293,7 @@ async function renderDailyReport() {
         ttStock[j.outlet_to].buy += bVal;
         moveDetailsByTt[j.outlet_to].push({
           label: `Закупівля (${j.supplier || "—"})`,
-          amountStr: `+${formatDailyInt(sVal)} грн (зак. ${formatDailyInt(bVal)})`
+          amountStr: `+${formatDailyInt(sVal)} грн`
         });
       }
       if (moveOps.includes(op)) {
@@ -327,19 +339,25 @@ async function renderDailyReport() {
         name: o.name,
         markupPct: ttMarkupPct[o.name],
         kasa: 0,
+        kasaCash: 0,
+        kasaCashless: 0,
         zp: 0,
+        sellerNames: [],
         expenses: 0,
         specDiff: 0,
         writeoffLoss: 0,
         grossRegular: 0,
         profit: 0,
         stockSellEnd: 0,
+        stockBuyEnd: 0,
+        estKgEnd: 0,
         expDetails: [],
         moveDetails: moveDetailsByTt[o.name] || []
       };
     });
 
     let generalOnceExpenses = 0;
+    const generalExpDetails = [];
 
     (onceExpOpsByDate[dStr] || []).forEach(e => {
       if (e.target && perOutlet[e.target]) {
@@ -347,6 +365,7 @@ async function renderDailyReport() {
         perOutlet[e.target].expDetails.push({ label: e.label, amount: e.amount });
       } else {
         generalOnceExpenses += e.amount;
+        generalExpDetails.push({ label: e.label, amount: e.amount });
       }
     });
 
@@ -416,9 +435,13 @@ async function renderDailyReport() {
       const ttFrom = j.outlet_from || "";
 
       if (op === "Каса" || op === "Каса б/г") {
-        const rev = (+j.amount_cash || 0) + (+j.amount_cashless || 0);
+        const cAmt = +j.amount_cash || 0;
+        const clAmt = +j.amount_cashless || 0;
+        const rev = cAmt + clAmt;
         if (ttFrom && perOutlet[ttFrom]) {
           perOutlet[ttFrom].kasa += rev;
+          perOutlet[ttFrom].kasaCash += cAmt;
+          perOutlet[ttFrom].kasaCashless += clAmt;
         }
         if (ttFrom && ttStock[ttFrom]) {
           ttStock[ttFrom].sell -= rev;
@@ -445,7 +468,7 @@ async function renderDailyReport() {
           }
           perOutlet[ttFrom].moveDetails.push({
             label: `Спецціна (${j.weight_kg || 0} кг${inKasa ? ", у касі" : ""})`,
-            amountStr: `${formatDailyInt(cashGot)} грн (база ${formatDailyInt(retailVal)})`
+            amountStr: `${formatDailyInt(cashGot)} грн`
           });
         }
         if (ttFrom && ttStock[ttFrom]) {
@@ -459,7 +482,7 @@ async function renderDailyReport() {
           perOutlet[ttFrom].writeoffLoss += buyVal;
           perOutlet[ttFrom].moveDetails.push({
             label: op,
-            amountStr: `−${formatDailyInt(retailVal)} грн (собів. ${formatDailyInt(buyVal)})`
+            amountStr: `−${formatDailyInt(retailVal)} грн`
           });
         }
         if (ttFrom && ttStock[ttFrom]) {
@@ -480,6 +503,9 @@ async function renderDailyReport() {
         }
       }
       perOutlet[sh.tt].zp += zpVal;
+      if (sh.seller && !perOutlet[sh.tt].sellerNames.includes(sh.seller)) {
+        perOutlet[sh.tt].sellerNames.push(sh.seller);
+      }
     });
 
     dayOps.forEach(j => {
@@ -508,6 +534,8 @@ async function renderDailyReport() {
     });
 
     let totalKasa = 0;
+    let totalKasaCash = 0;
+    let totalKasaCashless = 0;
     let totalZp = 0;
     let totalExp = generalOnceExpenses;
     let totalProfit = 0;
@@ -522,8 +550,13 @@ async function renderDailyReport() {
 
       item.profit = grossRegular + item.specDiff - item.zp - item.expenses - item.writeoffLoss;
       item.stockSellEnd = ttStock[o.name].sell;
+      item.stockBuyEnd = ttStock[o.name].buy;
+      const dayPrice = typeof getOutletPrice === "function" ? (+getOutletPrice(o.name, dStr) || 0) : 0;
+      item.estKgEnd = dayPrice > 0 ? +(item.stockSellEnd / dayPrice).toFixed(1) : 0;
 
       totalKasa += item.kasa;
+      totalKasaCash += item.kasaCash;
+      totalKasaCashless += item.kasaCashless;
       totalZp += item.zp;
       totalExp += item.expenses;
       totalProfit += item.profit;
@@ -539,19 +572,27 @@ async function renderDailyReport() {
       : 0;
 
     let totalWalletsEnd = 0;
-    Object.values(userCash).forEach(v => { totalWalletsEnd += v; });
+    const walletsBreakdown = activeUsersList.map(u => {
+      const val = +userCash[u.display_name] || 0;
+      totalWalletsEnd += val;
+      return { name: u.display_name, amount: val };
+    });
 
     liveRowsData.push({
       date: dStr,
       isArchive: false,
       markupPct: avgMarkupPct,
       kasa: totalKasa,
+      kasaCash: totalKasaCash,
+      kasaCashless: totalKasaCashless,
       zp: totalZp,
       expenses: totalExp,
       generalExpenses: generalOnceExpenses,
+      generalExpDetails: generalExpDetails,
       profit: totalProfit,
       stockSellEnd: totalStockSell,
       walletsEnd: totalWalletsEnd,
+      walletsBreakdown: walletsBreakdown,
       totalAssetsEnd: totalStockSell + totalWalletsEnd,
       perOutlet: activeOutletsList.map(o => perOutlet[o.name])
     });
@@ -669,7 +710,7 @@ async function renderDailyReport() {
       const mainCells = activeNumDefs.map(c => {
         const safeColTitle = c.label.replace(/'/g, "\'");
         const clickAttr = `onclick="handleDailySummaryCellClick(event, '${day.date}', '${c.key}', '${safeColTitle}')"`;
-        const hintTitle = isExp ? `title="Натисніть для деталізації: ${c.label}"` : `title="Натисніть, щоб розгорнути день"`;
+        const hintTitle = isExp ? `title="Натисніть для картки дня по мережі"` : `title="Натисніть, щоб розгорнути день"`;
 
         if (c.key === "wallets" || c.key === "totalAssets") {
           const spanCls = isExp ? " daily-span-cell" : "";
@@ -706,50 +747,49 @@ async function renderDailyReport() {
           const ttBg = (!isArch && ttInfo.color) ? `background:${ttInfo.color};` : "background:#f8fafc;";
           const safeTt = tt.name.replace(/'/g, "\'");
           const subRowCls = isArch ? "daily-archive-subrow" : "";
+          const ttRowClick = `onclick="openDailyCellDetails('${day.date}', '${safeTt}', 'summary', '${safeTt}')"`;
+          const ttRowTitle = `title="Натисніть для картки точки: ${tt.name}"`;
 
           const ttCells = activeNumDefs
             .filter(c => c.key !== "wallets" && c.key !== "totalAssets")
             .map(c => {
-              const safeColTitle = c.label.replace(/'/g, "\'");
-              const cellClick = `onclick="openDailyCellDetails('${day.date}', '${safeTt}', '${c.key}', '${safeColTitle}')"`;
-              const cellTitle = `title="${tt.name}: ${c.label}"`;
               if (c.key === "stock") {
                 const ttStockColor = Math.round(tt.stockSellEnd) < 0 ? "color:#dc2626;" : "";
-                return `<td class="daily-cell-clickable" style="${tdNum} background:#f8fafc; ${ttStockColor}" ${cellClick} ${cellTitle}>${getCellValForTt(tt, c.key)}</td>`;
+                return `<td class="daily-cell-clickable" style="${tdNum} background:#f8fafc; ${ttStockColor}" ${ttRowClick} ${ttRowTitle}>${getCellValForTt(tt, c.key)}</td>`;
               }
               if (c.key === "profit") {
                 const ttProfColor = isArch
                   ? (Math.round(tt.profit) < 0 ? "#b91c1c" : "#64748b")
                   : (Math.round(tt.profit) < 0 ? "#dc2626" : (Math.round(tt.profit) > 0 ? "#16a34a" : "#0f172a"));
-                return `<td class="daily-cell-clickable" style="${tdNum} background:#f8fafc; color:${ttProfColor};" ${cellClick} ${cellTitle}>${getCellValForTt(tt, c.key)}</td>`;
+                return `<td class="daily-cell-clickable" style="${tdNum} background:#f8fafc; color:${ttProfColor};" ${ttRowClick} ${ttRowTitle}>${getCellValForTt(tt, c.key)}</td>`;
               }
-              return `<td class="daily-cell-clickable" style="${tdNum} background:#f8fafc;" ${cellClick} ${cellTitle}>${getCellValForTt(tt, c.key)}</td>`;
+              return `<td class="daily-cell-clickable" style="${tdNum} background:#f8fafc;" ${ttRowClick} ${ttRowTitle}>${getCellValForTt(tt, c.key)}</td>`;
             }).join("");
 
           tbodyHtml += `
             <tr class="${subRowCls}" style="background:#f8fafc;">
-              <td style="${tdBase} ${stickyLeftTd} ${ttBg} padding-left:${isMob ? 12 : 18}px; font-weight:500;">${ttInfo.text}</td>
+              <td class="daily-cell-clickable" style="${tdBase} ${stickyLeftTd} ${ttBg} padding-left:${isMob ? 12 : 18}px; font-weight:500;" ${ttRowClick} ${ttRowTitle}>${ttInfo.text}</td>
               ${ttCells}
             </tr>`;
         });
 
         if (hasGenExpRow) {
+          const genRowClick = `onclick="openDailyCellDetails('${day.date}', '', 'summary', 'Уся мережа')"`;
           const genCells = activeNumDefs
             .filter(c => c.key !== "wallets" && c.key !== "totalAssets")
             .map(c => {
-              const safeColTitle = c.label.replace(/'/g, "\'");
               if (c.key === "expenses") {
-                return `<td class="daily-cell-clickable" style="${tdNum} background:#fef2f2; color:#dc2626;" onclick="openDailyCellDetails('${day.date}', 'Загальні', 'expenses', '${safeColTitle}')">${formatDailyInt(day.generalExpenses)}</td>`;
+                return `<td class="daily-cell-clickable" style="${tdNum} background:#fef2f2; color:#dc2626;" ${genRowClick}>${formatDailyInt(day.generalExpenses)}</td>`;
               }
               if (c.key === "profit") {
-                return `<td class="daily-cell-clickable" style="${tdNum} background:#fef2f2; color:#dc2626;" onclick="openDailyCellDetails('${day.date}', 'Загальні', 'profit', '${safeColTitle}')">${formatDailyInt(-day.generalExpenses)}</td>`;
+                return `<td class="daily-cell-clickable" style="${tdNum} background:#fef2f2; color:#dc2626;" ${genRowClick}>${formatDailyInt(-day.generalExpenses)}</td>`;
               }
-              return `<td style="${tdNum} background:#fef2f2; color:#94a3b8;">—</td>`;
+              return `<td class="daily-cell-clickable" style="${tdNum} background:#fef2f2; color:#94a3b8;" ${genRowClick}>—</td>`;
             }).join("");
 
           tbodyHtml += `
             <tr style="background:#fef2f2;">
-              <td style="${tdBase} ${stickyLeftTd} background:#fef2f2; padding-left:${isMob ? 12 : 18}px; color:#991b1b;">Загальні</td>
+              <td class="daily-cell-clickable" style="${tdBase} ${stickyLeftTd} background:#fef2f2; padding-left:${isMob ? 12 : 18}px; color:#991b1b;" ${genRowClick}>Загальні</td>
               ${genCells}
             </tr>`;
         }
