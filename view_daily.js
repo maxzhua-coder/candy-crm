@@ -18,6 +18,14 @@ function formatDailyPct(val) {
   return `${num.toFixed(1).replace(".", ",")}%`;
 }
 
+function addDaysIso(isoStr, days) {
+  const p = String(isoStr || "").split("-");
+  if (p.length !== 3) return "";
+  const dt = new Date(+p[0], +p[1] - 1, +p[2] + (days || 0));
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+}
+
 function getDaysInMonthIso(ymStr) {
   const parts = ymStr.split("-");
   const y = +parts[0] || 2026;
@@ -256,16 +264,45 @@ async function renderDailyReport() {
   });
 
   const now = new Date();
-  const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const pad = (n) => String(n).padStart(2, "0");
+  const curYm = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+  const todayIso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const yestDt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const yesterdayIso = `${yestDt.getFullYear()}-${pad(yestDt.getMonth() + 1)}-${pad(yestDt.getDate())}`;
 
-  const allDatesSet = new Set();
+  const opDatesList = [];
   posted.forEach(j => {
     if (j.op_date && (!startDateStr || j.op_date > startDateStr)) {
-      allDatesSet.add(j.op_date);
+      opDatesList.push(j.op_date);
     }
   });
+  opDatesList.sort((a, b) => a.localeCompare(b));
 
-  const sortedDatesAsc = Array.from(allDatesSet).sort((a, b) => a.localeCompare(b));
+  let rangeStartIso = "";
+  if (startDateStr && /^\d{4}-\d{2}-\d{2}$/.test(startDateStr)) {
+    rangeStartIso = addDaysIso(startDateStr, 1);
+  } else if (opDatesList.length > 0) {
+    rangeStartIso = opDatesList[0];
+  }
+
+  let rangeEndIso = yesterdayIso;
+  if (opDatesList.length > 0) {
+    const maxOpDate = opDatesList[opDatesList.length - 1];
+    if (!rangeEndIso || maxOpDate > rangeEndIso) {
+      rangeEndIso = maxOpDate;
+    }
+  }
+
+  const sortedDatesAsc = [];
+  if (rangeStartIso && rangeEndIso && rangeStartIso <= rangeEndIso) {
+    let curIso = rangeStartIso;
+    let safetyCounter = 0;
+    while (curIso && curIso <= rangeEndIso && safetyCounter < 4000) {
+      sortedDatesAsc.push(curIso);
+      curIso = addDaysIso(curIso, 1);
+      safetyCounter++;
+    }
+  }
 
   const ttStock = {};
   activeOutletsList.forEach(o => {
@@ -810,7 +847,7 @@ async function renderDailyReport() {
       const clickCls = isExp ? " daily-cell-clickable" : "";
 
       const mainCells = activeNumDefs.map(c => {
-        const safeColTitle = c.label.replace(/'/g, "\'");
+        const safeColTitle = c.label.replace(/'/g, "\\'");
         const clickAttr = `onclick="handleDailySummaryCellClick(event, '${day.date}', '${c.key}', '${safeColTitle}')"`;
         const hintTitle = isExp ? `title="Натисніть для картки дня по мережі"` : `title="Натисніть, щоб розгорнути день"`;
 
@@ -847,7 +884,7 @@ async function renderDailyReport() {
         day.perOutlet.forEach(tt => {
           const ttInfo = typeof getJoEntityInfo === "function" ? getJoEntityInfo(tt.name, "tt", useShortMob) : { text: tt.name, color: "" };
           const ttBg = (!isArch && ttInfo.color) ? `background:${ttInfo.color};` : "background:#f8fafc;";
-          const safeTt = tt.name.replace(/'/g, "\'");
+          const safeTt = tt.name.replace(/'/g, "\\'");
           const subRowCls = isArch ? "daily-archive-subrow" : "";
           const ttRowClick = `onclick="openDailyCellDetails('${day.date}', '${safeTt}', 'summary', '${safeTt}')"`;
           const ttRowTitle = `title="Натисніть для картки точки: ${tt.name}"`;
