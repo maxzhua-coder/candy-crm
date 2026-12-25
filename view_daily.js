@@ -288,51 +288,89 @@ async function renderDailyReport() {
     const daysInMonth = getDaysInMonthIso(ym);
     const isClosedMonth = ym < curYm;
 
-    const moveDetailsByTt = {};
-    activeOutletsList.forEach(o => { moveDetailsByTt[o.name] = []; });
+    const buyAggByTt = {};
+    const moveAggByTt = {};
+    const extraMovesByTt = {};
+    activeOutletsList.forEach(o => {
+      buyAggByTt[o.name] = new Map();
+      moveAggByTt[o.name] = new Map();
+      extraMovesByTt[o.name] = [];
+    });
 
     dayOps.forEach(j => {
       const op = j.op_type || "";
-      const kgStr = formatDailyKgStr(j.weight_kg);
+      const kgVal = +j.weight_kg || 0;
 
       if ([...buyOps, "Стартовий залишок товару"].includes(op) && j.outlet_to && ttStock[j.outlet_to]) {
         const sVal = +j.amount_sell || 0;
         const bVal = +j.amount_buy || 0;
         ttStock[j.outlet_to].sell += sVal;
         ttStock[j.outlet_to].buy += bVal;
-        const amountDesc = kgStr
-          ? `+${kgStr} кг (+${formatDailyInt(sVal)} / зак. ${formatDailyInt(bVal)} грн)`
-          : `+${formatDailyInt(sVal)} грн (зак. ${formatDailyInt(bVal)} грн)`;
-        moveDetailsByTt[j.outlet_to].push({
-          label: `Закупівля (${j.supplier || "—"})`,
-          amountStr: amountDesc
-        });
+
+        const ttPrice = typeof getOutletPrice === "function" ? (+getOutletPrice(j.outlet_to, dStr) || 0) : 0;
+        let uahPart = 0;
+        if (kgVal > 0 && ttPrice > 0) {
+          uahPart = Math.max(0, +(sVal - kgVal * ttPrice).toFixed(2));
+        } else if (kgVal <= 0) {
+          uahPart = sVal;
+        }
+
+        const supKey = (op === "Стартовий залишок товару")
+          ? "Стартовий залишок"
+          : `Закупівля (${j.supplier || "—"})`;
+
+        const aggMap = buyAggByTt[j.outlet_to];
+        if (!aggMap.has(supKey)) {
+          aggMap.set(supKey, { label: supKey, kg: 0, uahPart: 0, totalSell: 0 });
+        }
+        const rec = aggMap.get(supKey);
+        rec.kg = +(rec.kg + kgVal).toFixed(3);
+        rec.uahPart = +(rec.uahPart + uahPart).toFixed(2);
+        rec.totalSell = +(rec.totalSell + sVal).toFixed(2);
       }
+
       if (moveOps.includes(op)) {
         const sFrom = +j.amount_sell || 0;
         const sTo = +j.amount_sell_to || sFrom;
         const bVal = +j.amount_buy || 0;
+        const isKgMove = (op === "Переміщення" || kgVal > 0);
+
         if (j.outlet_from && ttStock[j.outlet_from]) {
           ttStock[j.outlet_from].sell -= sFrom;
           ttStock[j.outlet_from].buy -= bVal;
-          const fromDesc = kgStr
-            ? `−${kgStr} кг (−${formatDailyInt(sFrom)} грн)`
-            : `−${formatDailyInt(sFrom)} грн`;
-          moveDetailsByTt[j.outlet_from].push({
-            label: `Переміщення → ${j.outlet_to || "—"}`,
-            amountStr: fromDesc
-          });
+
+          const toName = j.outlet_to || "—";
+          const mKey = `out__${toName}`;
+          const mMap = moveAggByTt[j.outlet_from];
+          if (!mMap.has(mKey)) {
+            mMap.set(mKey, { dir: "out", partner: toName, kg: 0, uahOnly: 0, totalSell: 0 });
+          }
+          const rec = mMap.get(mKey);
+          if (isKgMove) {
+            rec.kg = +(rec.kg + kgVal).toFixed(3);
+          } else {
+            rec.uahOnly = +(rec.uahOnly + sFrom).toFixed(2);
+          }
+          rec.totalSell = +(rec.totalSell + sFrom).toFixed(2);
         }
+
         if (j.outlet_to && ttStock[j.outlet_to]) {
           ttStock[j.outlet_to].sell += sTo;
           ttStock[j.outlet_to].buy += bVal;
-          const toDesc = kgStr
-            ? `+${kgStr} кг (+${formatDailyInt(sTo)} грн)`
-            : `+${formatDailyInt(sTo)} грн`;
-          moveDetailsByTt[j.outlet_to].push({
-            label: `Переміщення ← ${j.outlet_from || "—"}`,
-            amountStr: toDesc
-          });
+
+          const fromName = j.outlet_from || "—";
+          const mKey = `in__${fromName}`;
+          const mMap = moveAggByTt[j.outlet_to];
+          if (!mMap.has(mKey)) {
+            mMap.set(mKey, { dir: "in", partner: fromName, kg: 0, uahOnly: 0, totalSell: 0 });
+          }
+          const rec = mMap.get(mKey);
+          if (isKgMove) {
+            rec.kg = +(rec.kg + kgVal).toFixed(3);
+          } else {
+            rec.uahOnly = +(rec.uahOnly + sTo).toFixed(2);
+          }
+          rec.totalSell = +(rec.totalSell + sTo).toFixed(2);
         }
       }
     });
@@ -370,7 +408,7 @@ async function renderDailyReport() {
         stockBuyEnd: 0,
         estKgEnd: 0,
         expDetails: [],
-        moveDetails: moveDetailsByTt[o.name] || []
+        moveDetails: []
       };
     });
 
@@ -486,7 +524,7 @@ async function renderDailyReport() {
           const spDesc = kgStr
             ? `−${kgStr} кг (${formatDailyInt(cashGot)} / база ${formatDailyInt(retailVal)} грн)`
             : `${formatDailyInt(cashGot)} грн (база ${formatDailyInt(retailVal)} грн)`;
-          perOutlet[ttFrom].moveDetails.push({
+          extraMovesByTt[ttFrom].push({
             label: `Спецціна${inKasa ? " (у касі)" : ""}`,
             amountStr: spDesc
           });
@@ -503,7 +541,7 @@ async function renderDailyReport() {
           const woDesc = kgStr
             ? `−${kgStr} кг (−${formatDailyInt(retailVal)} грн)`
             : `−${formatDailyInt(retailVal)} грн`;
-          perOutlet[ttFrom].moveDetails.push({
+          extraMovesByTt[ttFrom].push({
             label: op,
             amountStr: woDesc
           });
@@ -513,6 +551,47 @@ async function renderDailyReport() {
           ttStock[ttFrom].buy -= buyVal;
         }
       }
+    });
+
+    activeOutletsList.forEach(o => {
+      const list = [];
+
+      buyAggByTt[o.name].forEach(bRec => {
+        const kgTxt = formatDailyKgStr(bRec.kg);
+        const hasKg = bRec.kg > 0.0005;
+        const hasUah = Math.round(bRec.uahPart) > 0;
+        let amountStr = "";
+        if (hasKg && hasUah) {
+          amountStr = `${kgTxt} кг || ${formatDailyInt(bRec.uahPart)} грн (${formatDailyInt(bRec.totalSell)} грн)`;
+        } else if (hasKg) {
+          amountStr = `${kgTxt} кг (${formatDailyInt(bRec.totalSell)} грн)`;
+        } else {
+          amountStr = `${formatDailyInt(bRec.totalSell)} грн`;
+        }
+        list.push({ label: bRec.label, amountStr });
+      });
+
+      moveAggByTt[o.name].forEach(mRec => {
+        const sign = mRec.dir === "out" ? "−" : "+";
+        const lbl = mRec.dir === "out"
+          ? `Переміщення → ${mRec.partner}`
+          : `Переміщення ← ${mRec.partner}`;
+        const kgTxt = formatDailyKgStr(mRec.kg);
+        const hasKg = mRec.kg > 0.0005;
+        const hasUah = Math.round(mRec.uahOnly) > 0;
+        let amountStr = "";
+        if (hasKg && hasUah) {
+          amountStr = `${sign}${kgTxt} кг || ${sign}${formatDailyInt(mRec.uahOnly)} грн (${sign}${formatDailyInt(mRec.totalSell)} грн)`;
+        } else if (hasKg) {
+          amountStr = `${sign}${kgTxt} кг (${sign}${formatDailyInt(mRec.totalSell)} грн)`;
+        } else {
+          amountStr = `${sign}${formatDailyInt(mRec.totalSell)} грн`;
+        }
+        list.push({ label: lbl, amountStr });
+      });
+
+      extraMovesByTt[o.name].forEach(ex => list.push(ex));
+      perOutlet[o.name].moveDetails = list;
     });
 
     shiftsMap.forEach(sh => {
