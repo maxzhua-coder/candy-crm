@@ -176,7 +176,6 @@ function renderArchiveImportTab() {
   const info = !archiveDailyLoaded ? "Завантаження…"
     : count ? `${count} записів · ${fmtDate(archiveDailyCache[0].op_date)} – ${fmtDate(archiveDailyCache[count - 1].op_date)}`
     : "Архів порожній";
-  const link = "background:none; border:0; padding:4px 0; cursor:pointer; font-size:13px; text-decoration:underline;";
 
   return `
     <h3 style="margin-top:0; margin-bottom:6px;">Архів</h3>
@@ -184,12 +183,10 @@ function renderArchiveImportTab() {
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
       <button type="button" class="btn btn-blue" onclick="document.getElementById('archiveCsvFileInput').click()">Імпорт</button>
       ${count ? `<button type="button" class="btn btn-gray" onclick="exportCleanArchiveCsv()">Експорт</button>` : ""}
+      <button type="button" class="btn btn-gray" onclick="downloadArchiveTemplate()">Завантажити шаблон</button>
+      ${count ? `<button type="button" class="btn btn-red" onclick="confirmClearArchiveDaily()">Очистити архів</button>` : ""}
     </div>
-    <input type="file" id="archiveCsvFileInput" accept=".csv,.txt" style="display:none" onchange="handleArchiveFileSelect(this)">
-    <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-top:18px; border-top:1px solid #e2e8f0; padding-top:8px;">
-      <button type="button" style="${link} color:#334155;" onclick="downloadArchiveTemplate()">Шаблон файлу</button>
-      ${count ? `<button type="button" style="${link} color:#dc2626;" onclick="confirmClearArchiveDaily()">Очистити архів</button>` : ""}
-    </div>`;
+    <input type="file" id="archiveCsvFileInput" accept=".csv,.txt" style="display:none" onchange="handleArchiveFileSelect(this)">`;
 }
 
 function handleArchiveFileSelect(inputEl) {
@@ -215,7 +212,7 @@ function handleArchiveFileSelect(inputEl) {
 
 function previewArchiveImport(parsed) {
   if (!parsed) {
-    showAlertModal("Це не файл архіву. Візьміть «Шаблон файлу» як зразок.", "Увага");
+    showAlertModal("Це не файл архіву. Як зразок візьміть шаблон (кнопка «Завантажити шаблон»).", "Увага");
     return;
   }
   const cutoff = getDefaultArchiveCutoffDate();
