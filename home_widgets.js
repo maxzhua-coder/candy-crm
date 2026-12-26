@@ -211,7 +211,7 @@ function computeHomeMetrics() {
 
   const posted = (journal || []).filter(j => {
     if (j.status !== "posted") return false;
-    if (startDateStr && j.op_date && j.op_date <= startDateStr) return false;
+    if (startDateStr && j.op_date && j.op_date < startDateStr) return false;
     return true;
   });
 

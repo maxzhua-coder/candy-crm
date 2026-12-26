@@ -151,14 +151,6 @@ async function ensureArchiveDailyLoaded(forceReload) {
   return archiveDailyCache;
 }
 
-function getDefaultArchiveCutoffDate() {
-  const sb = typeof getStartBalanceConfig === "function" ? getStartBalanceConfig() : null;
-  if (sb && sb.startDate && String(sb.startDate).trim()) {
-    return String(sb.startDate).trim();
-  }
-  return "2026-12-22";
-}
-
 // Підвантажує архів при відкритті вкладки
 async function loadArchiveStats() {
   if (archiveDailyLoaded) return;
@@ -166,6 +158,7 @@ async function loadArchiveStats() {
   if (archiveDailyLoaded && activeSetTab === "stArchiveImport") renderSettings();
 }
 
+// «Старт обліку» = перший день ЖО, архів імпортується по попередній день включно
 function getDefaultArchiveCutoffDate() {
   const sb = typeof getStartBalanceConfig === "function" ? getStartBalanceConfig() : null;
   return sb && sb.startDate ? String(sb.startDate).trim() : "";
@@ -218,7 +211,7 @@ function previewArchiveImport(parsed) {
   const cutoff = getDefaultArchiveCutoffDate();
   const rows = cutoff ? parsed.filter(r => r.op_date < cutoff) : parsed;
   if (!rows.length) {
-    showAlertModal("У файлі немає записів для імпорту" + (cutoff ? " до " + fmtDate(cutoff) : "") + ".", "Увага");
+    showAlertModal("У файлі немає записів для імпорту" + (cutoff ? " раніше " + fmtDate(cutoff) : "") + ".", "Увага");
     return;
   }
 

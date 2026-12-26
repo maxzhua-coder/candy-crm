@@ -241,7 +241,7 @@ async function renderDailyReport() {
 
   posted.forEach(j => {
     if (j.op_type !== "Витрата" || !j.op_date) return;
-    if (startDateStr && j.op_date <= startDateStr) return;
+    if (startDateStr && j.op_date < startDateStr) return;
 
     const catName = (j.expense_category || "").trim();
     const mode = catModeMap[catName] || "once";
@@ -272,7 +272,7 @@ async function renderDailyReport() {
 
   const opDatesList = [];
   posted.forEach(j => {
-    if (j.op_date && (!startDateStr || j.op_date > startDateStr)) {
+    if (j.op_date && (!startDateStr || j.op_date >= startDateStr)) {
       opDatesList.push(j.op_date);
     }
   });
@@ -280,7 +280,7 @@ async function renderDailyReport() {
 
   let rangeStartIso = "";
   if (startDateStr && /^\d{4}-\d{2}-\d{2}$/.test(startDateStr)) {
-    rangeStartIso = addDaysIso(startDateStr, 1);
+    rangeStartIso = startDateStr;
   } else if (opDatesList.length > 0) {
     rangeStartIso = opDatesList[0];
   }

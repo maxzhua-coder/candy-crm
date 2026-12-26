@@ -95,13 +95,9 @@ function validateOpDateRules(opDate, onSuccess) {
 
   const startDateStr = (sb && typeof sb.startDate === "string") ? sb.startDate.trim() : "";
 
-  if (startDateStr && /^\d{4}-\d{2}-\d{2}$/.test(startDateStr) && opDate <= startDateStr) {
-    const parts = startDateStr.split("-");
-    const nextDate = new Date(+parts[0], +parts[1] - 1, +parts[2] + 1);
-    const pad = (n) => String(n).padStart(2, "0");
-    const minAllowedStr = `${pad(nextDate.getDate())}.${pad(nextDate.getMonth() + 1)}.${nextDate.getFullYear()}`;
+  if (startDateStr && /^\d{4}-\d{2}-\d{2}$/.test(startDateStr) && opDate < startDateStr) {
     if (typeof showAlertModal === "function") {
-      showAlertModal(`Неможливо внести запис раніше дати старту обліку (${minAllowedStr})!`, "Заборонена дата");
+      showAlertModal(`Неможливо внести запис раніше дати старту обліку (${fmtDate(startDateStr)})!`, "Заборонена дата");
     }
     return;
   }
@@ -318,7 +314,7 @@ function renderStartBalanceTab() {
     <div style="${scrollWrapStyle}">
       <table class="tbl-compact">
         <tr>
-          <th>Дата початку обліку (на кінець дня) <span style="color:#dc2626;">*</span></th>
+          <th>Перший день обліку (залишки на вечір напередодні) <span style="color:#dc2626;">*</span></th>
           <td>${dateCellHtml}</td>
         </tr>
       </table>
