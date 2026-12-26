@@ -511,8 +511,8 @@ function renderWidgetCashHolders(m) {
   // На руках: гроші у відповідальних + не забрані з точок. Вільні: мінус борги постачальникам та ЗП
   const onHand = m.totalHoldersCash + m.totalOutletsCash;
   const freeCash = onHand - m.totalSuppliersDebt - m.totalUnpaidSalary;
-  const numHtml = (title, val) => `
-    <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-width:0;">
+  const numHtml = (title, val, line) => `
+    <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-width:0;${line ? " border-left:1px solid #e2e8f0;" : ""}">
       <div style="font-size:12px; font-weight:600; color:#64748b; white-space:nowrap;">${title}</div>
       <div class="hw-split-total-num" style="font-size:clamp(17px, 5.2vw, 24px); color:${Math.round(val) < 0 ? "#dc2626" : "#1d4ed8"};">${fmtHomeIntNum(val)}</div>
     </div>`;
@@ -520,7 +520,6 @@ function renderWidgetCashHolders(m) {
   const usersHtml = m.userBalances.map(u => `
     <div class="hw-split-user-row">
       <div class="hw-split-user-left">
-        <span class="hw-dot" style="background:${u.color};"></span>
         <span class="hw-split-user-name">${u.name}</span>
       </div>
       <div class="hw-split-user-val" style="color:${Math.round(u.amount) < 0 ? "#dc2626" : "#0f172a"};">${fmtHomeIntNum(u.amount)}</div>
@@ -535,7 +534,7 @@ function renderWidgetCashHolders(m) {
       <div style="display:flex; flex-direction:column; min-width:0;">
         <div style="flex:1; display:grid; grid-template-columns:1fr 1fr;">
           ${numHtml("На руках", onHand)}
-          ${numHtml("Вільні", freeCash)}
+          ${numHtml("Вільні", freeCash, true)}
         </div>
         ${parity ? `<div class="hw-split-parity">${parity}</div>` : ""}
       </div>
