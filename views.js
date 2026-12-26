@@ -295,7 +295,9 @@ function handleJoActionBtn(rowId, actionType) {
         }
       }
       joSelectedIds.clear();
-      loadAll();
+      await loadAll();
+      // Після видалення чи відновлення перевіряємо комісію
+      if (["deleted", "restore", "hard_delete"].includes(actionType)) recalcFeeForOps(targetOps);
     }
   });
 }
@@ -552,12 +554,31 @@ function postAllFilteredDrafts() {
   });
 }
 
+// Пропонує перерахувати комісію по кожній ТТ та даті, де змінилась безготівка
+function recalcFeeForOps(ops) {
+  const byTt = new Map();
+  ops.filter(j => j && j.op_type === "Каса б/г").forEach(j => {
+    if (!byTt.has(j.outlet_from)) byTt.set(j.outlet_from, []);
+    byTt.get(j.outlet_from).push(j.op_date);
+  });
+  const list = Array.from(byTt);
+  const run = () => {
+    const item = list.shift();
+    if (item) askRecalcCashlessFee(item[0], item[1], run);
+  };
+  run();
+}
+
 async function setStatus(id, status) {
+  const rec = journal.find(j => j.id === id);
+  const affectsFee = !!rec && (status === "deleted" || rec.status === "deleted");
   await db.from("journal").update({ status }).eq("id", id);
-  loadAll();
+  await loadAll();
+  if (affectsFee) recalcFeeForOps([rec]);
 }
 
 function hardDeleteOp(id) {
+  const rec = journal.find(j => j.id === id);
   openConfirmModal({
     title: "Знищення запису",
     message: "Видалити цей запис назавжди з бази даних? Відновити його буде неможливо.",
@@ -566,7 +587,8 @@ function hardDeleteOp(id) {
     danger: true,
     onConfirm: async () => {
       await db.from("journal").delete().eq("id", id);
-      loadAll();
+      await loadAll();
+      recalcFeeForOps([rec]);
     }
   });
 }

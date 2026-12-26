@@ -169,11 +169,16 @@ async function saveKasaOp(status) {
         link_group: null,
         comment: comm
       };
+      const oldRec = journal.find(j => j.id === editingJournalId);
       const { error } = await db.from("journal").update(row).eq("id", editingJournalId);
       if (error) { showAlertModal("Помилка оновлення: " + error.message); return; }
       editingJournalId = null;
       closeAppModal();
-      loadAll();
+      await loadAll();
+      // Якщо змінилась безготівка або її дата — пропонуємо перерахувати комісію
+      if (isCl && oldRec && (+(oldRec.amount_cashless || oldRec.amount_cash) !== cashless || oldRec.op_date !== op_date)) {
+        await askRecalcCashlessFee(tt, [oldRec.op_date, op_date]);
+      }
       return;
     }
 
@@ -284,4 +289,87 @@ async function saveKasaOp(status) {
   } else {
     await afterDateValidated();
   }
+}
+
+// ===== Перерахунок комісії банку за день по ТТ =====
+async function askRecalcCashlessFee(tt, dates, onDone) {
+  const queue = Array.from(new Set(dates.filter(Boolean)));
+  if (!queue.length) { if (onDone) onDone(); return; }
+  const opDate = queue.shift();
+  const next = () => askRecalcCashlessFee(tt, queue, onDone);
+
+  const ttObj = allOutlets.find(o => o.name === tt) || {};
+  const feePct = +ttObj.cashless_fee_pct || 0;
+  if (feePct <= 0) return next();
+
+  const { data, error } = await db.from("journal").select("*")
+    .eq("outlet_from", tt).eq("op_date", opDate).neq("status", "deleted");
+  if (error) { showAlertModal("Не вдалося перевірити комісію: " + error.message); return; }
+
+  const cats = Array.isArray(expenseCategories) ? expenseCategories : [];
+  const bankCat = cats.find(c => !!c.is_cashless_fee)
+    || cats.find(c => /банк|еквайр|термінал|коміс/i.test(c.name))
+    || null;
+  const catName = bankCat ? bankCat.name : null;
+
+  const clRows = data.filter(j => j.op_type === "Каса б/г");
+  const feeRows = data
+    .filter(j => j.op_type === "Витрата" && (j.comment === "Комісія банку" || (catName && j.comment === catName && j.expense_category === catName)))
+    .sort((a, b) => a.id - b.id);
+
+  const total = clRows.reduce((s, j) => s + (+j.amount_cashless || +j.amount_cash || 0), 0);
+  const newFee = +(total * feePct / 100).toFixed(2);
+  const oldFee = +feeRows.reduce((s, j) => s + (+j.amount_cash || 0), 0).toFixed(2);
+  if (Math.abs(newFee - oldFee) < 0.005) return next();
+
+  const money = v => v.toFixed(2).replace(".", ",") + " грн";
+
+  const apply = async () => {
+    let res = { error: null };
+    let extra = feeRows;
+    if (newFee > 0 && feeRows.length) {
+      res = await db.from("journal").update({ amount_cash: newFee }).eq("id", feeRows[0].id);
+      extra = feeRows.slice(1);
+    } else if (newFee > 0) {
+      const first = clRows[0];
+      res = await db.from("journal").insert({
+        op_date: opDate,
+        status: clRows.some(j => j.status === "posted") ? "posted" : "draft",
+        op_type: "Витрата",
+        outlet_from: tt,
+        outlet_to: null,
+        responsible: ttObj.terminal_responsible || first.responsible || null,
+        seller: null,
+        supplier: null,
+        expense_category: catName,
+        is_candy: null,
+        weight_kg: 0,
+        amount_cash: newFee,
+        amount_cashless: 0,
+        amount_buy: 0,
+        amount_sell: 0,
+        amount_sell_to: 0,
+        payment_status: null,
+        salary_accrued: 0,
+        link_group: null,
+        comment: catName || "Комісія банку"
+      });
+    }
+    if (!res.error && extra.length) {
+      res = await db.from("journal").update({ status: "deleted" }).in("id", extra.map(j => j.id));
+    }
+    if (res.error) { showAlertModal("Помилка перерахунку комісії: " + res.error.message); return; }
+    await loadAll();
+    await next();
+  };
+
+  openConfirmModal({
+    title: "Комісія банку",
+    message: `Перерахувати комісію за ${fmtDate(opDate)} по ТТ «${tt}»?<br><br>Було: <b>${money(oldFee)}</b><br>Буде: <b>${money(newFee)}</b>`,
+    okText: "Так",
+    cancelText: "Ні",
+    danger: false,
+    onConfirm: apply,
+    onCancel: next
+  });
 }
