@@ -24,6 +24,14 @@ const HOME_WIDGETS_CATALOG = [
     roles: ["admin", "partner"]
   },
   {
+    id: "widget_profit_month",
+    size: "4x2",
+    title: "Заробіток по місяцях",
+    icon: "💰",
+    desc: "Заробіток за місяць, прогноз і порівняння (розмір 4×2)",
+    roles: ["admin", "partner"]
+  },
+  {
     id: "widget_stock",
     size: "4x2",
     title: "Товарні залишки на точках",
@@ -541,6 +549,127 @@ function renderWidgetCashHolders(m) {
     </div>`;
 }
 
+// ===== Віджет «Заробіток по місяцях» =====
+const PROFIT_MONTHS = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
+let profitCalcSource = null;
+let profitCalcBusy = false;
+
+// Перераховує звіт «По днях», коли з'явилися нові дані
+function ensureProfitData() {
+  if (profitCalcBusy || profitCalcSource === journal || typeof renderDailyReport !== "function") return;
+  profitCalcBusy = true;
+  const source = journal;
+  setTimeout(async () => {
+    try {
+      await renderDailyReport();
+      profitCalcSource = source;
+      renderDashboard();
+    } catch (e) {
+      console.error("Не вдалося порахувати заробіток:", e);
+    }
+    profitCalcBusy = false;
+  }, 0);
+}
+
+function computeProfitStats() {
+  const today = getTodayIsoLocal();
+  const days = Object.values(typeof lastCalculatedDailyMap !== "undefined" && lastCalculatedDailyMap ? lastCalculatedDailyMap : {})
+    // сьогоднішній день рахуємо тільки після внесення каси
+    .filter(d => d && d.date && (d.date < today || (d.date === today && +d.kasa > 0)));
+
+  const byMonth = {};
+  days.forEach(d => {
+    const ym = d.date.slice(0, 7);
+    if (!byMonth[ym]) byMonth[ym] = { sum: 0, worked: 0 };
+    byMonth[ym].sum += +d.profit || 0;
+    if (+d.kasa > 0) byMonth[ym].worked++;
+  });
+
+  const year = +today.slice(0, 4);
+  const month = +today.slice(5, 7);
+  const ymOf = (y, m) => `${y}-${String(m).padStart(2, "0")}`;
+  const cur = byMonth[ymOf(year, month)] || { sum: 0, worked: 0 };
+  const prevMonth = month === 1 ? ymOf(year - 1, 12) : ymOf(year, month - 1);
+  const forecast = cur.worked ? cur.sum / cur.worked * new Date(year, month, 0).getDate() : null;
+
+  // Рік до року: однакові дати з 1 січня
+  const md = today.slice(5);
+  const yearSum = y => days
+    .filter(d => d.date.startsWith(y + "-") && d.date.slice(5) <= md)
+    .reduce((s, d) => s + (+d.profit || 0), 0);
+
+  return {
+    year, month, today, byMonth, cur, forecast,
+    prev: byMonth[prevMonth], prevName: PROFIT_MONTHS[+prevMonth.slice(5) - 1],
+    lastYear: byMonth[ymOf(year - 1, month)],
+    yearNow: yearSum(year), yearBefore: yearSum(year - 1)
+  };
+}
+
+function profitDeltaHtml(now, before) {
+  if (now === null || !(before > 0)) return `<b style="color:#94a3b8;">—</b>`;
+  const pct = Math.round((now - before) / before * 100);
+  return `<b style="color:${pct < 0 ? "#dc2626" : "#15803d"};">${pct < 0 ? "▼" : "▲"} ${Math.abs(pct)}%</b>`;
+}
+
+function renderWidgetProfitMonth() {
+  ensureProfitData();
+  const p = computeProfitStats();
+  const early = +p.today.slice(8) <= 5;
+  const row = (label, value) => `
+    <div style="display:flex; justify-content:space-between; gap:8px; font-size:13px; white-space:nowrap;">
+      <span style="color:#64748b; overflow:hidden; text-overflow:ellipsis;">${label}</span>${value}
+    </div>`;
+
+  return `
+    <div onclick="openProfitTableModal()" style="display:flex; flex-direction:column; justify-content:space-between; width:100%; height:100%; cursor:pointer; gap:3px;">
+      <div style="font-weight:700; font-size:13px; white-space:nowrap;">💰 Заробіток · ${PROFIT_MONTHS[p.month - 1]}</div>
+      <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px; white-space:nowrap;">
+        <b style="font-size:24px; color:${p.cur.sum < 0 ? "#dc2626" : "#1d4ed8"};">${fmtHomeIntNum(p.cur.sum)}</b>
+        <span style="font-size:13px; color:${early ? "#94a3b8" : "#334155"};">прогноз <b>${p.forecast === null ? "—" : fmtHomeIntNum(p.forecast)}</b></span>
+      </div>
+      <div>
+        ${row("прогноз до: " + p.prevName, profitDeltaHtml(p.forecast, p.prev && p.prev.sum))}
+        ${row(`прогноз до: ${PROFIT_MONTHS[p.month - 1]} ${p.year - 1}`, profitDeltaHtml(p.forecast, p.lastYear && p.lastYear.sum))}
+        ${row(`Рік: <b style="color:#0f172a;">${fmtHomeIntNum(p.yearNow)}</b>`, profitDeltaHtml(p.yearNow, p.yearBefore))}
+      </div>
+    </div>`;
+}
+
+function openProfitTableModal() {
+  if (typeof homeEditMode !== "undefined" && homeEditMode) return;
+  const p = computeProfitStats();
+  const years = Array.from(new Set(Object.keys(p.byMonth).map(k => k.slice(0, 4))))
+    .filter(y => y >= "2023").sort();
+  if (!years.length) { showAlertModal("Дані ще завантажуються, спробуйте за кілька секунд."); return; }
+
+  const val = (y, i) => p.byMonth[`${y}-${String(i + 1).padStart(2, "0")}`];
+  const best = PROFIT_MONTHS.map((_, i) => Math.max(...years.map(y => val(y, i) ? val(y, i).sum : -Infinity)));
+  const cell = "border:1px solid #cbd5e1; padding:5px 7px; text-align:right; white-space:nowrap;";
+  const first = cell + " position:sticky; left:0; background:#f1f5f9; font-weight:700;";
+
+  const head = `<tr><th style="${first}"></th>${PROFIT_MONTHS.map(m => `<th style="${cell}">${m.slice(0, 3)}</th>`).join("")}<th style="${cell}">Разом</th></tr>`;
+  const body = years.map(y => {
+    let total = 0;
+    const cells = PROFIT_MONTHS.map((_, i) => {
+      const v = val(y, i);
+      if (!v) return `<td style="${cell}"></td>`;
+      total += v.sum;
+      const color = v.sum < 0 ? "color:#dc2626;" : "";
+      const bg = v.sum === best[i] ? "background:#dcfce7;" : "";
+      return `<td style="${cell} ${color} ${bg}">${fmtHomeIntNum(v.sum)}</td>`;
+    }).join("");
+    return `<tr><td style="${first}">${y}</td>${cells}<td style="${cell} font-weight:700;">${fmtHomeIntNum(total)}</td></tr>`;
+  }).join("");
+
+  openAppModal({
+    title: "Заробіток по місяцях",
+    bodyHtml: `
+      <div style="overflow-x:auto;"><table style="border-collapse:collapse; font-size:13px;">${head}${body}</table></div>
+      <div style="margin-top:12px;"><button type="button" class="btn btn-gray" onclick="closeAppModal()">Закрити</button></div>`
+  });
+}
+
 function renderWidgetStock(m, isAdmin) {
   const rows = m.stockRows.length === 0
     ? `<div class="hw-sub-note">Активних торгових точок немає</div>`
@@ -685,6 +814,7 @@ function buildSingleWidgetInnerHtml(widgetId, m) {
 
   if (widgetId === "widget_cash_outlets") return renderWidgetCashOutlets(m);
   if (widgetId === "widget_cash_holders") return renderWidgetCashHolders(m);
+  if (widgetId === "widget_profit_month") return renderWidgetProfitMonth();
   if (widgetId === "widget_stock") return renderWidgetStock(m, isAdmin);
   if (widgetId === "widget_pulse") return renderWidgetPulse(m, isAdmin);
   if (widgetId === "widget_control") return renderWidgetControl(m);
