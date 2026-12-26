@@ -508,6 +508,11 @@ function renderWidgetDebtsSummary(m) {
 }
 
 function renderWidgetCashHolders(m, isAdmin, curName) {
+  // Вільні кошти (для всіх партнерів): вся готівка мінус борги постачальникам і невиплачена ЗП
+  const freeCash = m.totalHoldersCash + m.totalOutletsCash - m.totalSuppliersDebt - m.totalUnpaidSalary;
+  const freeColor = Math.round(freeCash) < 0 ? "#dc2626" : "#15803d";
+  const freeHtml = `<div style="font-size:12px; color:#64748b; white-space:nowrap; line-height:1.3;">Вільні: <b style="font-size:15px; color:${freeColor};">${fmtHomeIntNum(freeCash)}</b></div>`;
+
   if (!isAdmin) {
     const myRow = m.userBalances.find(u => u.name === curName) || { name: curName, amount: 0, color: "#2563eb" };
     const valColor = Math.round(myRow.amount) < 0 ? "#dc2626" : "#0f172a";
@@ -525,6 +530,7 @@ function renderWidgetCashHolders(m, isAdmin, curName) {
           <div class="hw-split-total-wrap">
             <div class="hw-split-total-num" style="color:${valColor};">${fmtHomeIntNum(myRow.amount)}</div>
           </div>
+          ${freeHtml}
         </div>
       </div>`;
   }
@@ -557,6 +563,7 @@ function renderWidgetCashHolders(m, isAdmin, curName) {
       <div class="hw-split-right">
         <div class="hw-split-total-wrap">
           <div class="hw-split-total-num" style="color:${totalColor};">${fmtHomeIntNum(totalAll)}</div>
+          ${freeHtml}
         </div>
         ${parityHtml}
       </div>
