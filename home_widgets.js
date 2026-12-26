@@ -677,16 +677,18 @@ function renderWidgetProfitMonth() {
   return `
     <div onclick="openProfitTableModal()" style="display:flex; flex-direction:column; justify-content:space-between; width:100%; height:100%; cursor:pointer; overflow:hidden; gap:6px;">
       <table style="width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums;">
-        <tr><th style="${label}"></th>${years.map(y => `<th style="${cell} font-size:13px; color:#64748b;">${y}</th>`).join("")}</tr>
+        <tr><th style="${label}"></th>${years.map(y => `<th style="${cell} text-align:center; font-size:13px; color:#64748b;">${y}</th>`).join("")}</tr>
         ${rows}
       </table>
-      <div style="text-align:center;">
-        <div style="font-size:12px; font-weight:600; color:#64748b;">Прогноз</div>
-        <div class="hw-split-total-num" style="color:${forecastColor};">${p.forecast === null ? "—" : fmtHomeIntNum(p.forecast)}</div>
-      </div>
-      <div style="border-top:1px solid #e2e8f0; padding-top:5px; display:flex; flex-direction:column; gap:4px;">
-        ${compare("до минулого місяця", p.prev)}
-        ${compare(`до: ${PROFIT_MONTHS[p.month - 1].toLowerCase()} ${p.year - 1}`, p.lastYear)}
+      <div style="display:grid; grid-template-columns:3fr 2fr; align-items:center; border-top:1px solid #e2e8f0; padding-top:6px;">
+        <div style="display:flex; flex-direction:column; gap:6px; padding-right:8px; border-right:1px solid #e2e8f0; min-width:0;">
+          ${compare("мин. місяць", p.prev)}
+          ${compare(`${PROFIT_MONTHS[p.month - 1].slice(0, 3).toLowerCase()} ${p.year - 1}`, p.lastYear)}
+        </div>
+        <div style="text-align:center; min-width:0;">
+          <div style="font-size:12px; font-weight:600; color:#64748b;">Прогноз</div>
+          <div class="hw-split-total-num" style="color:${forecastColor};">${p.forecast === null ? "—" : fmtHomeIntNum(p.forecast)}</div>
+        </div>
       </div>
     </div>`;
 }
