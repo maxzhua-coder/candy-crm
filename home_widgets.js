@@ -621,9 +621,9 @@ function buildProfitTableHtml(p, months, full) {
   const pad = full ? "6px 8px" : "0 3px";
   const cell = `padding:${pad}; text-align:right; white-space:nowrap; border-bottom:1px solid #e2e8f0; font-size:14px; font-weight:700; color:#0f172a;`;
   // Перша колонка з місяцями закріплена під час гортання
-  const label = `padding:${pad}; text-align:left; white-space:nowrap; border-bottom:1px solid #e2e8f0; font-size:13px; font-weight:600; color:#475569; position:sticky; left:0; background:#fff; z-index:1;`;
+  const label = `padding:${pad}; text-align:left; white-space:nowrap; border-bottom:1px solid #e2e8f0; font-size:13px; font-weight:600; color:#0f172a; position:sticky; left:0; background:#e2e8f0; z-index:1;`;
 
-  const head = `<tr><th style="${label}"></th>${years.map(y => `<th style="${cell}">${y}</th>`).join("")}</tr>`;
+  const head = `<tr><th style="${label}"></th>${years.map(y => `<th style="${cell} text-align:center; background:#e2e8f0;">${y}</th>`).join("")}</tr>`;
   const body = months.map(m => {
     // найкращий результат цього місяця серед років
     const best = Math.max(...years.map(y => val(y, m) ? val(y, m).sum : -Infinity));
@@ -638,7 +638,7 @@ function buildProfitTableHtml(p, months, full) {
 
   const totals = full ? `<tr><td style="${label} font-weight:700;">Разом</td>${years.map(y => {
     const sum = Object.keys(p.byMonth).filter(k => k.startsWith(y + "-")).reduce((s, k) => s + p.byMonth[k].sum, 0);
-    return `<td style="${cell} font-weight:800;">${fmtHomeIntNum(sum)}</td>`;
+    return `<td style="${cell} font-weight:800; background:#e2e8f0;">${fmtHomeIntNum(sum)}</td>`;
   }).join("")}</tr>` : "";
 
   return `<table style="width:100%; border-collapse:separate; border-spacing:0; line-height:1.25; font-variant-numeric:tabular-nums;">${head}${body}${totals}</table>`;
@@ -650,12 +650,12 @@ function renderWidgetProfitMonth() {
   if (!Object.keys(p.byMonth).length) {
     return `<div style="display:flex; align-items:center; justify-content:center; width:100%; height:100%; color:#94a3b8;">⏳</div>`;
   }
-  // Три місяці (поточний унизу), минулий та поточний рік
-  const months = [2, 1, 0].map(i => (p.month - 1 - i + 12) % 12 + 1);
+  // Чотири місяці (поточний унизу), минулий та поточний рік
+  const months = [3, 2, 1, 0].map(i => (p.month - 1 - i + 12) % 12 + 1);
   const years = [p.year - 1, p.year];
   const early = +p.today.slice(8) <= 5;
   const cell = "padding:7px 4px; text-align:right; white-space:nowrap; border-bottom:1px solid #e2e8f0; font-size:14px; font-weight:700; color:#0f172a;";
-  const label = "padding:7px 4px; text-align:left; white-space:nowrap; border-bottom:1px solid #e2e8f0; font-size:13px; font-weight:600; color:#475569;";
+  const label = "padding:7px 4px; text-align:left; white-space:nowrap; border-bottom:1px solid #e2e8f0; font-size:13px; font-weight:600; color:#0f172a; background:#e2e8f0;";
 
   const rows = months.map(m => {
     const cells = years.map(y => {
@@ -676,14 +676,14 @@ function renderWidgetProfitMonth() {
 
   return `
     <div onclick="openProfitTableModal()" style="display:flex; flex-direction:column; justify-content:space-between; width:100%; height:100%; cursor:pointer; overflow:hidden; gap:6px;">
-      <table style="width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums;">
-        <tr><th style="${label}"></th>${years.map(y => `<th style="${cell} text-align:center; font-size:13px; color:#64748b;">${y}</th>`).join("")}</tr>
+      <table style="width:100%; table-layout:fixed; border-collapse:collapse; font-variant-numeric:tabular-nums;">
+        <tr><th style="${label}"></th>${years.map(y => `<th style="${cell} text-align:center; font-size:13px; background:#e2e8f0;">${y}</th>`).join("")}</tr>
         ${rows}
       </table>
-      <div style="display:grid; grid-template-columns:3fr 2fr; align-items:center; border-top:1px solid #e2e8f0; padding-top:6px;">
+      <div style="display:grid; grid-template-columns:2fr 1fr; align-items:center; border-top:1px solid #e2e8f0; padding-top:6px;">
         <div style="display:flex; flex-direction:column; gap:6px; padding-right:8px; border-right:1px solid #e2e8f0; min-width:0;">
-          ${compare("мин. місяць", p.prev)}
-          ${compare(`${PROFIT_MONTHS[p.month - 1].slice(0, 3).toLowerCase()} ${p.year - 1}`, p.lastYear)}
+          ${compare("минулий місяць", p.prev)}
+          ${compare(`${PROFIT_MONTHS[p.month - 1].toLowerCase()} ${p.year - 1}`, p.lastYear)}
         </div>
         <div style="text-align:center; min-width:0;">
           <div style="font-size:12px; font-weight:600; color:#64748b;">Прогноз</div>
