@@ -32,6 +32,14 @@ const HOME_WIDGETS_CATALOG = [
     roles: ["admin", "partner"]
   },
   {
+    id: "widget_day_kasa",
+    size: "2x2",
+    title: "Каси за день",
+    icon: "🧾",
+    desc: "Каси по точках і заробіток за три дні (розмір 2×2)",
+    roles: ["admin", "partner"]
+  },
+  {
     id: "widget_stock",
     size: "4x2",
     title: "Товарні залишки на точках",
@@ -489,31 +497,6 @@ function renderWidgetCashOutlets(m) {
     </div>`;
 }
 
-function renderWidgetDebtsSummary(m) {
-  const supDebtColor = m.totalSuppliersDebt > 0 ? "#dc2626" : "#15803d";
-  const zpDebtColor = m.totalUnpaidSalary > 0 ? "#dc2626" : "#15803d";
-
-  return `
-    <div class="hw-top-part">
-      <div class="hw-header hw-header-mini">
-        <div class="hw-title">📋 Борги та ЗП</div>
-      </div>
-      <div class="hw-body">
-        <div class="hw-mini-block hw-clickable-block" onclick="showTab('tabDebts')" title="Перейти в Борги">
-          <div class="hw-sub-note">Постачальникам:</div>
-          <div class="hw-mini-big" style="color:${supDebtColor};">${fmtHomeMoney(m.totalSuppliersDebt, 0)}</div>
-        </div>
-        <div class="hw-mini-block hw-clickable-block" onclick="showTab('tabSalary')" title="Перейти в ЗП">
-          <div class="hw-sub-note">ЗП продавцям:</div>
-          <div class="hw-mini-big" style="color:${zpDebtColor};">${fmtHomeMoney(m.totalUnpaidSalary, 0)}</div>
-        </div>
-      </div>
-    </div>
-    <div class="hw-footer-total hw-footer-mini">
-      <span>Всього:</span>
-      <span style="color:#dc2626;">${fmtHomeMoney(m.totalSuppliersDebt + m.totalUnpaidSalary, 0)}</span>
-    </div>`;
-}
 
 function renderWidgetCashHolders(m) {
   // На руках: гроші у відповідальних + не забрані з точок. Вільні: мінус борги постачальникам та ЗП
@@ -553,6 +536,7 @@ function renderWidgetCashHolders(m) {
 const PROFIT_MONTHS = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
 let profitCalcSource = null;
 let profitCalcBusy = false;
+let dayProfitAll = {};
 
 // Перераховує звіт «По днях», коли з'явилися нові дані
 function ensureProfitData() {
@@ -561,6 +545,9 @@ function ensureProfitData() {
   const source = journal;
   setTimeout(async () => {
     try {
+      // спершу з непроведеними (для «Кас за день»), потім звичайний звіт
+      await renderDailyReport(true);
+      dayProfitAll = Object.assign({}, lastCalculatedDailyMap);
       await renderDailyReport();
       profitCalcSource = source;
       renderDashboard();
@@ -705,6 +692,115 @@ function openProfitTableModal() {
       <div style="overflow-x:auto;">${buildProfitTableHtml(p, PROFIT_MONTHS.map((_, i) => i + 1), true)}</div>
       <div style="margin-top:12px;"><button type="button" class="btn btn-gray" onclick="closeAppModal()">Закрити</button></div>`
   });
+}
+
+// ===== Віджет «Каси за день» (три останні дні) =====
+let dayKasaSlides = [];
+let dayKasaIdx = 2;
+let dayKasaTimer = null;
+let dayKasaStartX = null;
+
+function buildDayKasaSlide(iso, label) {
+  const sb = typeof getStartBalanceConfig === "function" ? getStartBalanceConfig() : null;
+  const startDate = sb && sb.startDate ? String(sb.startDate).trim() : "";
+  const fromArchive = !!startDate && iso < startDate;
+  const list = (outlets || []).slice().sort((a, b) => a.id - b.id);
+  let total = 0;
+
+  const rows = list.map(o => {
+    let sum = 0, bg = "transparent";
+    if (fromArchive) {
+      const r = (typeof archiveDailyCache !== "undefined" ? archiveDailyCache : [])
+        .find(x => x.op_date === iso && x.outlet_name === o.name);
+      sum = r ? (+r.amount_cash || 0) + (+r.amount_cashless || 0) : 0;
+      if (sum) bg = "#dcfce7";
+    } else {
+      const ops = (journal || []).filter(j => j.status !== "deleted" && j.op_date === iso
+        && j.outlet_from === o.name && (j.op_type === "Каса" || j.op_type === "Каса б/г"));
+      sum = ops.reduce((s, j) => s + (+j.amount_cash || 0) + (+j.amount_cashless || 0), 0);
+      // жовтий — є непроведені, зелений — все проведено
+      if (ops.length) bg = ops.some(j => j.status === "draft") ? "#fef08a" : "#dcfce7";
+    }
+    total += sum;
+    return `<div style="display:flex; justify-content:space-between; gap:6px; padding:1px 5px; border-radius:5px; background:${bg};">
+      <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#475569; font-weight:600;">${o.name}</span><b>${fmtHomeIntNum(sum)}</b></div>`;
+  }).join("");
+
+  const rec = dayProfitAll[iso];
+  const profit = rec ? +rec.profit || 0 : null;
+  return `
+    <div style="display:flex; flex-direction:column; justify-content:space-between; height:100%; font-size:13px; line-height:1.3;">
+      <div style="text-align:center; font-size:11px; font-weight:700; color:#64748b;">${fmtDate(iso)} · ${label}</div>
+      <div style="display:flex; flex-direction:column; gap:2px;">${rows}</div>
+      <div style="border-top:1px solid #e2e8f0; padding:2px 5px 0;">
+        <div style="display:flex; justify-content:space-between;"><b>Разом</b><b style="color:#1d4ed8;">${fmtHomeIntNum(total)}</b></div>
+        <div style="display:flex; justify-content:space-between;"><span style="color:#475569; font-weight:600;">Заробіток</span><b style="color:${profit < 0 ? "#dc2626" : "#15803d"};">${profit === null ? "—" : fmtHomeIntNum(profit)}</b></div>
+      </div>
+    </div>`;
+}
+
+// dir: 1 — наступний день (виїжджає справа), -1 — попередній
+function moveDayKasa(dir) {
+  if (typeof homeEditMode !== "undefined" && homeEditMode) return;
+  dayKasaIdx = (dayKasaIdx + dir + 3) % 3;
+  document.querySelectorAll(".day-kasa-slide").forEach(el => {
+    el.innerHTML = dayKasaSlides[dayKasaIdx];
+    if (el.animate) el.animate([{ transform: `translateX(${dir * 100}%)` }, { transform: "translateX(0)" }], { duration: 350, easing: "ease-out" });
+  });
+}
+
+function restartDayKasaTimer() {
+  clearInterval(dayKasaTimer);
+  dayKasaTimer = setInterval(() => {
+    if (!document.hidden && document.querySelector(".day-kasa-slide")) moveDayKasa(1);
+  }, 5000);
+}
+
+function dayKasaPointerUp(e) {
+  if (dayKasaStartX === null) return;
+  const dx = e.clientX - dayKasaStartX;
+  dayKasaStartX = null;
+  moveDayKasa(dx > 30 ? -1 : 1);
+  restartDayKasaTimer();
+}
+
+function renderWidgetDayKasa() {
+  ensureProfitData();
+  const t = getTodayIsoLocal().split("-").map(Number);
+  const labels = ["позавчора", "вчора", "сьогодні"];
+  dayKasaSlides = [2, 1, 0].map((back, i) => {
+    const d = new Date(Date.UTC(t[0], t[1] - 1, t[2] - back));
+    return buildDayKasaSlide(d.toISOString().slice(0, 10), labels[i]);
+  });
+  restartDayKasaTimer();
+  return `
+    <div style="width:100%; height:100%; overflow:hidden; cursor:pointer; touch-action:pan-y; user-select:none; -webkit-user-select:none;"
+      onpointerdown="dayKasaStartX = event.clientX" onpointerup="dayKasaPointerUp(event)" onpointercancel="dayKasaStartX = null">
+      <div class="day-kasa-slide" style="height:100%;">${dayKasaSlides[dayKasaIdx]}</div>
+    </div>`;
+}
+
+// ===== Віджет «Борги»: ЗП зверху, постачальники знизу =====
+function openReportTab(tabId) {
+  if (typeof homeEditMode !== "undefined" && homeEditMode) return;
+  const btn = document.querySelector(`.nav button[onclick*="${tabId}"]`);
+  if (btn) btn.click();
+}
+
+function renderWidgetDebtsSummary() {
+  // ті самі підсумки, що й у рядках «Разом» звітів
+  const zp = (sellers || []).reduce((s, x) => s + buildSellerSalaryReport(x).balance, 0);
+  const sup = (suppliers || []).map(x => buildSupplierDebtReport(x).balance)
+    .filter(b => Math.round(b) !== 0).reduce((s, b) => s + b, 0);
+  const block = (title, val, tab, line) => `
+    <div onclick="openReportTab('${tab}')" style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; cursor:pointer;${line ? " border-top:1px solid #e2e8f0;" : ""}">
+      <div style="font-size:13px; font-weight:600; color:#475569;">${title}</div>
+      <div class="hw-split-total-num" style="color:${Math.round(val) > 0 ? "#dc2626" : (Math.round(val) < 0 ? "#16a34a" : "#0f172a")};">${fmtHomeIntNum(val)}</div>
+    </div>`;
+  return `<div style="display:flex; flex-direction:column; width:100%; height:100%;">
+    ${block("Борги по ЗП", zp, "tabSalary")}
+    ${block("Борги постачальникам", sup, "tabDebts", true)}
+  </div>`;
 }
 
 function renderWidgetStock(m, isAdmin) {
@@ -852,9 +948,10 @@ function buildSingleWidgetInnerHtml(widgetId, m) {
   if (widgetId === "widget_cash_outlets") return renderWidgetCashOutlets(m);
   if (widgetId === "widget_cash_holders") return renderWidgetCashHolders(m);
   if (widgetId === "widget_profit_month") return renderWidgetProfitMonth();
+  if (widgetId === "widget_day_kasa") return renderWidgetDayKasa();
   if (widgetId === "widget_stock") return renderWidgetStock(m, isAdmin);
   if (widgetId === "widget_pulse") return renderWidgetPulse(m, isAdmin);
   if (widgetId === "widget_control") return renderWidgetControl(m);
-  if (widgetId === "widget_debts_summary") return renderWidgetDebtsSummary(m);
+  if (widgetId === "widget_debts_summary") return renderWidgetDebtsSummary();
   return "";
 }

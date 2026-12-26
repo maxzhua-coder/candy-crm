@@ -196,7 +196,7 @@ function buildArchiveDayRows(archiveRows, activeOutletsList, startDateStr) {
   return res;
 }
 
-async function renderDailyReport() {
+async function renderDailyReport(includeDrafts) {
   const container = document.getElementById("tabDaily");
   if (!container) return;
 
@@ -211,7 +211,8 @@ async function renderDailyReport() {
 
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   const useShortMob = typeof shouldUseShortNamesOnMobile === "function" ? shouldUseShortNamesOnMobile("daily") : isMob;
-  const posted = (journal || []).filter(j => j.status === "posted");
+  // includeDrafts — для віджета «Каси за день»: враховує й непроведені
+  const posted = (journal || []).filter(j => j.status === "posted" || (includeDrafts === true && j.status === "draft"));
   const sb = typeof getStartBalanceConfig === "function" ? getStartBalanceConfig() : { startDate: "", outlets: {}, wallets: {}, monthlyExpenses: {} };
 
   const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
