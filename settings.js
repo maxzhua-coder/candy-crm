@@ -115,7 +115,7 @@ function renderSettings() {
     : "";
 
   const archiveBtn = isAdmin
-    ? `<button type="button" class="${activeSetTab==='stArchiveImport'?'active':''}" style="${activeSetTab==='stArchiveImport'?'':'color:#334155;'}" onclick="showSetTab('stArchiveImport', this)">📥 Імпорт архіву</button>`
+    ? `<button type="button" class="${activeSetTab==='stArchiveImport'?'active':''}" style="${activeSetTab==='stArchiveImport'?'':'color:#334155;'}" onclick="showSetTab('stArchiveImport', this)">📦 Архів</button>`
     : "";
 
   const startBalCard = isAdmin

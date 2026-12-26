@@ -1,28 +1,18 @@
 let archiveDailyCache = [];
 let archiveDailyLoaded = false;
-let archiveImportPreviewRows = [];
-let archiveImportFileName = "";
 
+const ARCHIVE_HEADERS = [
+  "op_date", "outlet_name", "amount_cash", "amount_cashless", "sold_kg", "sell_price",
+  "avg_buy_price", "markup_pct", "expenses_amount", "salary_amount", "profit_amount",
+  "stock_end_kg", "stock_sell_amount", "wallets_amount", "total_assets_amount", "source_note"
+];
+
+// Шукає точку з довідника; незнайому назву залишає як у файлі
 function normalizeArchiveOutletName(rawName) {
-  const s = String(rawName || "").trim().toLowerCase();
-  if (!s) return "";
-  if (s === "житний" || s === "житній" || s === "житний 1" || s === "житній 1" || s === "житний1" || s === "житній1" || s === "ж1") {
-    return "Житній1";
-  }
-  if (s === "житний2" || s === "житній2" || s === "житний 2" || s === "житній 2" || s === "житн 2" || s === "житн2" || s === "ж2") {
-    return "Житній2";
-  }
-  if (s === "житний3" || s === "житній3" || s === "житний 3" || s === "житній 3" || s === "житн 3" || s === "житн3" || s === "ж3") {
-    return "Житній3";
-  }
-  if (s === "крошня" || s === "кр") {
-    return "Крошня";
-  }
-  if (typeof outlets !== "undefined" && Array.isArray(outlets)) {
-    const found = outlets.find(o => o.name && o.name.trim().toLowerCase() === s);
-    if (found) return found.name;
-  }
-  return "";
+  const s = String(rawName || "").trim();
+  const list = typeof allOutlets !== "undefined" && Array.isArray(allOutlets) ? allOutlets : [];
+  const found = list.find(o => o.name && o.name.trim().toLowerCase() === s.toLowerCase());
+  return found ? found.name : s;
 }
 
 function parseArchiveNum(val) {
@@ -100,423 +90,36 @@ function splitCsvLine(line, delim) {
   return res;
 }
 
-const ARCHIVE_EXPENSE_ADJUSTMENTS = {
-  "2023-05-03__Житній1": -38621.26,
-  "2023-05-08__Житній1": -34245.0,
-  "2023-05-14__Житній1": -53834.0,
-  "2023-05-26__Житній1": -42640.0,
-  "2023-06-23__Житній1": -54035.08,
-  "2023-07-31__Житній1": -75600.0,
-  "2023-08-07__Житній1": -37600.0,
-  "2023-09-30__Житній1": -76700.0,
-  "2023-11-08__Крошня": -54500.0,
-  "2023-12-17__Житній1": -30500.0,
-  "2024-03-17__Житній1": -78000.0,
-  "2024-03-22__Житній1": -50000.0,
-  "2024-04-12__Житній1": -61547.20,
-  "2024-05-08__Житній1": -44406.80,
-  "2024-05-20__Житній1": -50000.0,
-  "2024-05-22__Житній1": -340000.0,
-  "2024-07-18__Житній1": -83880.0,
-  "2024-07-19__Житній1": -12630.0,
-  "2024-09-16__Крошня": -91960.0,
-  "2024-10-28__Житній1": -55000.0,
-  "2024-11-08__Житній1": -85000.0,
-  "2024-11-17__Житній1": -15000.0,
-  "2025-01-08__Житній1": -39000.0,
-  "2025-01-27__Житній1": -15611.0,
-  "2025-01-29__Житній1": -27365.0,
-  "2025-02-09__Житній1": -14500.0,
-  "2025-02-10__Житній1": -26000.0,
-  "2025-02-17__Житній1": -37150.0,
-  "2025-03-28__Житній1": -10000.0,
-  "2025-04-28__Житній1": -373602.0,
-  "2025-06-19__Житній1": -48000.0,
-  "2025-10-20__Житній1": -200000.0,
-  "2025-10-23__Житній1": -12000.0,
-  "2025-10-26__Житній1": -15000.0,
-  "2025-11-15__Житній1": -20000.0,
-  "2025-12-18__Житній1": -80000.0,
-  "2026-01-05__Житній1": -85000.0,
-  "2026-01-26__Житній1": -95000.0,
-  "2026-02-14__Житній1": -15000.0,
-  "2026-04-19__Житній1": -753000.0,
-  "2026-05-14__Житній1": -17000.0,
-  "2026-09-09__Житній1": -21000.0,
-  "2026-09-10__Житній1": -20000.0,
-  "2026-09-29__Житній1": -64000.0,
-  "2026-10-01__Житній1": -31000.0,
-  "2026-10-17__Житній1": -12000.0,
-  "2026-11-03__Житній1": -42000.0,
-  "2026-11-08__Житній1": -46000.0
-};
-
 function parseArchiveCsvContent(text, fileName) {
-  const cleanText = String(text || "").replace(/^\uFEFF/, "");
-  const lines = cleanText.split(/\r?\n/);
+  const lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return null;
   const delim = detectCsvDelimiter(lines);
-  const grid = lines.map(l => splitCsvLine(l, delim));
+  const head = splitCsvLine(lines[0], delim).map(h => h.toLowerCase());
+  if (!head.includes("op_date") || !head.includes("outlet_name")) return null;
 
-  let headerIdx = -1;
-  let formatType = "unknown";
-  let cleanColMap = {};
-
-  for (let i = 0; i < Math.min(grid.length, 30); i++) {
-    const r = grid[i];
-    const c0 = (r[0] || "").toLowerCase();
-    const c1 = (r[1] || "").toLowerCase();
-
-    if (c0 === "op_date" && c1 === "outlet_name") {
-      headerIdx = i;
-      formatType = "clean_std";
-      r.forEach((colName, idx) => {
-        const key = String(colName || "").trim().toLowerCase();
-        if (key) cleanColMap[key] = idx;
-      });
-      break;
-    }
-
-    if (c0 === "дата" && c1 === "киоск") {
-      headerIdx = i;
-      const joined = r.join("|").toLowerCase();
-      if (joined.includes("оплата закупки") && joined.includes("другие затраты")) {
-        formatType = "fmt2023";
-      } else if (joined.includes("закупка штучка")) {
-        formatType = "fmt2025";
-      } else {
-        formatType = "fmt2024";
-      }
-      break;
-    }
-    if (c0 === "дата" && (r[7] || "").toLowerCase().includes("заработок")) {
-      headerIdx = i;
-      formatType = "fmt2022";
-      break;
-    }
-  }
-
-  const outRows = [];
-  const noteLabel = fileName || "Архів Excel";
-
-  if (formatType === "clean_std") {
-    const getVal = (row, colKey) => {
-      const idx = cleanColMap[colKey];
-      return idx !== undefined ? row[idx] : "";
+  const map = new Map();
+  lines.slice(1).forEach(line => {
+    const cells = splitCsvLine(line, delim);
+    const get = key => {
+      const i = head.indexOf(key);
+      return i >= 0 ? cells[i] : "";
     };
+    const op_date = formatArchiveDateIso(get("op_date"));
+    const outlet_name = normalizeArchiveOutletName(get("outlet_name"));
+    if (!op_date || !outlet_name) return;
 
-    for (let i = headerIdx + 1; i < grid.length; i++) {
-      const r = grid[i];
-      if (!r || r.length < 3) continue;
-      const dIso = formatArchiveDateIso(getVal(r, "op_date"));
-      if (!dIso) continue;
-      const outletName = normalizeArchiveOutletName(getVal(r, "outlet_name"));
-      if (!outletName) continue;
-
-      const amountCash = parseArchiveNum(getVal(r, "amount_cash"));
-      const amountCashless = parseArchiveNum(getVal(r, "amount_cashless"));
-      const soldKg = parseArchiveNum(getVal(r, "sold_kg"));
-      const sellPrice = parseArchiveNum(getVal(r, "sell_price"));
-      const avgBuyPrice = parseArchiveNum(getVal(r, "avg_buy_price"));
-      let markupPct = parseArchiveNum(getVal(r, "markup_pct"));
-      const expensesAmount = parseArchiveNum(getVal(r, "expenses_amount"));
-      const salaryAmount = parseArchiveNum(getVal(r, "salary_amount"));
-      const profitAmount = parseArchiveNum(getVal(r, "profit_amount"));
-      const stockEndKg = parseArchiveNum(getVal(r, "stock_end_kg"));
-      const stockSellAmount = parseArchiveNullableNum(getVal(r, "stock_sell_amount"));
-      const walletsAmount = parseArchiveNullableNum(getVal(r, "wallets_amount"));
-      const totalAssetsAmount = parseArchiveNullableNum(getVal(r, "total_assets_amount"));
-      const srcNote = String(getVal(r, "source_note") || "").trim() || noteLabel;
-
-      if (markupPct === 0 && avgBuyPrice > 0 && sellPrice > 0) {
-        markupPct = +(((sellPrice / avgBuyPrice) - 1) * 100).toFixed(2);
-      }
-
-      outRows.push({
-        op_date: dIso,
-        outlet_name: outletName,
-        amount_cash: amountCash,
-        amount_cashless: amountCashless,
-        sold_kg: soldKg,
-        sell_price: sellPrice,
-        avg_buy_price: avgBuyPrice,
-        markup_pct: markupPct,
-        expenses_amount: expensesAmount,
-        salary_amount: salaryAmount,
-        profit_amount: profitAmount,
-        stock_end_kg: stockEndKg,
-        stock_sell_amount: stockSellAmount,
-        wallets_amount: walletsAmount,
-        total_assets_amount: totalAssetsAmount,
-        source_note: srcNote
-      });
-    }
-    return outRows;
-  }
-
-  if (formatType === "fmt2022") {
-    for (let i = headerIdx + 1; i < grid.length; i++) {
-      const r = grid[i];
-      if (!r || r.length < 8) continue;
-      const dIso = formatArchiveDateIso(r[0]);
-      if (!dIso) continue;
-
-      const rBuy = grid[i + 1] || [];
-      const rKasa = grid[i + 3] || [];
-      const rExp = grid[i + 4] || [];
-
-      const kasa = parseArchiveNum(rKasa[2]);
-      const sellPrice = parseArchiveNum(rKasa[3]) || 145;
-      const soldKg = parseArchiveNum(rKasa[4]);
-      const stockEndKg = parseArchiveNum(rKasa[5]);
-      const avgBuyPrice = parseArchiveNum(rBuy[6]);
-      const rawExp = parseArchiveNum(rExp[2]);
-      const profit = parseArchiveNum(r[7]);
-      const stockSellVal = parseArchiveNullableNum(r[11]);
-      const walletsVal = parseArchiveNullableNum(rExp[8]);
-      const totalAssetsVal = parseArchiveNullableNum(rExp[10]);
-
-      if (kasa === 0 && profit === 0 && rawExp === 0) continue;
-
-      let salaryAmt = 0;
-      let expAmt = 0;
-      if (kasa > 0 && rawExp > 0) {
-        const calcZp = Math.max(300, Math.round(kasa * 0.06));
-        if (rawExp >= calcZp) {
-          salaryAmt = calcZp;
-          expAmt = +(rawExp - calcZp).toFixed(2);
-        } else {
-          salaryAmt = rawExp;
-          expAmt = 0;
-        }
-      } else {
-        expAmt = rawExp;
-      }
-
-      if (dIso === "2023-01-24") expAmt = +(expAmt + 4016.24).toFixed(2);
-      if (dIso === "2023-04-13") expAmt = +(expAmt + 9300.0).toFixed(2);
-
-      let markupPct = parseArchiveNum(rExp[6]);
-      if (markupPct === 0 && avgBuyPrice > 0) {
-        markupPct = +(((sellPrice / avgBuyPrice) - 1) * 100).toFixed(2);
-      }
-
-      const finalStockSell = stockSellVal !== null ? stockSellVal : Math.max(0, +(stockEndKg * sellPrice).toFixed(2));
-      const finalTotalAssets = totalAssetsVal !== null
-        ? totalAssetsVal
-        : (walletsVal !== null ? +(finalStockSell + walletsVal).toFixed(2) : null);
-
-      outRows.push({
-        op_date: dIso,
-        outlet_name: "Житній1",
-        amount_cash: kasa,
-        amount_cashless: 0,
-        sold_kg: soldKg,
-        sell_price: sellPrice,
-        avg_buy_price: avgBuyPrice,
-        markup_pct: markupPct,
-        expenses_amount: expAmt,
-        salary_amount: salaryAmt,
-        profit_amount: profit,
-        stock_end_kg: stockEndKg,
-        stock_sell_amount: finalStockSell,
-        wallets_amount: walletsVal,
-        total_assets_amount: finalTotalAssets,
-        source_note: noteLabel
-      });
-    }
-    return outRows;
-  }
-
-  let curDateIso = "";
-  let inferredYear = 2023;
-  let lastMonthNum = 0;
-  let curDayBuyPrice = 0;
-  let dayRowsBuffer = [];
-  let dayWalletsVal = null;
-  let dayTotalStockSellVal = null;
-  let dayTotalAssetsVal = null;
-
-  const flushDayBuffer = () => {
-    if (!dayRowsBuffer.length) return;
-    const sumOutletsStock = dayRowsBuffer.reduce((s, x) => s + (+x.stock_sell_amount || 0), 0);
-    const networkStock = dayTotalStockSellVal !== null ? dayTotalStockSellVal : sumOutletsStock;
-
-    dayRowsBuffer.forEach((item, idx) => {
-      if (idx === 0) {
-        item.wallets_amount = dayWalletsVal;
-        if (dayTotalAssetsVal !== null) {
-          item.total_assets_amount = dayTotalAssetsVal;
-        } else if (dayWalletsVal !== null) {
-          item.total_assets_amount = +(networkStock + dayWalletsVal).toFixed(2);
-        } else {
-          item.total_assets_amount = null;
-        }
-      } else {
-        item.wallets_amount = null;
-        item.total_assets_amount = null;
-      }
-      outRows.push(item);
+    const row = { op_date, outlet_name };
+    ARCHIVE_HEADERS.slice(2, 12).forEach(k => { row[k] = parseArchiveNum(get(k)); });
+    ["stock_sell_amount", "wallets_amount", "total_assets_amount"].forEach(k => {
+      row[k] = parseArchiveNullableNum(get(k));
     });
-
-    dayRowsBuffer = [];
-    dayWalletsVal = null;
-    dayTotalStockSellVal = null;
-    dayTotalAssetsVal = null;
-  };
-
-  for (let i = headerIdx + 1; i < grid.length; i++) {
-    const r = grid[i];
-    if (!r || r.length < 10) continue;
-
-    const col0 = (r[0] || "").trim();
-    const col1 = (r[1] || "").trim();
-
-    if (/^\d{2}\.\d{2}\.\d{4}$/.test(col0)) {
-      flushDayBuffer();
-      curDateIso = formatArchiveDateIso(col0);
-      curDayBuyPrice = 0;
-    } else if (/^\d{2}\.\d{2}$/.test(col0)) {
-      flushDayBuffer();
-      const mNum = parseInt(col0.slice(3, 5), 10);
-      if (lastMonthNum === 12 && mNum === 1) {
-        inferredYear += 1;
-      }
-      lastMonthNum = mNum;
-      curDateIso = formatArchiveDateIso(col0, inferredYear);
-      curDayBuyPrice = 0;
+    if (!row.markup_pct && row.avg_buy_price > 0 && row.sell_price > 0) {
+      row.markup_pct = +(((row.sell_price / row.avg_buy_price) - 1) * 100).toFixed(2);
     }
-
-    if (!curDateIso) continue;
-
-    if (col1.toLowerCase() === "итого") {
-      if (formatType === "fmt2023") {
-        const w = parseArchiveNullableNum(r[19]);
-        if (w !== null) dayWalletsVal = w;
-        const st = parseArchiveNullableNum(r[21]);
-        if (st !== null) dayTotalStockSellVal = st;
-      } else if (formatType === "fmt2024") {
-        const w = parseArchiveNullableNum(r[16]);
-        if (w !== null) dayWalletsVal = w;
-        const st = parseArchiveNullableNum(r[18]);
-        if (st !== null) dayTotalStockSellVal = st;
-      } else if (formatType === "fmt2025") {
-        const w = parseArchiveNullableNum(r[16]);
-        if (w !== null) dayWalletsVal = w;
-        const st = parseArchiveNullableNum(r[20]);
-        if (st !== null) dayTotalStockSellVal = st;
-        const totAst = parseArchiveNullableNum(r[21]);
-        if (totAst !== null) dayTotalAssetsVal = totAst;
-      }
-      flushDayBuffer();
-      continue;
-    }
-
-    const outletName = normalizeArchiveOutletName(col1);
-    if (!outletName) continue;
-
-    let avgBuyPrice = 0;
-    let markupPct = 0;
-    let kasa = 0;
-    let salaryAmt = 0;
-    let expAmt = 0;
-    let sellPrice = 0;
-    let soldKg = 0;
-    let stockEndKg = 0;
-    let profit = 0;
-    let stockSellVal = null;
-
-    if (formatType === "fmt2023") {
-      avgBuyPrice = parseArchiveNum(r[7]);
-      markupPct = parseArchiveNum(r[8]);
-      kasa = parseArchiveNum(r[10]);
-      salaryAmt = parseArchiveNum(r[11]);
-      const placeExp = parseArchiveNum(r[12]);
-      sellPrice = parseArchiveNum(r[14]);
-      soldKg = parseArchiveNum(r[15]);
-      stockEndKg = parseArchiveNum(r[16]);
-      profit = parseArchiveNum(r[17]);
-      const otherExp = parseArchiveNum(r[18]);
-      const wRow = parseArchiveNullableNum(r[19]);
-      if (wRow !== null && dayWalletsVal === null) dayWalletsVal = wRow;
-      stockSellVal = parseArchiveNullableNum(r[21]);
-
-      let fixedNorm = 0;
-      if (outletName === "Житній1") fixedNorm = curDateIso >= "2023-11-13" ? 220.56 : 150.0;
-      else if (outletName === "Житній2") fixedNorm = curDateIso >= "2023-11-13" ? 198.88 : 173.33;
-      else if (outletName === "Крошня") fixedNorm = curDateIso >= "2023-11-13" ? 335.55 : 216.22;
-
-      expAmt = +(placeExp + otherExp + fixedNorm).toFixed(2);
-    } else if (formatType === "fmt2024") {
-      avgBuyPrice = parseArchiveNum(r[6]);
-      markupPct = parseArchiveNum(r[7]);
-      kasa = parseArchiveNum(r[9]);
-      salaryAmt = parseArchiveNum(r[10]);
-      expAmt = parseArchiveNum(r[11]);
-      sellPrice = parseArchiveNum(r[12]);
-      soldKg = parseArchiveNum(r[13]);
-      stockEndKg = parseArchiveNum(r[14]);
-      profit = parseArchiveNum(r[15]);
-      const wRow = parseArchiveNullableNum(r[16]);
-      if (wRow !== null && dayWalletsVal === null) dayWalletsVal = wRow;
-      stockSellVal = parseArchiveNullableNum(r[18]);
-    } else if (formatType === "fmt2025") {
-      avgBuyPrice = parseArchiveNum(r[5]);
-      markupPct = parseArchiveNum(r[6]);
-      kasa = parseArchiveNum(r[10]);
-      salaryAmt = parseArchiveNum(r[11]);
-      expAmt = parseArchiveNum(r[12]);
-      sellPrice = parseArchiveNum(r[13]);
-      soldKg = parseArchiveNum(r[14]);
-      profit = parseArchiveNum(r[15]);
-      const wRow = parseArchiveNullableNum(r[16]);
-      if (wRow !== null && dayWalletsVal === null) dayWalletsVal = wRow;
-      stockEndKg = parseArchiveNum(r[17]);
-      stockSellVal = parseArchiveNullableNum(r[20]);
-      const totRow = parseArchiveNullableNum(r[21]);
-      if (totRow !== null && dayTotalAssetsVal === null) dayTotalAssetsVal = totRow;
-    }
-
-    if (avgBuyPrice > 0) {
-      curDayBuyPrice = avgBuyPrice;
-    } else if (curDayBuyPrice > 0) {
-      avgBuyPrice = curDayBuyPrice;
-      if (sellPrice > 0 && markupPct === 0) {
-        markupPct = +(((sellPrice / avgBuyPrice) - 1) * 100).toFixed(2);
-      }
-    }
-
-    const adjKey = `${curDateIso}__${outletName}`;
-    if (ARCHIVE_EXPENSE_ADJUSTMENTS[adjKey] !== undefined) {
-      expAmt = +(expAmt + ARCHIVE_EXPENSE_ADJUSTMENTS[adjKey]).toFixed(2);
-      if (expAmt < 0) expAmt = 0;
-    }
-
-    const finalStockSell = stockSellVal !== null
-      ? stockSellVal
-      : Math.max(0, +(stockEndKg * sellPrice).toFixed(2));
-
-    dayRowsBuffer.push({
-      op_date: curDateIso,
-      outlet_name: outletName,
-      amount_cash: kasa,
-      amount_cashless: 0,
-      sold_kg: soldKg,
-      sell_price: sellPrice,
-      avg_buy_price: avgBuyPrice,
-      markup_pct: markupPct,
-      expenses_amount: expAmt,
-      salary_amount: salaryAmt,
-      profit_amount: profit,
-      stock_end_kg: stockEndKg,
-      stock_sell_amount: finalStockSell,
-      wallets_amount: null,
-      total_assets_amount: null,
-      source_note: noteLabel
-    });
-  }
-
-  flushDayBuffer();
-  return outRows;
+    row.source_note = String(get("source_note") || "").trim() || fileName || "";
+    map.set(op_date + "__" + outlet_name, row);
+  });
+  return Array.from(map.values());
 }
 
 async function ensureArchiveDailyLoaded(forceReload) {
@@ -556,259 +159,146 @@ function getDefaultArchiveCutoffDate() {
   return "2026-12-22";
 }
 
+// Підвантажує архів при відкритті вкладки
+async function loadArchiveStats() {
+  if (archiveDailyLoaded) return;
+  await ensureArchiveDailyLoaded(true);
+  if (archiveDailyLoaded && activeSetTab === "stArchiveImport") renderSettings();
+}
+
+function getDefaultArchiveCutoffDate() {
+  const sb = typeof getStartBalanceConfig === "function" ? getStartBalanceConfig() : null;
+  return sb && sb.startDate ? String(sb.startDate).trim() : "";
+}
+
 function renderArchiveImportTab() {
   const count = archiveDailyCache.length;
-  let minDate = "—";
-  let maxDate = "—";
-  if (count > 0) {
-    minDate = fmtDate(archiveDailyCache[0].op_date);
-    maxDate = fmtDate(archiveDailyCache[count - 1].op_date);
-  }
-
-  const cutoffDate = getDefaultArchiveCutoffDate();
-
-  const previewHtml = archiveImportPreviewRows.length > 0
-    ? `
-      <div style="margin-top:14px;">
-        <div style="font-weight:700; margin-bottom:6px; color:#1e3a8a;">
-          Попередній перегляд: ${archiveImportFileName} (знайдено ${archiveImportPreviewRows.length} записів)
-        </div>
-        <div style="overflow-x:auto; border:1px solid #cbd5e1; border-radius:6px; max-height:280px;">
-          <table class="tbl-compact" style="width:100%; font-size:12.5px;">
-            <thead>
-              <tr>
-                <th>Дата</th>
-                <th>Точка</th>
-                <th style="text-align:right;">Каса</th>
-                <th style="text-align:right;">Націнка %</th>
-                <th style="text-align:right;">ЗП</th>
-                <th style="text-align:right;">Витрати</th>
-                <th style="text-align:right;">Заробіток</th>
-                <th style="text-align:right;">Залишок (прод.)</th>
-                <th style="text-align:right;">Гроші в гаманцях</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${archiveImportPreviewRows.slice(0, 12).map(r => `
-                <tr>
-                  <td>${fmtDate(r.op_date)}</td>
-                  <td>${r.outlet_name}</td>
-                  <td style="text-align:right;">${formatDailyInt(r.amount_cash)}</td>
-                  <td style="text-align:right;">${String(r.markup_pct).replace(".", ",")}%</td>
-                  <td style="text-align:right;">${formatDailyInt(r.salary_amount)}</td>
-                  <td style="text-align:right;">${formatDailyInt(r.expenses_amount)}</td>
-                  <td style="text-align:right; font-weight:700;">${formatDailyInt(r.profit_amount)}</td>
-                  <td style="text-align:right;">${r.stock_sell_amount !== null && r.stock_sell_amount !== undefined ? formatDailyInt(r.stock_sell_amount) : "—"}</td>
-                  <td style="text-align:right;">${r.wallets_amount !== null && r.wallets_amount !== undefined ? formatDailyInt(r.wallets_amount) : "—"}</td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
-        </div>
-        <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-green" onclick="uploadParsedArchiveRows()">Завантажити в архів (${archiveImportPreviewRows.length} рядків)</button>
-          <button type="button" class="btn btn-gray" onclick="archiveImportPreviewRows=[]; archiveImportFileName=''; renderSettings();">Скасувати</button>
-        </div>
-      </div>`
-    : "";
-
-  const cheatSheetHtml = `
-    <details style="margin-top:16px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-      <summary style="cursor:pointer; font-weight:700; color:#1e3a8a; font-size:13.5px;">
-        📋 Шпаргалка по стовпцях чистого файлу (.csv) для редагування в Excel
-      </summary>
-      <div style="margin-top:10px; font-size:12.5px; color:#334155; line-height:1.45;">
-        <p style="margin:0 0 8px 0;">Ви можете завантажити чистий архів кнопкою <b>«Експортувати чистий архів (.csv)»</b>, відредагувати потрібні цифри в Excel (зберігши у форматі <b>CSV UTF-8 з роздільником крапка з комою «;»</b>) і завантажити назад — дані оновляться без повторного віднімання виведених коштів.</p>
-        <div style="overflow-x:auto; border:1px solid #e2e8f0; border-radius:6px; background:#fff;">
-          <table class="tbl-compact" style="width:100%; font-size:12px;">
-            <thead>
-              <tr>
-                <th>Стовпець</th>
-                <th>Назва у файлі</th>
-                <th>За що відповідає</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr><td><b>A</b></td><td><code>op_date</code></td><td>Дата робочого дня у форматі <b>РРРР-ММ-ДД</b> (напр. <code>2024-06-18</code>)</td></tr>
-              <tr><td><b>B</b></td><td><code>outlet_name</code></td><td>Назва торгової точки (<code>Житній1</code>, <code>Житній2</code>, <code>Житній3</code> або <code>Крошня</code>)</td></tr>
-              <tr><td><b>C</b></td><td><code>amount_cash</code></td><td>Каса готівкою за день, грн</td></tr>
-              <tr><td><b>D</b></td><td><code>amount_cashless</code></td><td>Каса безготівкою (термінал/картка) за день, грн</td></tr>
-              <tr><td><b>E</b></td><td><code>sold_kg</code></td><td>Продано товару за день, кг</td></tr>
-              <tr><td><b>F</b></td><td><code>sell_price</code></td><td>Роздрібна ціна продажу за 1 кг на цей день, грн</td></tr>
-              <tr><td><b>G</b></td><td><code>avg_buy_price</code></td><td>Середня закупівельна ціна (собівартість) за 1 кг, грн</td></tr>
-              <tr><td><b>H</b></td><td><code>markup_pct</code></td><td>Відсоток націнки (<code>%</code>)</td></tr>
-              <tr><td><b>I</b></td><td><code>expenses_amount</code></td><td>Очищені витрати точки за день (без виведення коштів та оплат постачальникам), грн</td></tr>
-              <tr><td><b>J</b></td><td><code>salary_amount</code></td><td>Нарахована зарплата продавця за день, грн</td></tr>
-              <tr><td><b>K</b></td><td><code>profit_amount</code></td><td>Чистий заробіток точки за день, грн</td></tr>
-              <tr><td><b>L</b></td><td><code>stock_end_kg</code></td><td>Залишок вагового товару на точці на кінець дня, кг</td></tr>
-              <tr><td><b>M</b></td><td><code>stock_sell_amount</code></td><td>Загальний залишок товару (разом зі штучним) у продажних цінах, грн</td></tr>
-              <tr><td><b>N</b></td><td><code>wallets_amount</code></td><td>Гроші в гаманцях на кінець дня (заповнюється в першому рядку дня), грн</td></tr>
-              <tr><td><b>O</b></td><td><code>total_assets_amount</code></td><td>Залишок товару + гроші в гаманцях на кінець дня, грн</td></tr>
-              <tr><td><b>P</b></td><td><code>source_note</code></td><td>Примітка (назва вихідного файлу)</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </details>
-  `;
+  const info = !archiveDailyLoaded ? "Завантаження…"
+    : count ? `${count} записів · ${fmtDate(archiveDailyCache[0].op_date)} – ${fmtDate(archiveDailyCache[count - 1].op_date)}`
+    : "Архів порожній";
+  const link = "background:none; border:0; padding:4px 0; cursor:pointer; font-size:13px; text-decoration:underline;";
 
   return `
-    <h3 style="margin-top:0; margin-bottom:8px;">📥 Імпорт історичного архіву (2022–2026)</h3>
-    <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:12px; margin-bottom:14px; font-size:13.5px; line-height:1.5;">
-      <div>У базі <b>archive_daily</b> зараз збережено: <b>${count}</b> записів.</div>
-      <div>Період архіву в базі: <b>${minDate}</b> — <b>${maxDate}</b>.</div>
-      <div style="color:#475569; margin-top:4px; font-size:12.5px;">Підтримуються як 4 вихідні файли Excel (із автоматичним очищенням), так і відредагований чистий файл <code>archive_clean_2022_2026.csv</code>.</div>
+    <h3 style="margin-top:0; margin-bottom:6px;">Архів</h3>
+    <div style="color:#475569; font-size:14px; margin-bottom:14px;">${info}</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-blue" onclick="document.getElementById('archiveCsvFileInput').click()">Імпорт</button>
+      ${count ? `<button type="button" class="btn btn-gray" onclick="exportCleanArchiveCsv()">Експорт</button>` : ""}
     </div>
-
-    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px;">
-      <div>
-        <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Оберіть файл (.csv або .txt):</label>
-        <input type="file" id="archiveCsvFileInput" accept=".csv,.txt" onchange="handleArchiveFileSelect(this)" style="padding:6px; border:1px solid #cbd5e1; border-radius:6px; background:#fff;">
-      </div>
-      <div>
-        <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Імпортувати дати строго ДО:</label>
-        <input type="date" id="archiveCutoffDateInput" value="${cutoffDate}" style="padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; height:34px;">
-      </div>
-      ${count > 0 ? `<button type="button" class="btn btn-blue" onclick="exportCleanArchiveCsv()">📤 Експортувати чистий архів (.csv)</button>` : ""}
-      ${count > 0 ? `<button type="button" class="btn btn-red" onclick="confirmClearArchiveDaily()">Очистити архів</button>` : ""}
-    </div>
-
-    ${previewHtml}
-    ${cheatSheetHtml}
-  `;
+    <input type="file" id="archiveCsvFileInput" accept=".csv,.txt" style="display:none" onchange="handleArchiveFileSelect(this)">
+    <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-top:18px; border-top:1px solid #e2e8f0; padding-top:8px;">
+      <button type="button" style="${link} color:#334155;" onclick="downloadArchiveTemplate()">Шаблон файлу</button>
+      ${count ? `<button type="button" style="${link} color:#dc2626;" onclick="confirmClearArchiveDaily()">Очистити архів</button>` : ""}
+    </div>`;
 }
 
 function handleArchiveFileSelect(inputEl) {
   const file = inputEl && inputEl.files && inputEl.files[0];
   if (!file) return;
 
-  const cutoffEl = document.getElementById("archiveCutoffDateInput");
-  const cutoffDate = (cutoffEl && cutoffEl.value) ? cutoffEl.value.trim() : getDefaultArchiveCutoffDate();
-
   const reader = new FileReader();
-  reader.onload = function(e) {
-    const rawText = e.target.result || "";
-    const parsed = parseArchiveCsvContent(rawText, file.name);
-
-    const byDateHasActivity = {};
-    parsed.forEach(r => {
-      if (Math.abs(r.amount_cash) > 0 || Math.abs(r.amount_cashless) > 0 || Math.abs(r.profit_amount) > 0 || Math.abs(r.expenses_amount) > 0) {
-        byDateHasActivity[r.op_date] = true;
-      }
-    });
-
-    const filtered = parsed.filter(r => {
-      if (cutoffDate && r.op_date >= cutoffDate) return false;
-      if (!byDateHasActivity[r.op_date] && r.op_date > "2026-12-21") return false;
-      return true;
-    });
-
-    const dedupMap = new Map();
-    filtered.forEach(r => {
-      dedupMap.set(`${r.op_date}__${r.outlet_name}`, r);
-    });
-
-    archiveImportPreviewRows = Array.from(dedupMap.values());
-    archiveImportFileName = file.name;
-
-    if (archiveImportPreviewRows.length === 0) {
-      showAlertModal("Увага", "У вибраному файлі не знайдено підходящих записів до вказаної дати.");
+  reader.onload = e => {
+    let text = String(e.target.result || "");
+    const reading = text.includes("\uFFFD");
+    // Excel часто зберігає CSV у кодуванні Windows-1251
+    if (reading && !inputEl.dataset.retry) {
+      inputEl.dataset.retry = "1";
+      reader.readAsText(file, "windows-1251");
+      return;
     }
-    renderSettings();
+    inputEl.value = "";
+    delete inputEl.dataset.retry;
+    previewArchiveImport(parseArchiveCsvContent(text, file.name));
   };
   reader.readAsText(file, "UTF-8");
 }
 
-async function uploadParsedArchiveRows() {
-  if (!archiveImportPreviewRows || archiveImportPreviewRows.length === 0) return;
+function previewArchiveImport(parsed) {
+  if (!parsed) {
+    showAlertModal("Це не файл архіву. Візьміть «Шаблон файлу» як зразок.", "Увага");
+    return;
+  }
+  const cutoff = getDefaultArchiveCutoffDate();
+  const rows = cutoff ? parsed.filter(r => r.op_date < cutoff) : parsed;
+  if (!rows.length) {
+    showAlertModal("У файлі немає записів для імпорту" + (cutoff ? " до " + fmtDate(cutoff) : "") + ".", "Увага");
+    return;
+  }
 
-  const rowsToSave = archiveImportPreviewRows.slice();
-  const batchSize = 250;
+  const dates = rows.map(r => r.op_date).sort();
+  const known = new Set((allOutlets || []).map(o => o.name));
+  const unknown = Array.from(new Set(rows.map(r => r.outlet_name).filter(n => !known.has(n))));
+  const skipped = parsed.length - rows.length;
+  let html = `<p style="margin:0 0 8px 0;"><b>${rows.length}</b> записів<br>${fmtDate(dates[0])} – ${fmtDate(dates[dates.length - 1])}</p>`;
+  if (skipped) html += `<p style="margin:0 0 8px 0;">Пропущено ${skipped} записів з ${fmtDate(cutoff)} і пізніше (там уже ЖО).</p>`;
+  if (!cutoff) html += `<p style="margin:0 0 8px 0; color:#dc2626;">«Старт обліку» не задано: імпортуються всі дати.</p>`;
+  if (unknown.length) {
+    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    html += `<p style="margin:0; color:#dc2626;">Немає в «Торгових точках»: ${unknown.map(esc).join(", ")}</p>`;
+  }
 
+  openAppModal({
+    title: "Імпортувати?",
+    bodyHtml: html,
+    buttons: [
+      { text: "Імпортувати", type: "green", primary: true, onClick: () => { closeAppModal(); uploadParsedArchiveRows(rows); } },
+      { text: "Відміна", type: "gray", onClick: closeAppModal }
+    ]
+  });
+}
+
+async function uploadParsedArchiveRows(rows) {
   try {
-    for (let i = 0; i < rowsToSave.length; i += batchSize) {
-      const chunk = rowsToSave.slice(i, i + batchSize);
-      const { error } = await db
-        .from("archive_daily")
-        .upsert(chunk, { onConflict: "op_date,outlet_name" });
-
-      if (error) {
-        showAlertModal("Помилка імпорту", "Не вдалося зберегти частину даних: " + error.message);
-        return;
-      }
+    for (let i = 0; i < rows.length; i += 250) {
+      const { error } = await db.from("archive_daily").upsert(rows.slice(i, i + 250), { onConflict: "op_date,outlet_name" });
+      if (error) throw error;
     }
-
-    archiveImportPreviewRows = [];
-    archiveImportFileName = "";
     await ensureArchiveDailyLoaded(true);
     renderSettings();
-    showAlertModal("Готово", `Успішно завантажено та оновлено ${rowsToSave.length} записів в архіві!`);
+    showAlertModal(`Завантажено ${rows.length} записів.`, "Готово");
   } catch (err) {
-    showAlertModal("Помилка", String(err && err.message ? err.message : err));
+    showAlertModal("Не вдалося зберегти дані: " + (err.message || err), "Помилка");
   }
 }
 
 function confirmClearArchiveDaily() {
-  openConfirmModal({
-    title: "Очистити весь архів?",
-    message: "Усі історичні записи (2022–2026) будуть видалені з таблиці archive_daily. Робочий Журнал операцій (ЖО) не постраждає.",
-    confirmText: "Так, очистити",
-    danger: true,
-    onConfirm: async () => {
-      const { error } = await db.from("archive_daily").delete().neq("id", 0);
-      if (error) {
-        showAlertModal("Помилка", "Не вдалося очистити архів: " + error.message);
-        return;
-      }
-      archiveDailyCache = [];
-      archiveDailyLoaded = true;
-      renderSettings();
-      showAlertModal("Очищено", "Архівну таблицю повністю очищено.");
-    }
+  openAppModal({
+    title: "Очистити архів?",
+    bodyHtml: `<p style="margin:0;">Усі архівні записи буде видалено. ЖО не зміниться. Спочатку зробіть експорт.</p>`,
+    buttons: [
+      { text: "Експорт", type: "blue", primary: true, onClick: exportCleanArchiveCsv },
+      { text: "Очистити", type: "red", onClick: async () => {
+        closeAppModal();
+        const { error } = await db.from("archive_daily").delete().neq("id", 0);
+        if (error) { showAlertModal("Не вдалося очистити архів: " + error.message, "Помилка"); return; }
+        archiveDailyCache = [];
+        archiveDailyLoaded = true;
+        renderSettings();
+        showAlertModal("Архів очищено.", "Очищено");
+      } },
+      { text: "Відміна", type: "gray", onClick: closeAppModal }
+    ]
   });
 }
 
-function exportCleanArchiveCsv() {
-  if (!archiveDailyCache || archiveDailyCache.length === 0) {
-    showAlertModal("Увага", "Архів порожній — нічого експортувати.");
-    return;
-  }
-
-  const headers = [
-    "op_date",
-    "outlet_name",
-    "amount_cash",
-    "amount_cashless",
-    "sold_kg",
-    "sell_price",
-    "avg_buy_price",
-    "markup_pct",
-    "expenses_amount",
-    "salary_amount",
-    "profit_amount",
-    "stock_end_kg",
-    "stock_sell_amount",
-    "wallets_amount",
-    "total_assets_amount",
-    "source_note"
-  ];
-
-  const csvLines = [headers.join(";")];
-  archiveDailyCache.forEach(r => {
-    const line = headers.map(h => {
-      const val = r[h] !== null && r[h] !== undefined ? r[h] : "";
-      return String(val).replace(/;/g, ",");
-    }).join(";");
-    csvLines.push(line);
-  });
-
-  const blob = new Blob(["\uFEFF" + csvLines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+function downloadArchiveCsv(lines, name) {
+  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "archive_clean_2022_2026.csv";
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportCleanArchiveCsv() {
+  if (!archiveDailyCache.length) { showAlertModal("Архів порожній.", "Увага"); return; }
+  const lines = archiveDailyCache.map(r => ARCHIVE_HEADERS.map(h => String(r[h] ?? "").replace(/[;\r\n]/g, " ")).join(";"));
+  downloadArchiveCsv([ARCHIVE_HEADERS.join(";"), ...lines], "archive_" + new Date().toISOString().slice(0, 10) + ".csv");
+}
+
+function downloadArchiveTemplate() {
+  downloadArchiveCsv([ARCHIVE_HEADERS.join(";")], "archive_template.csv");
 }
