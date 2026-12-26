@@ -303,7 +303,7 @@ async function askRecalcCashlessFee(tt, dates, onDone) {
   if (feePct <= 0) return next();
 
   const { data, error } = await db.from("journal").select("*")
-    .eq("outlet_from", tt).eq("op_date", opDate).neq("status", "deleted");
+    .eq("outlet_from", tt).eq("op_date", opDate);
   if (error) { showAlertModal("Не вдалося перевірити комісію: " + error.message); return; }
 
   const cats = Array.isArray(expenseCategories) ? expenseCategories : [];
@@ -312,10 +312,12 @@ async function askRecalcCashlessFee(tt, dates, onDone) {
     || null;
   const catName = bankCat ? bankCat.name : null;
 
-  const clRows = data.filter(j => j.op_type === "Каса б/г");
-  const feeRows = data
-    .filter(j => j.op_type === "Витрата" && (j.comment === "Комісія банку" || (catName && j.comment === catName && j.expense_category === catName)))
-    .sort((a, b) => a.id - b.id);
+  const active = data.filter(j => j.status !== "deleted");
+  const clRows = active.filter(j => j.op_type === "Каса б/г");
+  const isFeeRow = j => j.op_type === "Витрата" && (j.comment === "Комісія банку" || (catName && j.comment === catName && j.expense_category === catName));
+  const feeRows = active.filter(isFeeRow).sort((a, b) => a.id - b.id);
+  // Остання видалена комісія за цей день, яку можна відновити
+  const deletedFee = data.filter(j => j.status === "deleted" && isFeeRow(j)).sort((a, b) => b.id - a.id)[0];
 
   const total = clRows.reduce((s, j) => s + (+j.amount_cashless || +j.amount_cash || 0), 0);
   const newFee = +(total * feePct / 100).toFixed(2);
@@ -330,6 +332,11 @@ async function askRecalcCashlessFee(tt, dates, onDone) {
     if (newFee > 0 && feeRows.length) {
       res = await db.from("journal").update({ amount_cash: newFee }).eq("id", feeRows[0].id);
       extra = feeRows.slice(1);
+    } else if (newFee > 0 && deletedFee) {
+      res = await db.from("journal").update({
+        amount_cash: newFee,
+        status: clRows.some(j => j.status === "posted") ? "posted" : "draft"
+      }).eq("id", deletedFee.id);
     } else if (newFee > 0) {
       const first = clRows[0];
       res = await db.from("journal").insert({
