@@ -26,6 +26,7 @@ const HOME_WIDGETS_CATALOG = [
   {
     id: "widget_profit_month",
     size: "4x3",
+    mobSize: "4x4",
     title: "Заробіток по місяцях",
     icon: "💰",
     desc: "Заробіток за місяць, таблиця по роках і прогноз (розмір 4×3)",
@@ -613,12 +614,15 @@ function profitDeltaHtml(now, before) {
 }
 
 function buildProfitTableHtml(p, months, full) {
-  const years = Array.from(new Set(Object.keys(p.byMonth).map(k => k.slice(0, 4))))
+  let years = Array.from(new Set(Object.keys(p.byMonth).map(k => k.slice(0, 4))))
     .filter(y => y >= "2023").sort();
+  // На віджеті — поточний рік і два минулих
+  if (!full) years = [p.year - 2, p.year - 1, p.year].map(String);
   const val = (y, m) => p.byMonth[`${y}-${String(m).padStart(2, "0")}`];
-  const pad = full ? "5px 8px" : "1px 4px";
-  const cell = `padding:${pad}; text-align:right; white-space:nowrap; border-bottom:1px solid #e2e8f0;`;
-  const label = `padding:${pad}; text-align:left; white-space:nowrap; border-bottom:1px solid #e2e8f0; color:#64748b;`;
+  const pad = full ? "6px 8px" : "0 3px";
+  const cell = `padding:${pad}; text-align:right; white-space:nowrap; border-bottom:1px solid #e2e8f0; font-size:14px; font-weight:700; color:#0f172a;`;
+  // Перша колонка з місяцями закріплена під час гортання
+  const label = `padding:${pad}; text-align:left; white-space:nowrap; border-bottom:1px solid #e2e8f0; font-size:13px; font-weight:600; color:#475569; position:sticky; left:0; background:#fff; z-index:1;`;
 
   const head = `<tr><th style="${label}"></th>${years.map(y => `<th style="${cell}">${y}</th>`).join("")}</tr>`;
   const body = months.map(m => {
@@ -628,9 +632,9 @@ function buildProfitTableHtml(p, months, full) {
       const v = val(y, m);
       if (!v) return `<td style="${cell}"></td>`;
       const isCur = +y === p.year && m === p.month;
-      return `<td style="${cell}${v.sum < 0 ? " color:#dc2626;" : ""}${v.sum === best ? " background:#dcfce7;" : ""}${isCur ? " font-weight:800;" : ""}">${fmtHomeIntNum(v.sum)}</td>`;
+      return `<td style="${cell}${v.sum < 0 ? " color:#dc2626;" : ""}${v.sum === best ? " background:#dcfce7;" : ""}${isCur ? " color:#1d4ed8;" : ""}">${fmtHomeIntNum(v.sum)}</td>`;
     }).join("");
-    return `<tr><td style="${label}">${full ? PROFIT_MONTHS[m - 1] : PROFIT_MONTHS[m - 1].slice(0, 3)}</td>${cells}</tr>`;
+    return `<tr><td style="${label}">${PROFIT_MONTHS[m - 1]}</td>${cells}</tr>`;
   }).join("");
 
   const totals = full ? `<tr><td style="${label} font-weight:700;">Разом</td>${years.map(y => {
@@ -638,7 +642,7 @@ function buildProfitTableHtml(p, months, full) {
     return `<td style="${cell} font-weight:800;">${fmtHomeIntNum(sum)}</td>`;
   }).join("")}</tr>` : "";
 
-  return `<table style="width:100%; border-collapse:collapse; font-size:${full ? 13 : 12}px; font-variant-numeric:tabular-nums;">${head}${body}${totals}</table>`;
+  return `<table style="width:100%; border-collapse:separate; border-spacing:0; line-height:1.25; font-variant-numeric:tabular-nums;">${head}${body}${totals}</table>`;
 }
 
 function renderWidgetProfitMonth() {
@@ -647,14 +651,13 @@ function renderWidgetProfitMonth() {
   if (!Object.keys(p.byMonth).length) {
     return `<div style="display:flex; align-items:center; justify-content:center; width:100%; height:100%; color:#94a3b8;">⏳</div>`;
   }
-  // 6 останніх місяців, поточний унизу
-  const months = [5, 4, 3, 2, 1, 0].map(i => (p.month - 1 - i + 12) % 12 + 1);
+  const months = PROFIT_MONTHS.map((_, i) => i + 1);
   const early = +p.today.slice(8) <= 5;
 
   return `
     <div onclick="openProfitTableModal()" style="display:flex; flex-direction:column; justify-content:space-between; width:100%; height:100%; cursor:pointer; overflow:hidden;">
       ${buildProfitTableHtml(p, months, false)}
-      <div style="display:flex; justify-content:space-between; gap:8px; font-size:12px; white-space:nowrap; color:${early ? "#94a3b8" : "#334155"};">
+      <div style="display:flex; justify-content:space-between; gap:8px; font-size:13px; white-space:nowrap; color:${early ? "#94a3b8" : "#334155"};">
         <span>Прогноз: <b>${p.forecast === null ? "—" : fmtHomeIntNum(p.forecast)}</b></span>
         <span>до минулого міс. ${profitDeltaHtml(p.forecast, p.prev && p.prev.sum)}</span>
       </div>
