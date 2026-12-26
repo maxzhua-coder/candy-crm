@@ -33,7 +33,7 @@
   <div class="topbar">
     <div style="font-weight:700; font-size:15px;"><span id="uName"></span></div>
     <div style="display:flex; gap:8px; align-items:center;">
-      <button class="btn btn-red" style="padding:5px 10px" onclick="forceAppUpdate()">Оновити</button>
+      <button id="btnRefresh" type="button" class="btn btn-red" style="padding:5px 10px; min-width:84px; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none;" title="Клік — оновити дані, утримання — оновити весь додаток">Оновити</button>
       <button class="btn btn-gray" style="padding:5px 10px" onclick="logout()">Вийти</button>
     </div>
   </div>
@@ -104,6 +104,58 @@
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
   initApp();
+</script>
+<script>
+  // Кнопка «Оновити»: клік — тільки дані, утримання ~1 с — весь додаток
+  (function() {
+    var btn = document.getElementById("btnRefresh");
+    var timer = null, longDone = false, busy = false;
+
+    function stopTimer() { clearTimeout(timer); timer = null; }
+
+    function flash(text) {
+      btn.textContent = text;
+      setTimeout(function() { btn.textContent = "Оновити"; }, 1200);
+    }
+
+    async function refreshData() {
+      if (busy) return;
+      if (!navigator.onLine) { showAlertModal("Немає інтернету, дані не оновлено."); return; }
+      busy = true;
+      btn.textContent = "…";
+      try {
+        await loadAll();
+        // Перемальовуємо відкриту сторінку
+        var active = document.querySelector(".nav button.active");
+        if (active) active.click();
+        flash("✓");
+      } catch (e) {
+        btn.textContent = "Оновити";
+        showAlertModal("Помилка оновлення даних: " + e.message);
+      }
+      busy = false;
+    }
+
+    btn.addEventListener("pointerdown", function(e) {
+      if (e.button !== 0) return;
+      longDone = false;
+      stopTimer();
+      timer = setTimeout(function() {
+        longDone = true;
+        if (navigator.vibrate) navigator.vibrate(40);
+        btn.textContent = "⟳";
+        forceAppUpdate();
+      }, 900);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function(n) {
+      btn.addEventListener(n, stopTimer);
+    });
+    btn.addEventListener("contextmenu", function(e) { e.preventDefault(); });
+    btn.addEventListener("click", function() {
+      if (!longDone) refreshData();
+      longDone = false;
+    });
+  })();
 </script>
 </body>
 </html>
