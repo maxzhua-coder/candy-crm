@@ -488,6 +488,14 @@ function renderJournal() {
     : "display:inline-block; max-width:none; overflow-x:hidden; overflow-y:auto; max-height:calc(100vh - 220px); border:1px solid #000; border-radius:8px;";
   const tableStyle = `width:${totalTableWidth}px !important; min-width:${totalTableWidth}px; margin:0; border-collapse:collapse;`;
 
+  // Запам'ятовуємо місце прокрутки перед перемальовуванням
+  const joTab = document.getElementById("tabJournal");
+  const oldWrap = joTab.querySelector(".jo-scroll-wrap");
+  const keepTop = oldWrap ? oldWrap.scrollTop : 0;
+  const keepLeft = oldWrap ? oldWrap.scrollLeft : 0;
+  const keepPageX = window.scrollX;
+  const keepPageY = window.scrollY;
+
   document.getElementById("tabJournal").innerHTML = `
     ${getOpButtonsHtml('jo')}
     <div style="${outerAlign}">
@@ -507,6 +515,14 @@ function renderJournal() {
         <table class="tbl-compact jo-fixed-table" style="${tableStyle}">${trs}</table>
       </div>
     </div>`;
+
+  // Повертаємо таблицю та сторінку на те саме місце
+  const newWrap = joTab.querySelector(".jo-scroll-wrap");
+  if (newWrap && oldWrap) {
+    newWrap.scrollTop = keepTop;
+    newWrap.scrollLeft = keepLeft;
+    window.scrollTo(keepPageX, keepPageY);
+  }
 }
 
 function postAllFilteredDrafts() {
