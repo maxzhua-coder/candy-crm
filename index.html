@@ -22,9 +22,52 @@
       document.write('<link rel="stylesheet" href="style.css?v=' + v + '">');
     })();
   </script>
-  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+  <style>
+    html { background:#1e293b; }
+    body { background-color:#fff; }
+    #splash { position:fixed; inset:0; z-index:1000; background:#1e293b; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; font-family:system-ui,sans-serif; text-align:center; padding:20px; transition:opacity .3s; }
+    #splash img { width:96px; height:96px; border-radius:22px; animation:splashPulse 1.4s ease-in-out infinite; }
+    #splashSpin { width:34px; height:34px; border:4px solid rgba(255,255,255,.2); border-top-color:#fff; border-radius:50%; animation:splashSpin .9s linear infinite; }
+    #splashBtn { display:none; padding:12px 20px; font-size:16px; border:0; border-radius:8px; background:#dc2626; color:#fff; }
+    @keyframes splashSpin { to { transform:rotate(360deg); } }
+    @keyframes splashPulse { 50% { transform:scale(1.08); } }
+  </style>
 </head>
 <body>
+
+<div id="splash">
+  <img src="icon-192.png" alt="">
+  <div id="splashSpin"></div>
+  <div id="splashText">Завантаження…</div>
+  <button id="splashBtn" type="button" onclick="location.reload()">Спробувати ще раз</button>
+</div>
+<script>
+  // Заставка зникає, коли з'явився вхід або завантажилися дані
+  (function() {
+    var started = Date.now();
+    function shown(id) {
+      var el = document.getElementById(id);
+      return !!el && !el.classList.contains("hidden");
+    }
+    var t = setInterval(function() {
+      var modal = document.getElementById("modalBg");
+      var ready = shown("loginScreen") || shown("setupScreen")
+        || (modal && modal.classList.contains("open"))
+        || (shown("appScreen") && typeof hasLoadedJournalOnce !== "undefined" && hasLoadedJournalOnce);
+      if (ready) {
+        clearInterval(t);
+        var sp = document.getElementById("splash");
+        sp.style.opacity = "0";
+        setTimeout(function() { sp.remove(); }, 300);
+      } else if (Date.now() - started > 15000) {
+        document.getElementById("splashText").textContent = "Довго завантажується. Перевірте інтернет.";
+        document.getElementById("splashSpin").style.display = "none";
+        document.getElementById("splashBtn").style.display = "block";
+      }
+    }, 150);
+  })();
+</script>
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 
 <div id="setupScreen" class="login-box hidden"></div>
 <div id="loginScreen" class="login-box hidden"></div>
