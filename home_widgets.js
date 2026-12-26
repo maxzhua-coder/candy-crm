@@ -13,7 +13,7 @@ const HOME_WIDGETS_CATALOG = [
     title: "Борги та ЗП",
     icon: "📋",
     desc: "Борг постачальникам та невиплачена ЗП продавцям (розмір 2×2)",
-    roles: ["admin"]
+    roles: ["admin", "partner"]
   },
   {
     id: "widget_cash_holders",
@@ -507,65 +507,37 @@ function renderWidgetDebtsSummary(m) {
     </div>`;
 }
 
-function renderWidgetCashHolders(m, isAdmin, curName) {
-  // Вільні кошти (для всіх партнерів): вся готівка мінус борги постачальникам і невиплачена ЗП
-  const freeCash = m.totalHoldersCash + m.totalOutletsCash - m.totalSuppliersDebt - m.totalUnpaidSalary;
-  const freeColor = Math.round(freeCash) < 0 ? "#dc2626" : "#15803d";
-  const freeHtml = `<div style="font-size:12px; color:#64748b; white-space:nowrap; line-height:1.3;">Вільні: <b style="font-size:15px; color:${freeColor};">${fmtHomeIntNum(freeCash)}</b></div>`;
+function renderWidgetCashHolders(m) {
+  // На руках: гроші у відповідальних + не забрані з точок. Вільні: мінус борги постачальникам та ЗП
+  const onHand = m.totalHoldersCash + m.totalOutletsCash;
+  const freeCash = onHand - m.totalSuppliersDebt - m.totalUnpaidSalary;
+  const numHtml = (title, val) => `
+    <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-width:0;">
+      <div style="font-size:12px; font-weight:600; color:#64748b; white-space:nowrap;">${title}</div>
+      <div class="hw-split-total-num" style="font-size:clamp(17px, 5.2vw, 24px); color:${Math.round(val) < 0 ? "#dc2626" : "#1d4ed8"};">${fmtHomeIntNum(val)}</div>
+    </div>`;
 
-  if (!isAdmin) {
-    const myRow = m.userBalances.find(u => u.name === curName) || { name: curName, amount: 0, color: "#2563eb" };
-    const valColor = Math.round(myRow.amount) < 0 ? "#dc2626" : "#0f172a";
-    return `
-      <div class="hw-split-4x2">
-        <div class="hw-split-left" style="justify-content:center;">
-          <div class="hw-split-user-row">
-            <div class="hw-split-user-left">
-              <span class="hw-dot" style="background:${myRow.color};"></span>
-              <span class="hw-split-user-name">${myRow.name}</span>
-            </div>
-          </div>
-        </div>
-        <div class="hw-split-right">
-          <div class="hw-split-total-wrap">
-            <div class="hw-split-total-num" style="color:${valColor};">${fmtHomeIntNum(myRow.amount)}</div>
-          </div>
-          ${freeHtml}
-        </div>
-      </div>`;
-  }
+  const usersHtml = m.userBalances.map(u => `
+    <div class="hw-split-user-row">
+      <div class="hw-split-user-left">
+        <span class="hw-dot" style="background:${u.color};"></span>
+        <span class="hw-split-user-name">${u.name}</span>
+      </div>
+      <div class="hw-split-user-val" style="color:${Math.round(u.amount) < 0 ? "#dc2626" : "#0f172a"};">${fmtHomeIntNum(u.amount)}</div>
+    </div>`).join("");
 
-  const usersHtml = m.userBalances.map(u => {
-    const numColor = Math.round(u.amount) < 0 ? "#dc2626" : "#0f172a";
-    return `
-      <div class="hw-split-user-row">
-        <div class="hw-split-user-left">
-          <span class="hw-dot" style="background:${u.color};"></span>
-          <span class="hw-split-user-name">${u.name}</span>
-        </div>
-        <div class="hw-split-user-val" style="color:${numColor};">${fmtHomeIntNum(u.amount)}</div>
-      </div>`;
-  }).join("");
-
-  const totalAll = m.totalHoldersCash + m.totalOutletsCash;
-  const totalColor = Math.round(totalAll) < 0 ? "#dc2626" : "#1d4ed8";
-
-  const needingParity = (m.parityRows || []).filter(pr => Math.round(pr.diff) > 0);
-  const parityHtml = needingParity.length > 0
-    ? `<div class="hw-split-parity">${needingParity.map(pr => `${pr.name} +${fmtHomeIntNum(pr.diff)}`).join(", ")}</div>`
-    : "";
+  const parity = (m.parityRows || []).filter(pr => Math.round(pr.diff) > 0)
+    .map(pr => `${pr.name} +${fmtHomeIntNum(pr.diff)}`).join(", ");
 
   return `
-    <div class="hw-split-4x2">
-      <div class="hw-split-left">
-        ${usersHtml}
-      </div>
-      <div class="hw-split-right">
-        <div class="hw-split-total-wrap">
-          <div class="hw-split-total-num" style="color:${totalColor};">${fmtHomeIntNum(totalAll)}</div>
-          ${freeHtml}
+    <div style="display:grid; grid-template-columns:4fr 6fr; width:100%; height:100%;">
+      <div class="hw-split-left">${usersHtml}</div>
+      <div style="display:flex; flex-direction:column; min-width:0;">
+        <div style="flex:1; display:grid; grid-template-columns:1fr 1fr;">
+          ${numHtml("На руках", onHand)}
+          ${numHtml("Вільні", freeCash)}
         </div>
-        ${parityHtml}
+        ${parity ? `<div class="hw-split-parity">${parity}</div>` : ""}
       </div>
     </div>`;
 }
@@ -703,7 +675,8 @@ function renderWidgetOpBtn1x1(def) {
 }
 
 function buildSingleWidgetInnerHtml(widgetId, m) {
-  const isAdmin = (curUser && curUser.role === "admin");
+  // Усі віджети показують однакові дані адмінам і партнерам
+  const isAdmin = true;
   const curName = curUser ? curUser.display_name : "";
 
   const def = getHomeWidgetDefById(widgetId);
@@ -712,7 +685,7 @@ function buildSingleWidgetInnerHtml(widgetId, m) {
   }
 
   if (widgetId === "widget_cash_outlets") return renderWidgetCashOutlets(m);
-  if (widgetId === "widget_cash_holders") return renderWidgetCashHolders(m, isAdmin, curName);
+  if (widgetId === "widget_cash_holders") return renderWidgetCashHolders(m);
   if (widgetId === "widget_stock") return renderWidgetStock(m, isAdmin);
   if (widgetId === "widget_pulse") return renderWidgetPulse(m, isAdmin);
   if (widgetId === "widget_control") return renderWidgetControl(m);
