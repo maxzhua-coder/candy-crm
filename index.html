@@ -165,9 +165,10 @@
       busy = true;
       btn.textContent = "…";
       try {
-        await loadAll();
-        // Перемальовуємо відкриту сторінку
+        // Запам'ятовуємо сторінку ДО оновлення, бо нові записи можуть перемкнути на ЖО
         var active = document.querySelector(".nav button.active");
+        await loadAll();
+        // Повертаємось на свою сторінку та перемальовуємо її
         if (active) active.click();
         flash("✓");
       } catch (e) {
