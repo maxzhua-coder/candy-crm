@@ -26,7 +26,6 @@ const HOME_WIDGETS_CATALOG = [
   {
     id: "widget_profit_month",
     size: "4x3",
-    mobSize: "4x4",
     title: "Заробіток по місяцях",
     icon: "💰",
     desc: "Заробіток за місяць, таблиця по роках і прогноз (розмір 4×3)",
@@ -651,15 +650,43 @@ function renderWidgetProfitMonth() {
   if (!Object.keys(p.byMonth).length) {
     return `<div style="display:flex; align-items:center; justify-content:center; width:100%; height:100%; color:#94a3b8;">⏳</div>`;
   }
-  const months = PROFIT_MONTHS.map((_, i) => i + 1);
+  // Три місяці (поточний унизу), минулий та поточний рік
+  const months = [2, 1, 0].map(i => (p.month - 1 - i + 12) % 12 + 1);
+  const years = [p.year - 1, p.year];
   const early = +p.today.slice(8) <= 5;
+  const cell = "padding:7px 4px; text-align:right; white-space:nowrap; border-bottom:1px solid #e2e8f0; font-size:14px; font-weight:700; color:#0f172a;";
+  const label = "padding:7px 4px; text-align:left; white-space:nowrap; border-bottom:1px solid #e2e8f0; font-size:13px; font-weight:600; color:#475569;";
+
+  const rows = months.map(m => {
+    const cells = years.map(y => {
+      const v = p.byMonth[`${y}-${String(m).padStart(2, "0")}`];
+      if (!v) return `<td style="${cell}"></td>`;
+      const isCur = y === p.year && m === p.month;
+      const extra = isCur ? ` font-size:19px; font-weight:800; color:${v.sum < 0 ? "#dc2626" : "#1d4ed8"};` : (v.sum < 0 ? " color:#dc2626;" : "");
+      return `<td style="${cell}${extra}">${fmtHomeIntNum(v.sum)}</td>`;
+    }).join("");
+    return `<tr><td style="${label}">${PROFIT_MONTHS[m - 1]}</td>${cells}</tr>`;
+  }).join("");
+
+  const compare = (text, before) => `
+    <div style="display:flex; justify-content:space-between; gap:8px; font-size:13px; font-weight:600; white-space:nowrap;">
+      <span style="color:#64748b; overflow:hidden; text-overflow:ellipsis;">${text}</span>${profitDeltaHtml(p.forecast, before && before.sum)}
+    </div>`;
+  const forecastColor = early ? "#94a3b8" : (p.forecast < 0 ? "#dc2626" : "#1d4ed8");
 
   return `
-    <div onclick="openProfitTableModal()" style="display:flex; flex-direction:column; justify-content:space-between; width:100%; height:100%; cursor:pointer; overflow:hidden;">
-      ${buildProfitTableHtml(p, months, false)}
-      <div style="display:flex; justify-content:space-between; gap:8px; font-size:13px; white-space:nowrap; color:${early ? "#94a3b8" : "#334155"};">
-        <span>Прогноз: <b>${p.forecast === null ? "—" : fmtHomeIntNum(p.forecast)}</b></span>
-        <span>до минулого міс. ${profitDeltaHtml(p.forecast, p.prev && p.prev.sum)}</span>
+    <div onclick="openProfitTableModal()" style="display:flex; flex-direction:column; justify-content:space-between; width:100%; height:100%; cursor:pointer; overflow:hidden; gap:6px;">
+      <table style="width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums;">
+        <tr><th style="${label}"></th>${years.map(y => `<th style="${cell} font-size:13px; color:#64748b;">${y}</th>`).join("")}</tr>
+        ${rows}
+      </table>
+      <div style="text-align:center;">
+        <div style="font-size:12px; font-weight:600; color:#64748b;">Прогноз</div>
+        <div class="hw-split-total-num" style="color:${forecastColor};">${p.forecast === null ? "—" : fmtHomeIntNum(p.forecast)}</div>
+      </div>
+      <div style="border-top:1px solid #e2e8f0; padding-top:5px; display:flex; flex-direction:column; gap:4px;">
+        ${compare("до минулого місяця", p.prev)}
+        ${compare(`до: ${PROFIT_MONTHS[p.month - 1].toLowerCase()} ${p.year - 1}`, p.lastYear)}
       </div>
     </div>`;
 }
