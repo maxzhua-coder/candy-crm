@@ -1,18 +1,10 @@
 const HOME_WIDGETS_CATALOG = [
   {
-    id: "widget_cash_outlets",
-    size: "2x2",
-    title: "Гроші на точках",
-    icon: "🏪",
-    desc: "Залишок готівки в касі по кожній активній точці (розмір 2×2)",
-    roles: ["admin", "partner"]
-  },
-  {
     id: "widget_debts_summary",
     size: "2x2",
     title: "Борги та ЗП",
     icon: "📋",
-    desc: "Борг постачальникам та невиплачена ЗП продавцям (розмір 2×2)",
+    desc: "Борг постачальникам та невиплачена ЗП продавцям",
     roles: ["admin", "partner"]
   },
   {
@@ -20,7 +12,7 @@ const HOME_WIDGETS_CATALOG = [
     size: "4x1",
     title: "Гроші у відповідальних",
     icon: "👛",
-    desc: "Залишки коштів у відповідальних, загальна сума та паритет (розмір 4×1)",
+    desc: "Залишки коштів у відповідальних, загальна сума та паритет",
     roles: ["admin", "partner"]
   },
   {
@@ -28,7 +20,7 @@ const HOME_WIDGETS_CATALOG = [
     size: "4x3",
     title: "Заробіток по місяцях",
     icon: "💰",
-    desc: "Заробіток за місяць, таблиця по роках і прогноз (розмір 4×3)",
+    desc: "Заробіток за місяць, таблиця по роках і прогноз",
     roles: ["admin", "partner"]
   },
   {
@@ -36,31 +28,7 @@ const HOME_WIDGETS_CATALOG = [
     size: "2x2",
     title: "Каси за день",
     icon: "🧾",
-    desc: "Каси по точках і заробіток за три дні (розмір 2×2)",
-    roles: ["admin", "partner"]
-  },
-  {
-    id: "widget_stock",
-    size: "4x2",
-    title: "Товарні залишки на точках",
-    icon: "🍬",
-    desc: "Залишок товару по кожній точці: грн, кг, ціна та націнка (розмір 4×2)",
-    roles: ["admin", "partner"]
-  },
-  {
-    id: "widget_pulse",
-    size: "4x2",
-    title: "Пульс роботи: Вчора та Місяць",
-    icon: "📈",
-    desc: "Виручка за вчора, каса за місяць та орієнтовний заробіток (розмір 4×2)",
-    roles: ["admin", "partner"]
-  },
-  {
-    id: "widget_control",
-    size: "4x2",
-    title: "Контроль кас та непроведених",
-    icon: "🔔",
-    desc: "Непроведені документи та контроль здачі кас по точках (розмір 4×2)",
+    desc: "Каси по точках і заробіток за три дні",
     roles: ["admin", "partner"]
   },
   {
@@ -69,7 +37,7 @@ const HOME_WIDGETS_CATALOG = [
     title: "Каса",
     icon: "💵",
     btnBg: "#16a34a",
-    desc: "Кнопка 1×1: внести касу торгової точки",
+    desc: "Внести касу торгової точки",
     roles: ["admin", "partner"]
   },
   {
@@ -78,7 +46,7 @@ const HOME_WIDGETS_CATALOG = [
     title: "Витрата",
     icon: "💸",
     btnBg: "#dc2626",
-    desc: "Кнопка 1×1: записати витрату",
+    desc: "Записати витрату",
     roles: ["admin", "partner"]
   },
   {
@@ -87,7 +55,7 @@ const HOME_WIDGETS_CATALOG = [
     title: "Переміщення",
     icon: "🔄",
     btnBg: "#2563eb",
-    desc: "Кнопка 1×1: переміщення товару між точками",
+    desc: "Переміщення товару між точками",
     roles: ["admin", "partner"]
   },
   {
@@ -96,7 +64,7 @@ const HOME_WIDGETS_CATALOG = [
     title: "Закупівля",
     icon: "📦",
     btnBg: "#0d9488",
-    desc: "Кнопка 1×1: прихід товару від постачальника",
+    desc: "Прихід товару від постачальника",
     roles: ["admin", "partner"]
   },
   {
@@ -105,7 +73,7 @@ const HOME_WIDGETS_CATALOG = [
     title: "Виплата ЗП",
     icon: "👷",
     btnBg: "#7c3aed",
-    desc: "Кнопка 1×1: виплата зарплати продавцю",
+    desc: "Виплата зарплати продавцю",
     roles: ["admin", "partner"]
   },
   {
@@ -114,7 +82,7 @@ const HOME_WIDGETS_CATALOG = [
     title: "Передача",
     icon: "🤝",
     btnBg: "#0284c7",
-    desc: "Кнопка 1×1: передача готівки між партнерами",
+    desc: "Передача готівки між партнерами",
     roles: ["admin", "partner"]
   },
   {
@@ -123,7 +91,7 @@ const HOME_WIDGETS_CATALOG = [
     title: "Опл. пост.",
     icon: "🧾",
     btnBg: "#d97706",
-    desc: "Кнопка 1×1: оплата або аванс постачальнику",
+    desc: "Оплата або аванс постачальнику",
     roles: ["admin", "partner"]
   },
   {
@@ -132,7 +100,7 @@ const HOME_WIDGETS_CATALOG = [
     title: "Виведення",
     icon: "🏦",
     btnBg: "#4f46e5",
-    desc: "Кнопка 1×1: виведення коштів / прибутку",
+    desc: "Виведення коштів / прибутку",
     roles: ["admin", "partner"]
   },
   {
@@ -141,7 +109,7 @@ const HOME_WIDGETS_CATALOG = [
     title: "Спецціна",
     icon: "🏷️",
     btnBg: "#0f766e",
-    desc: "Кнопка 1×1: продаж за спецціною (кг)",
+    desc: "Продаж за спецціною (кг)",
     roles: ["admin", "partner"]
   },
   {
@@ -150,7 +118,7 @@ const HOME_WIDGETS_CATALOG = [
     title: "Списання",
     icon: "🗑️",
     btnBg: "#b91c1c",
-    desc: "Кнопка 1×1: списання товару (кг або грн)",
+    desc: "Списання товару (кг або грн)",
     roles: ["admin", "partner"]
   }
 ];
@@ -472,32 +440,6 @@ function computeHomeMetrics() {
   };
 }
 
-function renderWidgetCashOutlets(m) {
-  const rows = m.outletCashRows.length === 0
-    ? `<div class="hw-sub-note">Точок немає</div>`
-    : m.outletCashRows.map(r => `
-        <div class="hw-mini-row">
-          <div class="hw-row-left">
-            <span class="hw-dot" style="background:${r.color};"></span>
-            <span class="hw-mini-lbl">${r.shortName || r.name}</span>
-          </div>
-          <div class="hw-mini-val">${Math.round(r.amount)}</div>
-        </div>`).join("");
-
-  return `
-    <div class="hw-top-part">
-      <div class="hw-header hw-header-mini">
-        <div class="hw-title">🏪 На точках</div>
-      </div>
-      <div class="hw-body">${rows}</div>
-    </div>
-    <div class="hw-footer-total hw-footer-mini">
-      <span>Разом:</span>
-      <span style="color:#15803d;">${fmtHomeMoney(m.totalOutletsCash, 0)}</span>
-    </div>`;
-}
-
-
 function renderWidgetCashHolders(m) {
   // На руках: гроші у відповідальних + не забрані з точок. Вільні: мінус борги постачальникам та ЗП
   const onHand = m.totalHoldersCash + m.totalOutletsCash;
@@ -730,7 +672,7 @@ function buildDayKasaSlide(iso, label) {
   const profit = rec ? +rec.profit || 0 : null;
   return `
     <div style="display:flex; flex-direction:column; justify-content:space-between; height:100%; font-size:13px; line-height:1.3;">
-      <div style="text-align:center; font-size:11px; font-weight:700; color:#64748b;">${fmtDate(iso)} · ${label}</div>
+      <div style="text-align:center; font-size:12px; font-weight:700; color:#000; line-height:1.2;">${fmtDate(iso)}<br>${label}</div>
       <div style="display:flex; flex-direction:column; gap:2px;">${rows}</div>
       <div style="border-top:1px solid #e2e8f0; padding:2px 5px 0;">
         <div style="display:flex; justify-content:space-between;"><b>Разом</b><b style="color:#1d4ed8;">${fmtHomeIntNum(total)}</b></div>
@@ -803,129 +745,6 @@ function renderWidgetDebtsSummary() {
   </div>`;
 }
 
-function renderWidgetStock(m, isAdmin) {
-  const rows = m.stockRows.length === 0
-    ? `<div class="hw-sub-note">Активних торгових точок немає</div>`
-    : m.stockRows.map(t => {
-        const subLine = isAdmin
-          ? `Зак.: ${fmtHomeMoney(t.buy, 0)} • Націнка: ${t.markupPct}% • ~${t.estKg} кг`
-          : `Ціна: ${t.price} грн/кг • Орієнтовно ~${t.estKg} кг`;
-        const valColor = t.sell < 0 ? "#dc2626" : "#0f172a";
-        return `
-          <div style="padding:2px 0; border-bottom:1px solid #f8fafc;">
-            <div class="hw-row">
-              <div class="hw-row-left">
-                <span class="hw-dot" style="background:${t.color};"></span>
-                <b>${t.name}</b>
-              </div>
-              <div class="hw-row-val" style="color:${valColor};">${fmtHomeMoney(t.sell, 0)}</div>
-            </div>
-            <div class="hw-sub-note" style="padding-left:14px;">${subLine}</div>
-          </div>`;
-      }).join("");
-
-  const totSellColor = m.totalStockSell < 0 ? "#dc2626" : "#0f172a";
-  const footerSub = isAdmin
-    ? `<div class="hw-sub-note" style="margin-top:1px;">У закупівлі: <b>${fmtHomeMoney(m.totalStockBuy, 0)}</b></div>`
-    : "";
-
-  return `
-    <div class="hw-top-part">
-      <div class="hw-header">
-        <div class="hw-title">🍬 Товарні залишки на точках</div>
-        <span class="hw-badge">Прод. ціни</span>
-      </div>
-      <div class="hw-body">${rows}</div>
-    </div>
-    <div style="margin-top:6px; padding-top:6px; border-top:1px dashed #cbd5e1;">
-      <div style="display:flex; justify-content:space-between; align-items:center; font-size:13.5px; font-weight:700;">
-        <span>Всього товару:</span>
-        <span style="color:${totSellColor};">${fmtHomeMoney(m.totalStockSell, 0)}</span>
-      </div>
-      ${footerSub}
-    </div>`;
-}
-
-function renderWidgetPulse(m, isAdmin) {
-  const yestDateDisp = typeof fmtDate === "function" ? fmtDate(m.yesterdayIso) : m.yesterdayIso;
-  const yProfColor = m.yestProfit < 0 ? "#dc2626" : "#16a34a";
-  const mProfColor = m.monthProfit < 0 ? "#dc2626" : "#16a34a";
-
-  const adminProfitBlock = isAdmin
-    ? `
-      <div class="hw-row" style="margin-top:3px; padding-top:5px; border-top:1px solid #f1f5f9;">
-        <span>Заробіток за вчора:</span>
-        <span class="hw-row-val" style="color:${yProfColor};">${fmtHomeMoney(m.yestProfit, 0)}</span>
-      </div>
-      <div class="hw-row">
-        <span>Заробіток з початку місяця:</span>
-        <span class="hw-row-val" style="color:${mProfColor};">${fmtHomeMoney(m.monthProfit, 0)}</span>
-      </div>`
-    : "";
-
-  return `
-    <div class="hw-top-part">
-      <div class="hw-header">
-        <div class="hw-title">📈 Пульс роботи: Вчора та Місяць</div>
-        <span class="hw-badge">${yestDateDisp}</span>
-      </div>
-      <div class="hw-body hw-clickable-block" onclick="showTab('tabDaily')" title="Відкрити звіт «По днях»">
-        <div class="hw-row">
-          <span>Каса за вчора (${yestDateDisp}):</span>
-          <span class="hw-row-val" style="font-size:14.5px; color:#1d4ed8;">${fmtHomeMoney(m.yestKasa, 0)}</span>
-        </div>
-        <div class="hw-row">
-          <span>Каса з початку місяця:</span>
-          <span class="hw-row-val" style="font-size:14.5px; color:#0f172a;">${fmtHomeMoney(m.monthKasa, 0)}</span>
-        </div>
-        ${adminProfitBlock}
-      </div>
-    </div>
-    <div class="hw-footer-total" style="font-size:12.5px; color:#2563eb; cursor:pointer;" onclick="showTab('tabDaily')">
-      <span>Детальний звіт «По днях»</span>
-      <span>Відкрити →</span>
-    </div>`;
-}
-
-function renderWidgetControl(m) {
-  const draftBadge = m.draftsCount > 0
-    ? `<span class="hw-pill-draft">⏳ ${m.draftsCount} шт. (натисніть)</span>`
-    : `<span class="hw-pill-ok">✓ Усі проведені</span>`;
-
-  const kasaRows = m.kasaControlRows.length === 0
-    ? `<div class="hw-sub-note">Активних точок немає</div>`
-    : m.kasaControlRows.map(k => {
-        const dLabel = k.lastDate ? (typeof fmtDate === "function" ? fmtDate(k.lastDate) : k.lastDate) : "Немає кас";
-        const statusPill = k.isFresh
-          ? `<span class="hw-pill-ok">${dLabel} (${fmtHomeMoney(k.lastSum, 0)})</span>`
-          : `<span class="hw-pill-warn">⚠ ${dLabel}</span>`;
-        return `
-          <div class="hw-row">
-            <div class="hw-row-left">
-              <span class="hw-dot" style="background:${k.color};"></span>
-              <span>${k.name}</span>
-            </div>
-            <div>${statusPill}</div>
-          </div>`;
-      }).join("");
-
-  return `
-    <div class="hw-top-part">
-      <div class="hw-header">
-        <div class="hw-title">🔔 Контроль кас та непроведених</div>
-        <span class="hw-badge">Перевірка</span>
-      </div>
-      <div class="hw-body">
-        <div class="hw-row hw-clickable-block" style="background:#f8fafc; border:1px solid #e2e8f0;" onclick="openMobileDrafts()" title="Переглянути непроведені документи">
-          <span><b>Непроведені («жовті»):</b></span>
-          <div>${draftBadge}</div>
-        </div>
-        <div style="font-size:11.5px; font-weight:600; color:#64748b; margin-top:2px;">Остання здана каса по точках:</div>
-        ${kasaRows}
-      </div>
-    </div>`;
-}
-
 function renderWidgetOpBtn1x1(def) {
   const bg = def.btnBg || "#2563eb";
   return `
@@ -945,13 +764,9 @@ function buildSingleWidgetInnerHtml(widgetId, m) {
     return renderWidgetOpBtn1x1(def);
   }
 
-  if (widgetId === "widget_cash_outlets") return renderWidgetCashOutlets(m);
   if (widgetId === "widget_cash_holders") return renderWidgetCashHolders(m);
   if (widgetId === "widget_profit_month") return renderWidgetProfitMonth();
   if (widgetId === "widget_day_kasa") return renderWidgetDayKasa();
-  if (widgetId === "widget_stock") return renderWidgetStock(m, isAdmin);
-  if (widgetId === "widget_pulse") return renderWidgetPulse(m, isAdmin);
-  if (widgetId === "widget_control") return renderWidgetControl(m);
   if (widgetId === "widget_debts_summary") return renderWidgetDebtsSummary();
   return "";
 }

@@ -47,31 +47,16 @@ function getAllowedHomeWidgetsForUser() {
 }
 
 function getDefaultHomeWidgetIds() {
-  const role = getCurrentUserRole();
-  if (role === "admin") {
-    return [
-      "op_btn_kasa",
-      "op_btn_expense",
-      "op_btn_move",
-      "op_btn_buy",
-      "widget_cash_outlets",
-      "widget_debts_summary",
-      "widget_pulse",
-      "widget_cash_holders",
-      "widget_stock",
-      "widget_control"
-    ];
-  }
+  // Однаковий стартовий набір для адмінів і партнерів
   return [
+    "widget_cash_holders",
+    "widget_day_kasa",
+    "widget_debts_summary",
+    "widget_profit_month",
     "op_btn_kasa",
     "op_btn_expense",
     "op_btn_move",
-    "op_btn_buy",
-    "widget_cash_outlets",
-    "widget_control",
-    "widget_cash_holders",
-    "widget_stock",
-    "widget_pulse"
+    "op_btn_buy"
   ];
 }
 
