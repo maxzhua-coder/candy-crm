@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тест накладних</title>
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 14px; background: #f1f5f9; color: #0f172a; }
+  .card { background: #fff; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; font-size: 13px; width: 100%; }
+  td, th { border: 1px solid #cbd5e1; padding: 5px 7px; text-align: right; white-space: nowrap; }
+  td:first-child, th:first-child { text-align: left; }
+  .warn { background: #fef08a; }
+  input { font-size: 16px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h3 style="margin-top:0">Тест розпізнавання накладних</h3>
+  <input type="file" id="file" accept="image/*">
+  <div id="status" style="margin-top:10px;"></div>
+</div>
+<div id="result"></div>
+
+<script>
+const db = supabase.createClient("https://ankebhtycohxatxtcsgm.supabase.co", "sb_publishable_SfCCI_o55Uz4d6Qmfth6mA_JUgw2Ba6");
+const statusEl = document.getElementById("status");
+const resultEl = document.getElementById("result");
+const esc = v => String(v ?? "—").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+// Зменшуємо фото до 1600 px перед відправкою
+function shrink(file) {
+  return new Promise((ok, fail) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = img.width * k;
+      c.height = img.height * k;
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      ok(c.toDataURL("image/jpeg", 0.85).split(",")[1]);
+    };
+    img.onerror = () => fail(new Error("Не вдалося відкрити фото"));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+function show(data) {
+  resultEl.innerHTML = (data.invoices || []).map(inv => `
+    <div class="card">
+      <b>${esc(inv.supplier || "Постачальник не впізнаний")}</b> (на папері: ${esc(inv.supplier_on_paper)})<br>
+      № ${esc(inv.number)} від ${esc(inv.date)} · Точка: <b>${esc(inv.outlet)}</b>
+      <div class="wrap"><table>
+        <tr><th>Назва</th><th>К-ть</th><th>кг</th><th>Ціна</th><th>Сума</th><th>Продаж</th></tr>
+        ${(inv.items || []).map(i => `<tr class="${i.doubtful ? "warn" : ""}">
+          <td>${esc(i.name)}${i.is_promo ? " (акція)" : ""}</td><td>${esc(i.qty)} ${esc(i.unit)}</td><td>${esc(i.weight_kg)}</td>
+          <td>${esc(i.buy_price)}</td><td>${esc(i.buy_sum)}</td><td>${esc(i.sell_price)}</td></tr>`).join("")}
+      </table></div>
+      <p>Вага: <b>${(inv.items || []).reduce((s, i) => s + (+i.weight_kg || 0), 0).toFixed(2)}</b> кг ·
+         До сплати: <b>${esc(inv.total_to_pay)}</b> · Продаж: <b>${esc(inv.sell_total)}</b></p>
+      ${(inv.warnings || []).map(w => `<div class="warn">⚠️ ${esc(w)}</div>`).join("")}
+    </div>`).join("");
+}
+
+document.getElementById("file").onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  resultEl.innerHTML = "";
+  statusEl.textContent = "⏳ Розпізнаю, зачекайте до хвилини...";
+  const started = Date.now();
+  try {
+    const image = await shrink(file);
+    const { data, error } = await db.functions.invoke("scan-invoice", { body: { image, mime: "image/jpeg" } });
+    if (error) throw new Error(error.message + (error.context?.status ? " (код " + error.context.status + ")" : ""));
+    if (data.error) throw new Error(data.error);
+    show(data);
+    statusEl.textContent = "✅ Готово за " + Math.round((Date.now() - started) / 1000) + " с";
+  } catch (err) {
+    statusEl.textContent = "❌ " + err.message;
+  }
+  e.target.value = "";
+};
+</script>
+</body>
+</html>
