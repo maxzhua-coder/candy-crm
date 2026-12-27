@@ -1,3 +1,4 @@
+let suppliersSaving = false;
 let editSuppliersMode = false, showDeletedSuppliers = false, fullSuppliersCache = null, draftSuppliers = null;
 
 async function syncSuppliersCache() {
@@ -31,8 +32,7 @@ function escSupplierText(t) {
 function isSupplierChanged(orig, s) {
   return orig.name !== s.name.trim()
     || (orig.is_active !== false) !== (s.is_active !== false)
-    || (orig.ocr_rules || "") !== (s.ocr_rules || "").trim()
-    || !!orig.all_side_goods !== !!s.all_side_goods;
+    || (orig.ocr_rules || "") !== (s.ocr_rules || "").trim();
 }
 
 function syncDraftInputs() {
@@ -65,12 +65,10 @@ function openSupplierRulesModal(id) {
   openAppModal({
     title: `Правила: ${escSupplierText(item.name)}`,
     bodyHtml: `
-      <div class="form-group"><textarea id="msRules" rows="6" style="width:100%; box-sizing:border-box; font-size:14px;" placeholder="${SUPPLIER_RULES_HINT}">${escSupplierText(item.ocr_rules)}</textarea></div>
-      <label style="display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer;"><input type="checkbox" id="msSide" style="width:auto; margin:0;" ${item.all_side_goods ? "checked" : ""}> Усе сопутка</label>`,
+      <div class="form-group"><textarea id="msRules" rows="6" style="width:100%; box-sizing:border-box; font-size:14px;" placeholder="${SUPPLIER_RULES_HINT}">${escSupplierText(item.ocr_rules)}</textarea></div>`,
     buttons: [
       { text: "Гаразд", type: "green", primary: true, onClick: () => {
         item.ocr_rules = document.getElementById("msRules").value.trim();
-        item.all_side_goods = document.getElementById("msSide").checked;
         closeAppModal();
         renderSettings();
       } },
@@ -86,7 +84,6 @@ function openAddSupplierModal() {
     bodyHtml: `
       <div class="form-group"><label>Назва постачальника</label><input id="msName" autocomplete="off"></div>
       <div class="form-group"><label>Правила розпізнавання накладних</label><textarea id="msRules" rows="4" style="width:100%; box-sizing:border-box;" placeholder="${SUPPLIER_RULES_HINT}"></textarea></div>
-      <label style="display:flex; align-items:center; gap:6px; font-size:14px; cursor:pointer;"><input type="checkbox" id="msSide" style="width:auto; margin:0;"> Усе сопутка</label>
       <div id="msErr" style="color:red; font-size:13px; margin-top:6px"></div>`,
     buttons: [
       { text: "Зберегти", type: "green", primary: true, onClick: addSupplierToDraft },
@@ -105,8 +102,7 @@ function addSupplierToDraft() {
   const exists = (draftSuppliers || []).some(s => !s._toHardDelete && s.name.trim().toLowerCase() === name.toLowerCase());
   if (exists) { document.getElementById("msErr").innerText = "Такий постачальник вже є у списку!"; return; }
   const ocr_rules = document.getElementById("msRules").value.trim();
-  const all_side_goods = document.getElementById("msSide").checked;
-  draftSuppliers.push({ id: "new_" + Date.now(), name, ocr_rules, all_side_goods, is_active: true, _isNew: true, _toDelete: false, _toHardDelete: false });
+  draftSuppliers.push({ id: "new_" + Date.now(), name, ocr_rules, is_active: true, _isNew: true, _toDelete: false, _toHardDelete: false });
   closeAppModal();
   renderSettings();
 }
@@ -133,9 +129,8 @@ function renderSuppliersTab() {
       const active = s.is_active !== false;
       const p = active ? "" : "UD_";
       const st = active ? "" : "style='color:#94a3b8; background:#f8fafc;'";
-      const side = s.all_side_goods ? ` <span style="font-size:11px; background:#e0e7ff; color:#3730a3; padding:1px 6px; border-radius:8px;">сопутка</span>` : "";
       const rules = s.ocr_rules ? ` <span style="font-size:11px; color:#64748b;">✓ правила</span>` : "";
-      return `<tr ${st}><td><b>${p}${s.name}</b>${side}${rules}</td></tr>`;
+      return `<tr ${st}><td><b>${p}${s.name}</b>${rules}</td></tr>`;
     }).join("");
   } else {
     rows = visible.map(s => {
@@ -145,7 +140,7 @@ function renderSuppliersTab() {
         return `<tr style="color:#94a3b8; background:#f8fafc;"><td>UD_${s.name}</td>
           <td><button class="btn btn-blue" style="padding:4px 8px" onclick="restoreSupplierDraft('${s.id}')">Відновити</button> <button class="btn btn-red" style="padding:4px 8px" onclick="hardDeleteSupplierDraft('${s.id}', '${safeName}')">Знищити</button></td></tr>`;
       }
-      const mark = s.ocr_rules || s.all_side_goods ? " ✓" : "";
+      const mark = s.ocr_rules ? " ✓" : "";
       return `<tr><td><input id="esName_${s.id}" value="${s.name.replace(/"/g, '&quot;')}"></td>
         <td style="white-space:nowrap;"><button class="btn btn-gray" style="padding:4px 8px" onclick="openSupplierRulesModal('${s.id}')">Правила${mark}</button> <button class="btn btn-red" style="padding:4px 8px" onclick="deleteSupplierDraft('${s.id}', '${safeName}')">Вид.</button></td></tr>`;
     }).join("");
@@ -153,7 +148,7 @@ function renderSuppliersTab() {
 
   const actions = !isAdmin ? "" : (!editSuppliersMode
     ? `<div class="sub-actions"><button class="btn btn-blue" onclick="startEditSuppliers()">Редагувати таблицю</button></div>`
-    : `<div class="sub-actions"><button class="btn btn-blue" onclick="openAddSupplierModal()">+ Додати</button><button class="btn btn-green" onclick="saveAllSuppliers()">Готово</button><button class="btn btn-gray" onclick="cancelEditSuppliers()">Відміна</button></div>`);
+    : `<div class="sub-actions"><button class="btn btn-blue" ${suppliersSaving ? "disabled" : ""} onclick="openAddSupplierModal()">+ Додати</button><button class="btn btn-green" ${suppliersSaving ? "disabled" : ""} onclick="saveAllSuppliers()">${suppliersSaving ? SAVING_LABEL : "Готово"}</button><button class="btn btn-gray" ${suppliersSaving ? "disabled" : ""} onclick="cancelEditSuppliers()">Відміна</button></div>`);
 
   return `
     <h3 style="margin-top:0; margin-bottom:8px">Постачальники</h3>
@@ -221,7 +216,11 @@ function hardDeleteSupplierDraft(id, name) {
   });
 }
 
+const SAVING_LABEL = `<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px; margin-right:6px;"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="40 20"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.8s" repeatCount="indefinite"/></circle></svg>Зберігаю`;
+
+// Показує «Зберігаю», поки триває запис у базу
 async function saveAllSuppliers() {
+  if (suppliersSaving) return;
   syncDraftInputs();
   for (const s of draftSuppliers) {
     if (!s._toHardDelete && !s.name.trim()) {
@@ -230,11 +229,31 @@ async function saveAllSuppliers() {
     }
   }
 
+  suppliersSaving = true;
+  renderSettings();
+  try {
+    if (!(await writeSuppliersDraft())) return;
+    await loadAll();
+    editSuppliersMode = false;
+    draftSuppliers = null;
+    suppliersSaving = false;
+    await syncSuppliersCache();
+  } catch (e) {
+    showAlertModal("Не вдалося зберегти: " + e.message, "Помилка");
+  } finally {
+    if (suppliersSaving) {
+      suppliersSaving = false;
+      renderSettings();
+    }
+  }
+}
+
+async function writeSuppliersDraft() {
   for (const s of draftSuppliers) {
     if (s._isNew) {
       if (!s._toHardDelete) {
-        const { error } = await db.from("suppliers").insert({ name: s.name.trim(), is_active: true, ocr_rules: (s.ocr_rules || "").trim() || null, all_side_goods: !!s.all_side_goods });
-        if (error) { showAlertModal(`Помилка для "${s.name}": така назва вже існує!`); return; }
+        const { error } = await db.from("suppliers").insert({ name: s.name.trim(), is_active: true, ocr_rules: (s.ocr_rules || "").trim() || null });
+        if (error) { showAlertModal(`Помилка для "${s.name}": така назва вже існує!`); return false; }
       }
       continue;
     }
@@ -248,16 +267,12 @@ async function saveAllSuppliers() {
     const newName = s.name.trim();
     const newActive = s.is_active !== false;
     if (orig && isSupplierChanged(orig, s)) {
-      const { error } = await db.from("suppliers").update({ name: newName, is_active: newActive, ocr_rules: (s.ocr_rules || "").trim() || null, all_side_goods: !!s.all_side_goods }).eq("id", s.id);
-      if (error) { showAlertModal(`Помилка для "${newName}": така назва вже існує!`); return; }
+      const { error } = await db.from("suppliers").update({ name: newName, is_active: newActive, ocr_rules: (s.ocr_rules || "").trim() || null }).eq("id", s.id);
+      if (error) { showAlertModal(`Помилка для "${newName}": така назва вже існує!`); return false; }
       if (orig.name !== newName && journal.some(j => j.supplier === orig.name)) {
         await db.from("journal").update({ supplier: newName }).eq("supplier", orig.name);
       }
     }
   }
-
-  editSuppliersMode = false;
-  draftSuppliers = null;
-  fullSuppliersCache = null;
-  loadAll();
+  return true;
 }
