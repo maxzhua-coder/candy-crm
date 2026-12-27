@@ -40,10 +40,6 @@ function syncDraftInputs() {
   draftSuppliers.forEach(s => {
     const inp = document.getElementById(`esName_${s.id}`);
     if (inp) s.name = inp.value;
-    const rules = document.getElementById(`esRules_${s.id}`);
-    if (rules) s.ocr_rules = rules.value;
-    const side = document.getElementById(`esSide_${s.id}`);
-    if (side) s.all_side_goods = side.checked;
   });
 }
 
@@ -61,6 +57,28 @@ function hasSuppliersChanges() {
   return false;
 }
 
+// Окреме вікно для правил одного постачальника
+function openSupplierRulesModal(id) {
+  syncDraftInputs();
+  const item = draftSuppliers.find(s => String(s.id) === String(id));
+  if (!item) return;
+  openAppModal({
+    title: `Правила: ${escSupplierText(item.name)}`,
+    bodyHtml: `
+      <div class="form-group"><textarea id="msRules" rows="6" style="width:100%; box-sizing:border-box; font-size:14px;" placeholder="${SUPPLIER_RULES_HINT}">${escSupplierText(item.ocr_rules)}</textarea></div>
+      <label style="display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer;"><input type="checkbox" id="msSide" style="width:auto; margin:0;" ${item.all_side_goods ? "checked" : ""}> Усе сопутка</label>`,
+    buttons: [
+      { text: "Гаразд", type: "green", primary: true, onClick: () => {
+        item.ocr_rules = document.getElementById("msRules").value.trim();
+        item.all_side_goods = document.getElementById("msSide").checked;
+        closeAppModal();
+        renderSettings();
+      } },
+      { text: "Відміна", type: "gray", onClick: closeAppModal }
+    ]
+  });
+}
+
 function openAddSupplierModal() {
   syncDraftInputs();
   openAppModal({
@@ -68,7 +86,7 @@ function openAddSupplierModal() {
     bodyHtml: `
       <div class="form-group"><label>Назва постачальника</label><input id="msName" autocomplete="off"></div>
       <div class="form-group"><label>Правила розпізнавання накладних</label><textarea id="msRules" rows="4" style="width:100%; box-sizing:border-box;" placeholder="${SUPPLIER_RULES_HINT}"></textarea></div>
-      <label style="display:flex; align-items:center; gap:6px; font-size:14px; cursor:pointer;"><input type="checkbox" id="msSide"> Усе сопутка</label>
+      <label style="display:flex; align-items:center; gap:6px; font-size:14px; cursor:pointer;"><input type="checkbox" id="msSide" style="width:auto; margin:0;"> Усе сопутка</label>
       <div id="msErr" style="color:red; font-size:13px; margin-top:6px"></div>`,
     buttons: [
       { text: "Зберегти", type: "green", primary: true, onClick: addSupplierToDraft },
@@ -116,7 +134,7 @@ function renderSuppliersTab() {
       const p = active ? "" : "UD_";
       const st = active ? "" : "style='color:#94a3b8; background:#f8fafc;'";
       const side = s.all_side_goods ? ` <span style="font-size:11px; background:#e0e7ff; color:#3730a3; padding:1px 6px; border-radius:8px;">сопутка</span>` : "";
-      const rules = s.ocr_rules ? `<div style="font-size:12px; color:#64748b; white-space:pre-wrap;">${escSupplierText(s.ocr_rules)}</div>` : "";
+      const rules = s.ocr_rules ? ` <span style="font-size:11px; color:#64748b;">✓ правила</span>` : "";
       return `<tr ${st}><td><b>${p}${s.name}</b>${side}${rules}</td></tr>`;
     }).join("");
   } else {
@@ -127,10 +145,9 @@ function renderSuppliersTab() {
         return `<tr style="color:#94a3b8; background:#f8fafc;"><td>UD_${s.name}</td>
           <td><button class="btn btn-blue" style="padding:4px 8px" onclick="restoreSupplierDraft('${s.id}')">Відновити</button> <button class="btn btn-red" style="padding:4px 8px" onclick="hardDeleteSupplierDraft('${s.id}', '${safeName}')">Знищити</button></td></tr>`;
       }
-      return `<tr><td style="min-width:220px;"><input id="esName_${s.id}" value="${s.name.replace(/"/g, '&quot;')}">
-        <textarea id="esRules_${s.id}" rows="3" style="width:100%; box-sizing:border-box; margin-top:4px; font-size:13px;" placeholder="${SUPPLIER_RULES_HINT}">${escSupplierText(s.ocr_rules)}</textarea>
-        <label style="display:flex; align-items:center; gap:6px; font-size:13px; cursor:pointer;"><input type="checkbox" id="esSide_${s.id}" ${s.all_side_goods ? "checked" : ""}> Усе сопутка</label></td>
-        <td><button class="btn btn-red" style="padding:4px 8px" onclick="deleteSupplierDraft('${s.id}', '${safeName}')">Вид.</button></td></tr>`;
+      const mark = s.ocr_rules || s.all_side_goods ? " ✓" : "";
+      return `<tr><td><input id="esName_${s.id}" value="${s.name.replace(/"/g, '&quot;')}"></td>
+        <td style="white-space:nowrap;"><button class="btn btn-gray" style="padding:4px 8px" onclick="openSupplierRulesModal('${s.id}')">Правила${mark}</button> <button class="btn btn-red" style="padding:4px 8px" onclick="deleteSupplierDraft('${s.id}', '${safeName}')">Вид.</button></td></tr>`;
     }).join("");
   }
 
