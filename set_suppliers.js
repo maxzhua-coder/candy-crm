@@ -21,11 +21,29 @@ function cancelEditSuppliers() {
   renderSettings();
 }
 
+const SUPPLIER_RULES_HINT = "За чим упізнати постачальника та особливості накладної. Напр.: у шапці СКЛАД, є долари й гривні — брати гривні.";
+
+function escSupplierText(t) {
+  return String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+}
+
+// Чи змінився постачальник порівняно з базою
+function isSupplierChanged(orig, s) {
+  return orig.name !== s.name.trim()
+    || (orig.is_active !== false) !== (s.is_active !== false)
+    || (orig.ocr_rules || "") !== (s.ocr_rules || "").trim()
+    || !!orig.all_side_goods !== !!s.all_side_goods;
+}
+
 function syncDraftInputs() {
   if (!draftSuppliers) return;
   draftSuppliers.forEach(s => {
     const inp = document.getElementById(`esName_${s.id}`);
     if (inp) s.name = inp.value;
+    const rules = document.getElementById(`esRules_${s.id}`);
+    if (rules) s.ocr_rules = rules.value;
+    const side = document.getElementById(`esSide_${s.id}`);
+    if (side) s.all_side_goods = side.checked;
   });
 }
 
@@ -38,7 +56,7 @@ function hasSuppliersChanges() {
     if (s._isNew || s._toHardDelete) return true;
     const orig = base.find(o => o.id === s.id);
     if (!orig) return true;
-    if (orig.name !== s.name.trim() || (orig.is_active !== false) !== (s.is_active !== false)) return true;
+    if (isSupplierChanged(orig, s)) return true;
   }
   return false;
 }
@@ -49,6 +67,8 @@ function openAddSupplierModal() {
     title: "Новий постачальник",
     bodyHtml: `
       <div class="form-group"><label>Назва постачальника</label><input id="msName" autocomplete="off"></div>
+      <div class="form-group"><label>Правила розпізнавання накладних</label><textarea id="msRules" rows="4" style="width:100%; box-sizing:border-box;" placeholder="${SUPPLIER_RULES_HINT}"></textarea></div>
+      <label style="display:flex; align-items:center; gap:6px; font-size:14px; cursor:pointer;"><input type="checkbox" id="msSide"> Усе сопутка</label>
       <div id="msErr" style="color:red; font-size:13px; margin-top:6px"></div>`,
     buttons: [
       { text: "Зберегти", type: "green", primary: true, onClick: addSupplierToDraft },
@@ -66,7 +86,9 @@ function addSupplierToDraft() {
   if (!name) { document.getElementById("msErr").innerText = "Введіть назву постачальника!"; return; }
   const exists = (draftSuppliers || []).some(s => !s._toHardDelete && s.name.trim().toLowerCase() === name.toLowerCase());
   if (exists) { document.getElementById("msErr").innerText = "Такий постачальник вже є у списку!"; return; }
-  draftSuppliers.push({ id: "new_" + Date.now(), name, is_active: true, _isNew: true, _toDelete: false, _toHardDelete: false });
+  const ocr_rules = document.getElementById("msRules").value.trim();
+  const all_side_goods = document.getElementById("msSide").checked;
+  draftSuppliers.push({ id: "new_" + Date.now(), name, ocr_rules, all_side_goods, is_active: true, _isNew: true, _toDelete: false, _toHardDelete: false });
   closeAppModal();
   renderSettings();
 }
@@ -93,7 +115,9 @@ function renderSuppliersTab() {
       const active = s.is_active !== false;
       const p = active ? "" : "UD_";
       const st = active ? "" : "style='color:#94a3b8; background:#f8fafc;'";
-      return `<tr ${st}><td><b>${p}${s.name}</b></td></tr>`;
+      const side = s.all_side_goods ? ` <span style="font-size:11px; background:#e0e7ff; color:#3730a3; padding:1px 6px; border-radius:8px;">сопутка</span>` : "";
+      const rules = s.ocr_rules ? `<div style="font-size:12px; color:#64748b; white-space:pre-wrap;">${escSupplierText(s.ocr_rules)}</div>` : "";
+      return `<tr ${st}><td><b>${p}${s.name}</b>${side}${rules}</td></tr>`;
     }).join("");
   } else {
     rows = visible.map(s => {
@@ -103,7 +127,9 @@ function renderSuppliersTab() {
         return `<tr style="color:#94a3b8; background:#f8fafc;"><td>UD_${s.name}</td>
           <td><button class="btn btn-blue" style="padding:4px 8px" onclick="restoreSupplierDraft('${s.id}')">Відновити</button> <button class="btn btn-red" style="padding:4px 8px" onclick="hardDeleteSupplierDraft('${s.id}', '${safeName}')">Знищити</button></td></tr>`;
       }
-      return `<tr><td><input id="esName_${s.id}" value="${s.name.replace(/"/g, '&quot;')}"></td>
+      return `<tr><td style="min-width:220px;"><input id="esName_${s.id}" value="${s.name.replace(/"/g, '&quot;')}">
+        <textarea id="esRules_${s.id}" rows="3" style="width:100%; box-sizing:border-box; margin-top:4px; font-size:13px;" placeholder="${SUPPLIER_RULES_HINT}">${escSupplierText(s.ocr_rules)}</textarea>
+        <label style="display:flex; align-items:center; gap:6px; font-size:13px; cursor:pointer;"><input type="checkbox" id="esSide_${s.id}" ${s.all_side_goods ? "checked" : ""}> Усе сопутка</label></td>
         <td><button class="btn btn-red" style="padding:4px 8px" onclick="deleteSupplierDraft('${s.id}', '${safeName}')">Вид.</button></td></tr>`;
     }).join("");
   }
@@ -190,7 +216,7 @@ async function saveAllSuppliers() {
   for (const s of draftSuppliers) {
     if (s._isNew) {
       if (!s._toHardDelete) {
-        const { error } = await db.from("suppliers").insert({ name: s.name.trim(), is_active: true });
+        const { error } = await db.from("suppliers").insert({ name: s.name.trim(), is_active: true, ocr_rules: (s.ocr_rules || "").trim() || null, all_side_goods: !!s.all_side_goods });
         if (error) { showAlertModal(`Помилка для "${s.name}": така назва вже існує!`); return; }
       }
       continue;
@@ -204,8 +230,8 @@ async function saveAllSuppliers() {
 
     const newName = s.name.trim();
     const newActive = s.is_active !== false;
-    if (orig && (orig.name !== newName || (orig.is_active !== false) !== newActive)) {
-      const { error } = await db.from("suppliers").update({ name: newName, is_active: newActive }).eq("id", s.id);
+    if (orig && isSupplierChanged(orig, s)) {
+      const { error } = await db.from("suppliers").update({ name: newName, is_active: newActive, ocr_rules: (s.ocr_rules || "").trim() || null, all_side_goods: !!s.all_side_goods }).eq("id", s.id);
       if (error) { showAlertModal(`Помилка для "${newName}": така назва вже існує!`); return; }
       if (orig.name !== newName && journal.some(j => j.supplier === orig.name)) {
         await db.from("journal").update({ supplier: newName }).eq("supplier", orig.name);
