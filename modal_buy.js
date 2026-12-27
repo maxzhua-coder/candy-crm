@@ -213,10 +213,7 @@ function openBuyFormModal(ttName, rec, scan) {
   const defDate = rec ? rec.op_date : ((inv && inv.date) || today);
   const isAdmin = curUser && curUser.role === "admin";
 
-  const supOpts = buildSelectOpts(suppliers, "name", "name", rec ? rec.supplier : (scanSup ? scanSup.name : ""));
-
-  // якщо постачальника не визначено, не підставляємо першого зі списку
-  const supSelect = (inv && !scanSup) ? `<option value="" selected>— вибери —</option>${supOpts}` : supOpts;
+  const supOpts = buildSelectOpts(suppliers, "name", "name", rec ? rec.supplier : (scanSup ? scanSup.name : ""), "— вибери —");
 
   let buyVal = "", kgVal = "", sellVal = "", commVal = "", savedPayDate = "";
   if (rec) {
@@ -260,7 +257,7 @@ function openBuyFormModal(ttName, rec, scan) {
 
   const rowsHtml = [
     makeBuyRowInline("Дата", `<input id="mDate" type="date" style="${inpStyle}" value="${defDate}">`),
-    makeBuyRowInline("Постачальник", `<select id="mSup" style="${inpStyle}">${supSelect}</select>`),
+    makeBuyRowInline("Постачальник", `<select id="mSup" style="${inpStyle}">${supOpts}</select>`),
     makeBuyRowInline("Сума закупівлі", `<input id="mBuy" class="num-only" style="${inpStyle}" value="${buyVal}">`),
     makeBuyRowInline("Кількість (кг)", `<input id="mKg" class="num-only" style="${inpStyle}" value="${kgVal}">`),
     makeBuyRowInline("Сума (грн)", `<input id="mSell" class="num-only" style="${inpStyle}" value="${sellVal}">`),
@@ -311,6 +308,14 @@ async function saveBuyOp(status) {
   const buy = parseNum(document.getElementById("mBuy").value);
   const kg = parseNum(document.getElementById("mKg").value);
   const sellUah = parseNum(document.getElementById("mSell").value);
+
+  if (!sup) {
+    showAlertModal("Постачальника не обрано!", "Увага", () => {
+      const sInp = document.getElementById("mSup");
+      if (sInp) sInp.focus();
+    });
+    return;
+  }
 
   if (buy <= 0) {
     showAlertModal("Введіть суму закупівлі (більшу за 0)!", "Увага", () => {
