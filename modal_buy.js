@@ -576,13 +576,13 @@ function invRender() {
     <table><tr><th>Номенклатура</th><th>Вага ящика</th><th>К-сть ящиків / шт</th><th>Ціна кг/шт</th><th>Сума закупівлі</th><th>Сопутка</th><th>Продажна ціна</th><th>Сума продажу</th><th></th></tr>${rows}</table>`;
   const t = invTotals();
   const money = v => v.toLocaleString("uk-UA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const line = (label, value, style = "") => `<tr style="${style}"><td style="text-align:right; padding:0 14px 0 0;">${label}:</td><td style="text-align:right;">${value}</td></tr>`;
+  const line = (label, value, style = "") => `<tr style="${style}"><td style="border:0; background:none; vertical-align:middle; white-space:nowrap; text-align:right; padding:2px 14px 2px 0;">${label}:</td><td style="border:0; background:none; vertical-align:middle; white-space:nowrap; text-align:right; padding:2px 0;">${value}</td></tr>`;
   const sell = inv.rows.reduce((a, r) => a + invSum(r), 0);
   const diff = t.buy - (inv.total || 0);
-  document.getElementById("ivTotals").innerHTML = `<table style="border-collapse:collapse;">
-    ${line("Сума", money(t.buy), "font-weight:700;")}
+  document.getElementById("ivTotals").innerHTML = `<table style="border-collapse:collapse; border:0; width:auto;">
+    ${line("Сума закупівлі", money(t.buy), "font-weight:700;")}
     ${inv.total ? line("Сума на фото", money(inv.total)) + line("Різниця", `<span style="color:${Math.abs(diff) >= 0.01 ? "#dc2626" : "inherit"};">${diff >= 0.01 ? "+" : ""}${money(Math.abs(diff) < 0.01 ? 0 : diff)}</span>`) : ""}
-    ${line("Прихід", money(sell), "font-weight:700; font-style:italic; height:28px; vertical-align:bottom;")}
+    ${line("Прихід", money(sell), "font-weight:700; font-style:italic; height:30px;")}
     ${line("в т.ч основний товар (кг)", money(t.kg), "font-style:italic;")}
     ${line("в т.ч сопутка (грн)", money(t.side), "font-style:italic;")}
   </table>`;
