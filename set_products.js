@@ -44,15 +44,31 @@ function isProductChanged(orig, p) {
     || (+orig.sell_price || 0) !== (+p.sell_price || 0);
 }
 
-function changedAliases() {
-  return draftProducts.aliases.filter((a, i) => (+productsCache.aliases[i].box_weight || 0) !== (+a.box_weight || 0));
+const aliasKey = a => `${a.supplier_id}|${a.invoice_name}`;
+
+// Що додали, прибрали чи змінили в написаннях з накладних
+function aliasChanges() {
+  const before = new Map(productsCache.aliases.map(a => [aliasKey(a), a]));
+  const after = new Set(draftProducts.aliases.map(aliasKey));
+  return {
+    removed: productsCache.aliases.filter(a => !after.has(aliasKey(a))),
+    added: draftProducts.aliases.filter(a => !before.has(aliasKey(a))),
+    changed: draftProducts.aliases.filter(a => {
+      const o = before.get(aliasKey(a));
+      return o && (o.product_id !== a.product_id || (+o.box_weight || 0) !== (+a.box_weight || 0));
+    })
+  };
 }
 
 function hasProductsChanges() {
   if (!draftProducts) return false;
+  const c = aliasChanges();
   return draftProducts.products.some((p, i) => isProductChanged(productsCache.products[i], p))
-    || changedAliases().length > 0;
+    || c.removed.length + c.added.length + c.changed.length > 0;
 }
+
+// Усі написання одного товару в одного постачальника
+const aliasesOf = (list, supId, prodId) => list.filter(a => String(a.supplier_id) === String(supId) && String(a.product_id) === String(prodId));
 
 // Записує поле в чернетку й повторює його в інших рядках того самого товару
 function editProductField(el, id, field) {
@@ -70,9 +86,103 @@ function editProductField(el, id, field) {
   });
 }
 
-function editBoxWeight(el, index) {
-  draftProducts.aliases[index].box_weight = el.value.trim() ? parseNum(el.value) : null;
+function editBoxWeight(el, supId, prodId) {
+  const value = el.value.trim() ? parseNum(el.value) : null;
+  aliasesOf(draftProducts.aliases, supId, prodId).forEach(a => a.box_weight = value);
 }
+
+// Вікно «Як пишеться в накладній»: кожен варіант з нового рядка
+function openAliasModal(supId, prodId) {
+  const edit = !!(editProductsMode && draftProducts);
+  const data = edit ? draftProducts : productsCache;
+  const prod = data.products.find(p => String(p.id) === String(prodId));
+  const text = aliasesOf(data.aliases, supId, prodId).map(a => a.invoice_name).join("\n");
+  openAppModal({
+    title: `У накладній: ${invEsc(prod.name)}`,
+    bodyHtml: `
+      <div style="font-size:13px; color:#64748b; margin-bottom:6px;">Кожен варіант з нового рядка.</div>
+      <textarea id="prAlias" ${edit ? "" : "readonly"} onkeydown="if(event.key==='Enter') event.stopPropagation()" style="width:100%; height:45vh; box-sizing:border-box; font-size:15px; line-height:1.5; white-space:pre; overflow:auto;">${invEsc(text)}</textarea>
+      <div id="prAliasErr" style="color:#dc2626; font-size:13px; margin-top:6px;"></div>`,
+    buttons: edit
+      ? [{ text: "Гаразд", type: "green", onClick: () => applyAliases(supId, prodId) }, { text: "Відміна", type: "gray", onClick: closeAppModal }]
+      : [{ text: "Закрити", type: "gray", onClick: closeAppModal }],
+    onOpen: widenAliasModal
+  });
+}
+
+function widenAliasModal() {
+  const m = document.getElementById("modalBody"), bg = document.getElementById("modalBg");
+  m.style.setProperty("max-width", "700px", "important");
+  m.style.setProperty("width", "100%", "important");
+  const obs = new MutationObserver(() => {
+    if (bg.classList.contains("open") && document.getElementById("prAlias")) return;
+    m.style.removeProperty("max-width");
+    m.style.removeProperty("width");
+    obs.disconnect();
+  });
+  obs.observe(bg, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+}
+
+function applyAliases(supId, prodId) {
+  const err = document.getElementById("prAliasErr");
+  const lines = new Map();
+  document.getElementById("prAlias").value.split("\n").map(x => x.trim()).filter(Boolean)
+    .forEach(x => { if (!lines.has(invNorm(x))) lines.set(invNorm(x), x); });
+
+  const mine = aliasesOf(draftProducts.aliases, supId, prodId);
+  if (!lines.size) { err.textContent = "Залиш хоча б один варіант."; return; }
+
+  for (const a of draftProducts.aliases) {
+    if (String(a.supplier_id) !== String(supId) || String(a.product_id) === String(prodId) || !lines.has(invNorm(a.invoice_name))) continue;
+    const other = draftProducts.products.find(p => p.id === a.product_id);
+    err.textContent = `«${a.invoice_name}» вже записано в товару «${other ? other.name : "?"}». Спочатку прибери його там.`;
+    return;
+  }
+
+  const base = mine[0];
+  const fresh = [...lines.values()].map(name => {
+    const known = productsCache.aliases.find(a => String(a.supplier_id) === String(supId) && a.invoice_name === name);
+    return {
+      supplier_id: base.supplier_id, product_id: base.product_id, invoice_name: name,
+      box_weight: base.box_weight, last_buy_price: (known || base).last_buy_price
+    };
+  });
+  const at = draftProducts.aliases.indexOf(base);
+  draftProducts.aliases = draftProducts.aliases.filter(a => !mine.includes(a));
+  draftProducts.aliases.splice(at, 0, ...fresh);
+  closeAppModal();
+  renderSettings();
+}
+
+// Таблиця крутиться всередині блока, сторінка стоїть на місці
+function fitProductsTable() {
+  const box = document.getElementById("prScroll");
+  if (!box || !box.getClientRects().length) return;
+  box.querySelectorAll("textarea").forEach(growName);
+  box.style.maxHeight = "none";
+  const rect = box.getBoundingClientRect();
+  const top = rect.top + window.scrollY;
+  const below = Math.max(0, document.documentElement.scrollHeight - (rect.bottom + window.scrollY));
+  box.style.maxHeight = Math.max(200, window.innerHeight - top - Math.min(below, 40)) + "px";
+}
+
+function growName(el) {
+  el.style.height = "auto";
+  el.style.height = el.scrollHeight + 2 + "px";
+}
+
+window.addEventListener("resize", fitProductsTable);
+
+// шрифт на 2 одиниці менший, ніж в інших таблицях
+const PRODUCTS_CSS = `<style>
+  #prScroll { overflow-y:auto; overflow-x:hidden; }
+  #prScroll table { width:100%; min-width:0; table-layout:fixed; }
+  #prScroll th, #prScroll td { font-size:8px !important; padding:3px 2px !important; white-space:normal !important; overflow-wrap:anywhere; vertical-align:middle; }
+  #prScroll th { position:sticky; top:0; z-index:1; background:#f8fafc; }
+  #prScroll input:not([type=checkbox]), #prScroll textarea { width:100%; min-width:0; margin:0; padding:3px 2px; box-sizing:border-box; font-size:8px !important; font-family:inherit; }
+  #prScroll textarea { resize:none; overflow:hidden; display:block; }
+  #prScroll button { padding:2px 3px; font-size:11px; border:1px solid #cbd5e1; border-radius:5px; background:#fff; cursor:pointer; white-space:nowrap; }
+</style>`;
 
 function renderProductsTab() {
   // щоразу, як відкрили вкладку, беремо свіжі дані (накладні додають товари)
@@ -88,33 +198,40 @@ function renderProductsTab() {
   const data = edit ? draftProducts : productsCache;
   const byId = new Map(data.products.map(p => [String(p.id), p]));
   const used = new Set(data.aliases.map(a => String(a.product_id)));
+  const oldBox = document.getElementById("prScroll");
+  const scrollPos = oldBox ? oldBox.scrollTop : 0;
 
-  const row = (p, a, index) => {
+  // list: усі написання товару в одного постачальника
+  const row = (p, list) => {
     const side = isSideProduct(p);
     const piece = isPieceProduct(p);
-    const boxWeight = a && +a.box_weight ? fmtEditNum(+a.box_weight) : "";
-    const lastBuy = a && +a.last_buy_price ? invMoney(a.last_buy_price) : "—";
+    const a = list[0];
+    const weighted = list.find(x => +x.box_weight);
+    const priced = [...list].reverse().find(x => +x.last_buy_price);
+    const boxWeight = weighted ? fmtEditNum(+weighted.box_weight) : "";
+    const lastBuy = priced ? invMoney(priced.last_buy_price) : "—";
     const sell = +p.sell_price ? invMoney(p.sell_price) : "";
-    const written = a ? invEsc(a.invoice_name) : "—";
+    const icon = !a ? "—"
+      : `<button type="button" title="Як пишеться в накладній" onclick="openAliasModal('${a.supplier_id}', '${a.product_id}')">📝${list.length > 1 ? list.length : ""}</button>`;
 
     if (!edit) {
       return `<tr><td><b>${invEsc(p.name)}</b></td>
-        <td style="font-size:12px; color:#64748b;">${written}</td>
-        <td style="text-align:right">${piece ? "шт" : (boxWeight || "—")}</td>
-        <td style="text-align:right">${lastBuy}</td>
+        <td style="text-align:center">${icon}</td>
+        <td style="text-align:center">${piece ? "шт" : (boxWeight || "—")}</td>
+        <td style="text-align:center">${lastBuy}</td>
         <td style="text-align:center">${side ? "✓" : ""}</td>
-        <td style="text-align:right">${side ? (sell || "—") : ""}</td></tr>`;
+        <td style="text-align:center">${side ? (sell || "—") : ""}</td></tr>`;
     }
 
     const id = invEsc(p.id);
     const box = piece ? "шт" : (!a ? "—"
-      : `<input class="num-only" style="width:70px" value="${boxWeight}" oninput="editBoxWeight(this, ${index})">`);
-    return `<tr><td><input style="min-width:160px" data-p="${id}" data-f="name" value="${invEsc(p.name)}" oninput="editProductField(this, '${id}', 'name')"></td>
-      <td style="font-size:12px; color:#64748b;">${written}</td>
-      <td style="text-align:right">${box}</td>
-      <td style="text-align:right">${lastBuy}</td>
+      : `<input class="num-only" value="${boxWeight}" oninput="editBoxWeight(this, '${a.supplier_id}', '${a.product_id}')">`);
+    return `<tr><td><textarea rows="1" data-p="${id}" data-f="name" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" oninput="growName(this); editProductField(this, '${id}', 'name')">${invEsc(p.name)}</textarea></td>
+      <td style="text-align:center">${icon}</td>
+      <td style="text-align:center">${box}</td>
+      <td style="text-align:center">${lastBuy}</td>
       <td style="text-align:center"><input type="checkbox" style="width:auto" data-p="${id}" data-f="kind" ${side ? "checked" : ""} ${piece ? "disabled" : ""} onchange="editProductField(this, '${id}', 'kind')"></td>
-      <td><input class="num-only" style="width:80px" data-p="${id}" data-f="sell_price" value="${+p.sell_price ? fmtEditNum(+p.sell_price) : ""}" ${side ? "" : "disabled"} oninput="editProductField(this, '${id}', 'sell_price')"></td></tr>`;
+      <td><input class="num-only" data-p="${id}" data-f="sell_price" value="${+p.sell_price ? fmtEditNum(+p.sell_price) : ""}" ${side ? "" : "disabled"} oninput="editProductField(this, '${id}', 'sell_price')"></td></tr>`;
   };
 
   // порядок беремо з бази, щоб рядки не стрибали під час редагування
@@ -126,16 +243,15 @@ function renderProductsTab() {
 
   const groups = productsCache.suppliers.slice()
     .sort((a, b) => a.name.localeCompare(b.name, "uk"))
-    .map(s => group(s.name, data.aliases
-      .map((a, index) => ({ a, index, p: byId.get(String(a.product_id)) }))
-      .filter(x => x.p && String(x.a.supplier_id) === String(s.id))
-      .sort((x, y) => nameOf(x.p.id).localeCompare(nameOf(y.p.id), "uk"))
-      .map(x => row(x.p, x.a, x.index))));
+    .map(s => group(s.name, [...new Set(data.aliases.filter(a => String(a.supplier_id) === String(s.id)).map(a => String(a.product_id)))]
+      .filter(id => byId.has(id))
+      .sort((x, y) => nameOf(x).localeCompare(nameOf(y), "uk"))
+      .map(id => row(byId.get(id), aliasesOf(data.aliases, s.id, id)))));
 
   groups.push(group("Без постачальника", data.products
     .filter(p => !used.has(String(p.id)))
     .sort((a, b) => nameOf(a.id).localeCompare(nameOf(b.id), "uk"))
-    .map(p => row(p, null, -1))));
+    .map(p => row(p, []))));
 
   const off = productsSaving ? "disabled" : "";
   const actions = !isAdmin ? "" : (!edit
@@ -143,13 +259,21 @@ function renderProductsTab() {
     : `<div class="sub-actions"><button class="btn btn-green" ${off} onclick="saveAllProducts()">${productsSaving ? SAVING_LABEL : "Готово"}</button><button class="btn btn-gray" ${off} onclick="cancelEditProducts()">Відміна</button></div>`);
 
   const body = data.products.length
-    ? `<div style="overflow-x:auto; max-width:100%;">
+    ? `${PRODUCTS_CSS}<div id="prScroll">
         <table class="tbl-compact">
-          <tr><th>Номенклатура</th><th>У накладній</th><th>Вага ящика</th><th>Ціна закупки</th><th>Сопутка</th><th>Продажна ціна</th></tr>
+          <colgroup><col style="width:34%"><col style="width:10%"><col style="width:14%"><col style="width:14%"><col style="width:14%"><col style="width:14%"></colgroup>
+          <tr><th>Номенклатура</th><th>Накл.</th><th>Вага ящика</th><th>Ціна закупки</th><th>Сопутка</th><th>Продажна ціна</th></tr>
           ${groups.join("")}
         </table>
       </div>`
     : `<div>Поки порожньо. Товари з'являться після запису накладної.</div>`;
+
+  // після того як таблиця з'явиться на сторінці
+  setTimeout(() => {
+    fitProductsTable();
+    const box = document.getElementById("prScroll");
+    if (box) box.scrollTop = scrollPos;
+  }, 0);
 
   return head + actions + body;
 }
@@ -176,10 +300,14 @@ async function saveAllProducts() {
       if (!isProductChanged(productsCache.products[i], p)) continue;
       check(await db.from("products").update({ name: p.name.trim(), kind: p.kind, sell_price: p.sell_price }).eq("id", p.id));
     }
-    for (const a of changedAliases()) {
-      check(await db.from("product_aliases").update({ box_weight: a.box_weight })
-        .eq("supplier_id", a.supplier_id).eq("invoice_name", a.invoice_name));
-    }
+    const c = aliasChanges();
+    const byKey = (query, a) => query.eq("supplier_id", a.supplier_id).eq("invoice_name", a.invoice_name);
+    for (const a of c.removed) check(await byKey(db.from("product_aliases").delete(), a));
+    for (const a of c.changed) check(await byKey(db.from("product_aliases").update({ product_id: a.product_id, box_weight: a.box_weight }), a));
+    if (c.added.length) check(await db.from("product_aliases").insert(c.added.map(a => ({
+      supplier_id: a.supplier_id, invoice_name: a.invoice_name, product_id: a.product_id,
+      box_weight: a.box_weight, last_buy_price: a.last_buy_price
+    }))));
     editProductsMode = false;
     draftProducts = null;
     productsSaving = false;
