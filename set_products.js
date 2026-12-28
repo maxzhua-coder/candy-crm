@@ -173,41 +173,17 @@ function growName(el) {
 
 window.addEventListener("resize", fitProductsTable);
 
-// ТИМЧАСОВО: підбір ширини колонок і шрифту (приберемо, коли виберемо цифри)
-const PR_SIZES_KEY = "pr_sizes_tmp";
-let prSizes = { cols: [210, 90, 90, 90, 90, 90], font: 10 };
-try {
-  const saved = JSON.parse(localStorage.getItem(PR_SIZES_KEY));
-  if (saved && saved.cols && saved.cols.length === 6) prSizes = saved;
-} catch (e) {}
-
-const prTableWidth = () => prSizes.cols.reduce((sum, w) => sum + w, 0);
-
-function setProductSize(el, index) {
-  const value = parseInt(el.value, 10);
-  if (index < 0) {
-    if (!(value >= 6 && value <= 24)) return;
-    prSizes.font = value;
-  } else {
-    if (!(value >= 30 && value <= 600)) return;
-    prSizes.cols[index] = value;
-  }
-  try { localStorage.setItem(PR_SIZES_KEY, JSON.stringify(prSizes)); } catch (e) {}
-  const box = document.getElementById("prScroll");
-  box.style.setProperty("--pr-font", prSizes.font + "px");
-  box.querySelector("table").style.width = prTableWidth() + "px";
-  box.querySelectorAll("col").forEach((c, i) => c.style.width = prSizes.cols[i] + "px");
-  box.querySelectorAll("textarea").forEach(growName);
-}
+// Розміри таблиці довідника: ширини колонок (пікселі) і шрифт
+const PR_COLS = [360, 50, 90, 90, 90, 90];
+const PR_FONT = 12;
 
 const PRODUCTS_CSS = `<style>
   #prScroll { overflow:auto; width:fit-content; max-width:100%; }
   #prScroll table { min-width:0; table-layout:fixed; }
-  #prScroll th, #prScroll td { box-sizing:border-box; font-size:var(--pr-font) !important; font-weight:400 !important; padding:3px 2px !important; white-space:normal !important; overflow-wrap:anywhere; vertical-align:middle; }
+  #prScroll th, #prScroll td { box-sizing:border-box; font-size:${PR_FONT}px !important; font-weight:400 !important; padding:3px 2px !important; white-space:normal !important; overflow-wrap:anywhere; vertical-align:middle; }
   #prScroll th, #prScroll td.pr-group { font-weight:700 !important; }
-  #prScroll th input.pr-size { display:block; margin:0 auto 3px; text-align:center; font-weight:400; background:#fef9c3; }
-  #prScroll th { position:sticky; top:0; z-index:1; background:#f8fafc; }
-  #prScroll input:not([type=checkbox]), #prScroll textarea { width:100%; min-width:0; margin:0; padding:3px 2px; box-sizing:border-box; font-size:var(--pr-font) !important; font-weight:400; font-family:inherit; }
+  #prScroll th { text-align:center !important; position:sticky; top:0; z-index:1; background:#f8fafc; }
+  #prScroll input:not([type=checkbox]), #prScroll textarea { width:100%; min-width:0; margin:0; padding:3px 2px; box-sizing:border-box; font-size:${PR_FONT}px !important; font-weight:400; font-family:inherit; }
   #prScroll textarea { resize:none; overflow:hidden; display:block; }
   #prScroll button { padding:2px 3px; font-size:11px; border:1px solid #cbd5e1; border-radius:5px; background:#fff; cursor:pointer; white-space:nowrap; }
 </style>`;
@@ -289,12 +265,10 @@ function renderProductsTab() {
 
   const body = data.products.length
     ? `${PRODUCTS_CSS}
-      <div style="font-size:12px; margin-bottom:6px;">Шрифт: <input type="number" value="${prSizes.font}" style="width:60px; background:#fef9c3;" oninput="setProductSize(this, -1)"></div>
-      <div id="prScroll" style="--pr-font:${prSizes.font}px">
-        <table class="tbl-compact" style="width:${prTableWidth()}px">
-          <colgroup>${prSizes.cols.map(w => `<col style="width:${w}px">`).join("")}</colgroup>
-          <tr>${["Номенклатура", "Накл.", "Вага ящика", "Ціна закупки", "Сопутка", "Продажна ціна"]
-            .map((title, i) => `<th><input type="number" class="pr-size" value="${prSizes.cols[i]}" oninput="setProductSize(this, ${i})">${title}</th>`).join("")}</tr>
+      <div id="prScroll">
+        <table class="tbl-compact" style="width:${PR_COLS.reduce((sum, w) => sum + w, 0)}px">
+          <colgroup>${PR_COLS.map(w => `<col style="width:${w}px">`).join("")}</colgroup>
+          <tr><th>Номенклатура</th><th>Накл.</th><th>Вага ящика</th><th>Ціна закупки</th><th>Сопутка</th><th>Продажна ціна</th></tr>
           ${groups.join("")}
         </table>
       </div>`
