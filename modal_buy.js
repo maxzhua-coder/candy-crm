@@ -366,7 +366,7 @@ function openInvoiceModal(queue, idx, rec, ttName) {
         #ivTable th:nth-child(n+2):nth-child(-n+5), #ivTable th:nth-child(7), #ivTable th:nth-child(8) { width:80px; min-width:80px; max-width:80px; }
         #ivTable th:first-child { width:100%; }
         #ivTable th:nth-child(6) { width:54px; min-width:54px; max-width:54px; }
-        #ivTable th:nth-child(9) { width:28px; }
+        #ivTable th:nth-child(9) { width:28px; min-width:28px; }
         #ivTable td:nth-child(n+2):nth-child(-n+5) input, #ivTable td:nth-child(7) input { width:72px !important; min-width:0 !important; }
         #ivTable td:nth-child(1), #ivTable td:nth-child(1) input { text-align:left !important; }
         #ivTable td:nth-child(2), #ivTable td:nth-child(2) input, #ivTable td:nth-child(3), #ivTable td:nth-child(3) input,
@@ -591,7 +591,7 @@ function invRender() {
       <td><input data-n="${i}-side" type="checkbox" style="width:auto;" ${r.side ? "checked" : ""} onchange="invEdit(${i},'side',this.checked)"></td>
       <td>${num("sell", price, noPrice, !r.side)}</td>
       <td>${invMoney(invSum(r))}</td>
-      <td style="width:28px;">${info ? `<span style="cursor:pointer; font-size:16px;" title="${invEsc(info)}" onclick="invMsg(this.title, 'Зауваження')">⚠️</span>` : ""}</td></tr>`;
+      <td><span style="display:inline-block; width:22px; font-size:16px; cursor:pointer; visibility:${info ? "visible" : "hidden"};" title="${invEsc(info)}" onclick="invMsg(this.title, 'Зауваження')">⚠️</span></td></tr>`;
   }).join("");
   const top = box.scrollTop, left = box.scrollLeft;
   box.innerHTML = `${inv.notes.map(n => `<div style="font-size:12px; color:#b45309;">• ${invEsc(n)}</div>`).join("")}
