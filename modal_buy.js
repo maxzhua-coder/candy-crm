@@ -364,7 +364,9 @@ function openInvoiceModal(queue, idx, rec, ttName) {
       <style>
         #ivTable { overflow:auto; }
         #ivTable th:nth-child(n+2):nth-child(-n+5), #ivTable th:nth-child(7), #ivTable th:nth-child(8) { width:80px; min-width:80px; max-width:80px; }
-        #ivTable th:first-child { width:auto; }
+        #ivTable th:first-child { width:100%; }
+        #ivTable th:nth-child(6) { width:54px; min-width:54px; max-width:54px; }
+        #ivTable th:nth-child(9) { width:28px; }
         #ivTable td:nth-child(n+2):nth-child(-n+5) input, #ivTable td:nth-child(7) input { width:72px !important; min-width:0 !important; }
         #ivTable th { position:sticky; top:0; background:#f8fafc; z-index:1; }
         .inv-head { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
