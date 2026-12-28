@@ -85,8 +85,20 @@ function onBuyRespChange() {
   }
 }
 
+let buyItems = null; // позиції накладної для відкритої закупівлі
+
+async function showBuyNomButton(rec) {
+  const { data } = await db.from("purchase_items").select("*, products(kind)").eq("journal_id", rec.id);
+  const btn = document.getElementById("buyNomBtn");
+  if (!btn || editingJournalId !== rec.id || !data || !data.length) return;
+  buyItems = data;
+  btn.style.display = "block";
+  btn.onclick = () => openInvoiceModal(null, 0, rec);
+}
+
 function openBuyFormModal(ttName, rec) {
   editingJournalId = rec ? rec.id : null;
+  buyItems = null;
 
   const resolvedTt = rec ? (rec.outlet_to || rec.outlet_from || ttName) : ttName;
   const today = new Date().toISOString().slice(0, 10);
@@ -153,8 +165,10 @@ function openBuyFormModal(ttName, rec) {
     bodyHtml: `
       <input id="mTt" type="hidden" value="${escAttr(resolvedTt)}">
       ${rowsHtml}
+      ${rec ? `<button type="button" id="buyNomBtn" class="btn" style="display:none; width:100%; background:#7c3aed; color:#fff;">Номенклатура</button>` : ""}
       ${btns}`,
     onOpen: () => {
+      if (rec) showBuyNomButton(rec);
       if (showPayDateRow) onBuyRespChange();
       if (!rec) {
         const inp = document.getElementById("mBuy");
@@ -252,11 +266,20 @@ async function saveBuyOp(status) {
     loadAll();
   };
 
-  if (typeof validateOpDateRules === "function") {
-    validateOpDateRules(op_date, doSave);
-  } else {
-    await doSave();
+  const proceed = async () => {
+    if (typeof validateOpDateRules === "function") validateOpDateRules(op_date, doSave);
+    else await doSave();
+  };
+
+  if (editingJournalId && buyItems) {
+    const isSide = x => /^шт/i.test(x.unit || "") || (x.products && x.products.kind === "side");
+    const sum = f => buyItems.reduce((a, x) => a + f(x), 0);
+    const differs = Math.abs(sum(x => +x.buy_sum) - buy) > 0.05
+      || Math.abs(sum(x => isSide(x) ? 0 : +x.weight_kg) - kg) > 0.005
+      || Math.abs(sum(x => isSide(x) ? +x.sell_sum : 0) - sellUah) > 0.05;
+    if (differs) { invMsg("Закупівля не співпадає з накладною. Продовжити?", "Увага", proceed); return; }
   }
+  await proceed();
 }
 
 // зменшуємо фото, щоб швидше відправлялось
@@ -291,7 +314,7 @@ const invBuyPrice = r => invAmount(r) > 0 ? r.buySum / invAmount(r) : 0;
 // широке вікно; прокручується тільки таблиця
 function invWide() {
   const m = document.getElementById("modalBody"), bg = document.getElementById("modalBg");
-  const props = { "max-width": "960px", width: "100%", "max-height": "88vh" };
+  const props = { "max-width": "1100px", width: "100%", "max-height": "88vh" };
   Object.entries(props).forEach(([k, v]) => m.style.setProperty(k, v, "important"));
   window.addEventListener("resize", invFit);
   const obs = new MutationObserver(() => {
@@ -312,40 +335,50 @@ function invFit() {
 }
 
 // попередження поверх таблиці (вона не зникає)
-function invMsg(text) {
+function invMsg(text, title = "Не можу записати", onOk) {
   const d = document.createElement("div");
   d.style.cssText = "position:fixed; inset:0; z-index:1100; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; padding:20px;";
   d.innerHTML = `<div style="background:#fff; border-radius:10px; padding:18px; max-width:360px; width:100%;">
-    <div style="font-weight:700; color:#dc2626; margin-bottom:8px;">Не можу записати</div>
+    <div style="font-weight:700; color:#dc2626; margin-bottom:8px;">${title}</div>
     <div style="margin-bottom:14px;">${invEsc(text)}</div>
-    <button type="button" class="btn btn-gray">Гаразд</button></div>`;
-  d.querySelector("button").onclick = () => d.remove();
+    ${onOk ? `<button type="button" class="btn btn-green" data-ok="1">Продовжити</button> ` : ""}<button type="button" class="btn btn-gray" data-no="1">${onOk ? "Відміна" : "Гаразд"}</button></div>`;
+  d.querySelector("[data-no]").onclick = () => d.remove();
+  if (onOk) d.querySelector("[data-ok]").onclick = () => { d.remove(); onOk(); };
   document.body.appendChild(d);
 }
 
-function openInvoiceModal(queue, idx) {
+// Enter у таблиці тільки підтверджує введення
+window.addEventListener("keydown", e => {
+  if (e.key !== "Enter" || !e.target.closest || !e.target.closest(".inv-wide") || e.target.tagName === "BUTTON") return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  e.target.blur();
+}, true);
+
+function openInvoiceModal(queue, idx, rec) {
   editingJournalId = null;
-  inv = { date: new Date().toISOString().slice(0, 10), supplier: "", tt: "", resp: "Борг", rows: [], products: [], queue: queue || null, idx: idx || 0, notes: [], saving: false };
+  inv = { date: new Date().toISOString().slice(0, 10), supplier: "", tt: "", resp: "Борг", rows: [], products: [], queue: queue || null, idx: idx || 0, notes: [], saving: false, rec: rec || null };
   const resp = [{ v: "Борг", l: "— Борг —" }, { v: "Аванс", l: "— Аванс —" }, ...users.map(u => ({ v: u.display_name, l: u.display_name }))];
   const isAdmin = curUser && curUser.role === "admin";
   openAppModal({
-    title: "Накладна з фото",
+    title: rec ? `Номенклатура (№${rec.id})` : "Накладна з фото",
     bodyHtml: `
       <style>
         #ivTable { overflow:auto; }
         .inv-wide th { position:sticky; top:0; background:#f8fafc; z-index:1; }
         .inv-head { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
         .inv-head input, .inv-head select { width:100%; box-sizing:border-box; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px; }
-        .inv-wide table { border-collapse:collapse; width:100%; min-width:680px; font-size:13px; }
-        .inv-wide td, .inv-wide th { border:1px solid #cbd5e1; padding:3px; }
-        .inv-wide td input:not([type=checkbox]) { width:100%; min-width:60px; margin:0; box-sizing:border-box; }
+        .inv-wide table { border-collapse:collapse; width:100%; min-width:860px; font-size:13px; }
+        .inv-wide td, .inv-wide th { border:1px solid #000; padding:3px; text-align:center; }
+        .inv-wide td input:not([type=checkbox]) { width:100%; min-width:64px; margin:0; box-sizing:border-box; background:transparent; border:1px solid #94a3b8; border-radius:4px; padding:4px; }
+        .inv-wide td input.inv-bad { border:2px solid #dc2626; }
       </style>
       <div class="inv-wide">
         <div class="inv-head">
-          <div><label>Дата</label><input id="ivDate" type="date" value="${inv.date}" onchange="inv.date=this.value; invRender()"></div>
+          <div><label>Дата</label><input id="ivDate" type="date" value="${rec ? rec.op_date : inv.date}" onchange="inv.date=this.value; invRender()"></div>
           <div><label>Постачальник</label><select id="ivSup" onchange="invSetSupplier(this.value)">${buildSelectOpts(suppliers, "name", "name", "", "— вибери —")}</select></div>
           <div><label>Торгова точка</label><select id="ivTt" onchange="inv.tt=this.value; invRender()">${buildSelectOpts(outlets, "name", "name", "", "— вибери —")}</select></div>
-          <div><label>Відповідальний</label><select onchange="inv.resp=this.value">${buildSelectOpts(resp, "v", "l", "Борг")}</select></div>
+          <div><label>Відповідальний</label><select onchange="inv.resp=this.value">${buildSelectOpts(resp, "v", "l", rec ? (rec.responsible || "Борг") : "Борг")}</select></div>
         </div>
         <button type="button" id="ivPhotoBtn" class="btn" style="width:100%; margin:10px 0 6px; background:#7c3aed; color:#fff;" onclick="document.getElementById('ivFile').click()">📷 Вибрати фото</button>
         <input id="ivFile" type="file" accept="image/*" style="display:none;" onchange="invPhoto(this)">
@@ -354,11 +387,17 @@ function openInvoiceModal(queue, idx) {
         <div id="ivTotals" style="margin:8px 0; font-weight:600;"></div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           ${isAdmin ? `<button type="button" class="btn btn-green" id="ivPost" onclick="invSave('posted')">Провести</button>` : ""}
-          <button type="button" class="btn btn-yellow" id="ivDraft" onclick="invSave('draft')">Записати</button>
+          ${rec && rec.status !== "draft" && !isAdmin ? "" : `<button type="button" class="btn btn-yellow" onclick="invSave('draft')">Записати</button>`}
           <button type="button" class="btn btn-gray" onclick="closeAppModal()">Відміна</button>
         </div>
       </div>`,
-    onOpen: () => { invWide(); if (inv.queue) invFill(); }
+    onOpen: () => {
+      invWide();
+      if (inv.rec) {
+        document.getElementById("ivPhotoBtn").style.display = "none";
+        invLoad();
+      } else if (inv.queue) invFill();
+    }
   });
 }
 
@@ -399,13 +438,13 @@ async function invFill() {
   inv.total = +data.total_to_pay || 0;
   inv.notes = [...(data.warnings || [])];
   if (!sup) inv.notes.unshift(`Постачальника не визначено. На папері: «${data.supplier_on_paper || "?"}»`);
-  inv.rows = data.items.map(it => ({
+  inv.rows = data.items.map(it => invBox({
     raw: it.name, name: it.name, unit: it.unit, qty: +it.qty || 0,
     // якщо в накладній кг або штуки, беремо саме цю кількість
     weight: (/^(кг|шт)/i.test(it.unit || "") && +it.qty > 0) ? +it.qty : (+it.weight_kg || 0),
     buySum: +it.buy_sum || 0, handSell: +it.sell_price || 0, sell: +it.sell_price || 0,
     side: false, promo: !!it.is_promo, doubtful: !!it.doubtful, isNew: true, productId: null
-  }));
+  }, +it.weight_kg || 0));
   document.getElementById("ivDate").value = inv.date;
   document.getElementById("ivTt").value = inv.tt;
   document.getElementById("ivSup").value = sup ? sup.name : "";
@@ -431,7 +470,54 @@ async function invSetSupplier(name) {
     r.name = prod ? prod.name : r.raw;
     // штучний товар завжди сопутка
     r.side = /^шт/i.test(r.unit || "") || (!!prod && prod.kind === "side");
-    r.sell = r.side ? (+prod.sell_price || r.handSell) : r.handSell;
+    r.sell = r.side ? (+(prod && prod.sell_price) || r.handSell) : r.handSell;
+    if (al && +al.box_weight && /^кг/i.test(r.unit || "")) {
+      r.box = +al.box_weight;
+      r.count = +(r.weight / r.box).toFixed(3);
+    }
+  });
+  invRender();
+}
+
+// вага ящика і кількість ящиків
+function invBox(r) {
+  r.piece = /^шт/i.test(r.unit || "");
+  if (r.piece) { r.box = 0; r.count = r.weight; return r; }
+  const m = String(r.raw).match(/(\d+(?:[.,]\d+)?)\s*кг/i);
+  if (/^кг/i.test(r.unit || "")) {
+    r.box = m ? parseNum(m[1]) : r.weight;
+    r.count = r.box > 0 ? +(r.weight / r.box).toFixed(3) : 0;
+  } else {
+    r.count = r.qty;
+    r.box = r.qty > 0 ? +(r.weight / r.qty).toFixed(3) : 0;
+  }
+  return r;
+}
+
+// відкриваємо збережену накладну з ЖО
+async function invLoad() {
+  const state = inv, rec = inv.rec;
+  const [it, p] = await Promise.all([
+    db.from("purchase_items").select("*").eq("journal_id", rec.id).order("id"),
+    db.from("products").select("*")
+  ]);
+  if (inv !== state) return;
+  if (it.error || p.error) { invMsg((it.error || p.error).message, "Помилка"); return; }
+  inv.date = rec.op_date;
+  inv.tt = rec.outlet_to || "";
+  inv.supplier = rec.supplier || "";
+  inv.resp = rec.responsible || "Борг";
+  inv.products = p.data;
+  inv.oldIds = it.data.map(x => x.id);
+  document.getElementById("ivTt").value = inv.tt;
+  document.getElementById("ivSup").value = inv.supplier;
+  inv.rows = it.data.map(x => {
+    const prod = p.data.find(y => y.id === x.product_id);
+    return invBox({
+      raw: x.invoice_name, name: prod ? prod.name : x.invoice_name, unit: x.unit, qty: +x.qty, weight: +x.weight_kg,
+      buySum: +x.buy_sum, sell: +x.sell_price || 0, side: /^шт/i.test(x.unit || "") || (!!prod && prod.kind === "side"),
+      promo: x.is_promo, isNew: false, productId: x.product_id
+    });
   });
   invRender();
 }
@@ -439,39 +525,57 @@ async function invSetSupplier(name) {
 function invRender() {
   const box = document.getElementById("ivTable");
   if (!box || !inv.rows.length) return;
-  const num = (i, key, val, off) => `<input class="num-only" value="${val ? fmtEditNum(+val.toFixed(3)) : ""}" ${off ? "disabled" : ""} onchange="invEdit(${i},'${key}',this.value)">`;
+  const focus = box.contains(document.activeElement) ? document.activeElement.dataset.n : null;
   const rows = inv.rows.map((r, i) => {
     const buy = invBuyPrice(r), price = invPrice(r);
-    const low = buy > 0 && price > 0 && price / buy - 1 < 0.3;
-    const bg = low ? "#fef08a" : (r.isNew ? "#dbeafe" : "");
+    const low = !r.promo && buy > 0 && price > 0 && price / buy - 1 < 0.3;
     const noWeight = !r.side && r.weight <= 0;
-    return `<tr style="background:${bg}">
-      <td style="min-width:190px;"><input value="${invEsc(r.name)}" onchange="inv.rows[${i}].name=this.value.trim()">
-        <div style="font-size:11px; color:#64748b;">${r.isNew ? "🆕 " : ""}${r.doubtful ? "⚠️ " : ""}${invEsc(r.raw)} · ${r.qty} ${invEsc(r.unit)}</div></td>
-      <td>${num(i, "weight", r.weight)}${noWeight ? `<div style="color:#dc2626; font-size:11px;">нема ваги</div>` : ""}</td>
-      <td>${num(i, "buy", buy)}</td>
-      <td style="text-align:center;"><input type="checkbox" style="width:auto;" ${r.side ? "checked" : ""} onchange="invEdit(${i},'side',this.checked)"></td>
-      <td>${num(i, "sell", price, !r.side)}</td>
-      <td style="text-align:right;">${invSum(r).toFixed(2)}</td></tr>`;
+    const noPrice = r.side && r.sell <= 0;
+    const num = (key, val, bad, off) => `<input data-n="${i}-${key}" class="num-only${bad ? " inv-bad" : ""}" value="${val ? fmtEditNum(+val.toFixed(3)) : ""}" ${off ? "disabled" : ""} onchange="invEdit(${i},'${key}',this.value)">`;
+    const notes = [
+      noWeight && "Немає ваги: впиши вагу або познач як сопутку.",
+      noPrice && "Впиши продажну ціну.",
+      low && "Націнка менше 30%.",
+      r.isNew && "Новий товар, його ще нема в довіднику.",
+      r.doubtful && "Нерозбірливо на фото, перевір цифри."
+    ].filter(Boolean);
+    const info = notes.length ? `${notes.join(" ")} На накладній: ${r.raw}` : "";
+    return `<tr style="background:${low ? "#fef08a" : (r.isNew ? "#dbeafe" : "#fff")}">
+      <td style="min-width:200px;"><input data-n="${i}-name" value="${invEsc(r.name)}" onchange="inv.rows[${i}].name=this.value.trim()"></td>
+      <td>${r.piece ? "—" : num("box", r.box, noWeight)}</td>
+      <td>${num("count", r.count, noWeight)}</td>
+      <td>${num("buy", buy)}</td>
+      <td>${num("buySum", r.buySum)}</td>
+      <td><input data-n="${i}-side" type="checkbox" style="width:auto;" ${r.side ? "checked" : ""} onchange="invEdit(${i},'side',this.checked)"></td>
+      <td>${num("sell", price, noPrice, !r.side)}</td>
+      <td>${invSum(r).toFixed(2)}</td>
+      <td style="width:28px;">${info ? `<span style="cursor:pointer; font-size:16px;" title="${invEsc(info)}" onclick="invMsg(this.title, 'Зауваження')">⚠️</span>` : ""}</td></tr>`;
   }).join("");
   const top = box.scrollTop, left = box.scrollLeft;
   box.innerHTML = `${inv.notes.map(n => `<div style="font-size:12px; color:#b45309;">• ${invEsc(n)}</div>`).join("")}
-    <div style="font-size:12px; margin:4px 0;">🟨 націнка менше 30% · 🟦 новий товар</div>
-    <table><tr><th>Номенклатура</th><th>Вага, кг / шт</th><th>Ціна закупки</th><th>Сопутка</th><th>Продажна ціна</th><th>Сума продажу</th></tr>${rows}</table>`;
+    <table><tr><th>Номенклатура</th><th>Вага ящика</th><th>К-сть ящиків / шт</th><th>Ціна кг/шт</th><th>Сума закупівлі</th><th>Сопутка</th><th>Продажна ціна</th><th>Сума продажу</th><th></th></tr>${rows}</table>`;
   const t = invTotals();
   const diff = inv.total && Math.abs(inv.total - t.buy) > 1 ? `<div style="color:#dc2626;">На накладній до сплати ${inv.total.toFixed(2)} грн, перевір!</div>` : "";
   document.getElementById("ivTotals").innerHTML = `Закупка: ${t.buy.toFixed(2)} грн · Вага: ${fmtEditNum(t.kg) || 0} кг · Прихід сопутки: ${t.side.toFixed(2)} грн${diff}`;
   invFit();
   box.scrollTop = top;
   box.scrollLeft = left;
+  if (focus) {
+    const el = box.querySelector(`[data-n="${focus}"]`);
+    if (el) el.focus();
+  }
 }
 
 function invEdit(i, key, value) {
   const r = inv.rows[i];
   if (key === "side") r.side = value;
   else if (key === "buy") r.buySum = +(parseNum(value) * invAmount(r)).toFixed(2);
-  else r[key] = parseNum(value);
-  invRender();
+  else {
+    r[key] = parseNum(value);
+    if (key === "box" || key === "count") r.weight = r.piece ? r.count : +(r.box * r.count).toFixed(3);
+  }
+  // перемальовуємо після того, як курсор перейшов далі (Tab або клік)
+  setTimeout(invRender, 0);
 }
 
 function invTotals() {
@@ -537,10 +641,9 @@ async function invWrite(status) {
 
     const aliases = new Map();
     const items = s.rows.map(r => {
-      const boxed = r.qty > 0 && r.weight > 0 && !/^(кг|шт)/i.test(r.unit || "");
       aliases.set(r.raw, {
         supplier_id: supId, invoice_name: r.raw, product_id: r.productId,
-        box_weight: boxed ? +(r.weight / r.qty).toFixed(3) : null,
+        box_weight: r.piece || !r.box ? null : r.box,
         last_buy_price: +invBuyPrice(r).toFixed(2)
       });
       return {
@@ -555,15 +658,25 @@ async function invWrite(status) {
     const price = getOutletPrice(s.tt, s.date);
     const totalSell = +(+(t.kg * price).toFixed(2) + t.side).toFixed(2);
     const buy = +t.buy.toFixed(2);
-    journalId = check(await db.from("journal").insert({
+    const old = s.rec;
+    const payDate = isDebt ? "" : ((old && extractBuyPayDateIso(old.comment)) || s.date);
+    const row = {
       op_date: s.date, status, op_type: "Закупівля", outlet_from: null, outlet_to: s.tt,
       responsible: isDebt ? null : s.resp, seller: null, supplier: s.supplier, expense_category: null,
       is_candy: t.kg > 0, weight_kg: t.kg, amount_cash: 0, amount_cashless: 0,
       amount_buy: buy, amount_sell: totalSell, amount_sell_to: 0,
       payment_status: isDebt ? "debt" : "paid", salary_accrued: 0, link_group: null,
-      comment: buildBuyFullComment(totalSell, buy, isDebt ? "" : s.date, "")
-    }).select("id").single()).id;
-    check(await db.from("purchase_items").insert(items.map(x => ({ ...x, journal_id: journalId }))));
+      comment: buildBuyFullComment(totalSell, buy, payDate, old ? stripAutoMarkupComment(old.comment) : "")
+    };
+    if (old) {
+      // спершу нові рядки, потім прибираємо старі
+      check(await db.from("purchase_items").insert(items.map(x => ({ ...x, journal_id: old.id }))));
+      check(await db.from("purchase_items").delete().in("id", s.oldIds));
+      check(await db.from("journal").update(row).eq("id", old.id));
+    } else {
+      journalId = check(await db.from("journal").insert(row).select("id").single()).id;
+      check(await db.from("purchase_items").insert(items.map(x => ({ ...x, journal_id: journalId }))));
+    }
 
     closeAppModal();
     loadAll();
