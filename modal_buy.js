@@ -368,6 +368,11 @@ function openInvoiceModal(queue, idx, rec, ttName) {
         #ivTable th:nth-child(6) { width:54px; min-width:54px; max-width:54px; }
         #ivTable th:nth-child(9) { width:28px; }
         #ivTable td:nth-child(n+2):nth-child(-n+5) input, #ivTable td:nth-child(7) input { width:72px !important; min-width:0 !important; }
+        #ivTable td:nth-child(1), #ivTable td:nth-child(1) input { text-align:left !important; }
+        #ivTable td:nth-child(2), #ivTable td:nth-child(2) input, #ivTable td:nth-child(3), #ivTable td:nth-child(3) input,
+        #ivTable td:nth-child(6), #ivTable td:nth-child(9) { text-align:center !important; }
+        #ivTable td:nth-child(4), #ivTable td:nth-child(4) input, #ivTable td:nth-child(5), #ivTable td:nth-child(5) input,
+        #ivTable td:nth-child(7), #ivTable td:nth-child(7) input, #ivTable td:nth-child(8) { text-align:right !important; white-space:nowrap; }
         #ivTable th { position:sticky; top:0; background:#f8fafc; z-index:1; }
         .inv-head { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
         .inv-head input, .inv-head select { width:100%; box-sizing:border-box; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px; }
@@ -547,6 +552,8 @@ async function invLoad() {
   invRender();
 }
 
+const invMoney = (v, digits = 2) => (+v || 0).toLocaleString("uk-UA", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
 function invRender() {
   const box = document.getElementById("ivTable");
   if (!box || !inv.rows.length) return;
@@ -556,7 +563,17 @@ function invRender() {
     const low = !r.promo && buy > 0 && price > 0 && price / buy - 1 < 0.3;
     const noWeight = !r.side && r.weight <= 0;
     const noPrice = r.side && r.sell <= 0;
-    const num = (key, val, bad, off) => `<input data-n="${i}-${key}" class="num-only${bad ? " inv-bad" : ""}" value="${val ? fmtEditNum(+val.toFixed(/^(buy|buySum|sell)$/.test(key) ? 2 : 3)) : ""}" ${off ? "disabled" : ""} onchange="invEdit(${i},'${key}',this.value)"${key === "buy" && val ? ` onfocus="this.value='${fmtEditNum(+val.toFixed(3))}'" onblur="if(this.value==='${fmtEditNum(+val.toFixed(3))}')this.value='${fmtEditNum(+val.toFixed(2))}'"` : ""}>`;
+    const num = (key, val, bad, off) => {
+      const isMoney = key === "buy" || key === "buySum" || key === "sell";
+      const show = !val ? "" : (isMoney ? invMoney(val) : fmtEditNum(+val.toFixed(3)));
+      // ціна закупки: при натисканні видно до тисячних
+      let focus = "";
+      if (key === "buy" && val) {
+        const full = invMoney(val, 3);
+        focus = ` onfocus="this.value='${full}'" onblur="if(this.value==='${full}')this.value='${show}'"`;
+      }
+      return `<input data-n="${i}-${key}" class="num-only${bad ? " inv-bad" : ""}" value="${show}" ${off ? "disabled" : ""} onchange="invEdit(${i},'${key}',this.value)"${focus}>`;
+    };
     const notes = [
       noWeight && "Немає ваги: впиши вагу або познач як сопутку.",
       noPrice && "Впиши продажну ціну.",
@@ -573,7 +590,7 @@ function invRender() {
       <td>${num("buySum", r.buySum)}</td>
       <td><input data-n="${i}-side" type="checkbox" style="width:auto;" ${r.side ? "checked" : ""} onchange="invEdit(${i},'side',this.checked)"></td>
       <td>${num("sell", price, noPrice, !r.side)}</td>
-      <td>${invSum(r).toFixed(2)}</td>
+      <td>${invMoney(invSum(r))}</td>
       <td style="width:28px;">${info ? `<span style="cursor:pointer; font-size:16px;" title="${invEsc(info)}" onclick="invMsg(this.title, 'Зауваження')">⚠️</span>` : ""}</td></tr>`;
   }).join("");
   const top = box.scrollTop, left = box.scrollLeft;
@@ -602,6 +619,7 @@ function invRender() {
 
 function invEdit(i, key, value) {
   const r = inv.rows[i];
+  if (key !== "side") value = String(value).replace(/\s/g, ""); // прибираємо пробіли між розрядами
   if (key === "side") r.side = value;
   else if (key === "buy") r.buySum = +(parseNum(value) * invAmount(r)).toFixed(2);
   else {
