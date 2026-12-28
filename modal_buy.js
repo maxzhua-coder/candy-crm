@@ -370,7 +370,7 @@ function openInvoiceModal(queue, idx, rec) {
         .inv-head input, .inv-head select { width:100%; box-sizing:border-box; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px; }
         .inv-wide table { border-collapse:collapse; width:100%; min-width:860px; font-size:13px; }
         .inv-wide td, .inv-wide th { border:1px solid #000; padding:3px; text-align:center; }
-        .inv-wide td input:not([type=checkbox]) { width:100%; min-width:64px; margin:0; box-sizing:border-box; background:transparent; border:1px solid #94a3b8; border-radius:4px; padding:4px; }
+        .inv-wide td input:not([type=checkbox]) { width:100%; min-width:64px; margin:0; box-sizing:border-box; background:transparent; border:0; border-radius:0; padding:6px 4px; text-align:center; }
         .inv-wide td input.inv-bad { border:2px solid #dc2626; }
       </style>
       <div class="inv-wide">
@@ -531,7 +531,7 @@ function invRender() {
     const low = !r.promo && buy > 0 && price > 0 && price / buy - 1 < 0.3;
     const noWeight = !r.side && r.weight <= 0;
     const noPrice = r.side && r.sell <= 0;
-    const num = (key, val, bad, off) => `<input data-n="${i}-${key}" class="num-only${bad ? " inv-bad" : ""}" value="${val ? fmtEditNum(+val.toFixed(3)) : ""}" ${off ? "disabled" : ""} onchange="invEdit(${i},'${key}',this.value)">`;
+    const num = (key, val, bad, off) => `<input data-n="${i}-${key}" class="num-only${bad ? " inv-bad" : ""}" value="${val ? fmtEditNum(+val.toFixed(/^(buy|buySum|sell)$/.test(key) ? 2 : 3)) : ""}" ${off ? "disabled" : ""} onchange="invEdit(${i},'${key}',this.value)">`;
     const notes = [
       noWeight && "Немає ваги: впиши вагу або познач як сопутку.",
       noPrice && "Впиши продажну ціну.",
