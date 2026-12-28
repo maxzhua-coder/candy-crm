@@ -8,6 +8,7 @@ function isAnySettingsEditing() {
     || (typeof editRatesMode !== "undefined" && editRatesMode)
     || (typeof editSuppliersMode !== "undefined" && editSuppliersMode)
     || (typeof editExpensesMode !== "undefined" && editExpensesMode)
+    || (typeof editProductsMode !== "undefined" && editProductsMode)
     || (typeof startBalanceDirty !== "undefined" && startBalanceDirty);
 }
 
@@ -19,6 +20,7 @@ function hasAnySettingsChanges() {
   if (typeof editRatesMode !== "undefined" && editRatesMode && typeof hasRatesChanges === "function" && hasRatesChanges()) return true;
   if (typeof editSuppliersMode !== "undefined" && editSuppliersMode && typeof hasSuppliersChanges === "function" && hasSuppliersChanges()) return true;
   if (typeof editExpensesMode !== "undefined" && editExpensesMode && typeof hasExpensesChanges === "function" && hasExpensesChanges()) return true;
+  if (typeof editProductsMode !== "undefined" && editProductsMode && typeof hasProductsChanges === "function" && hasProductsChanges()) return true;
   if (typeof startBalanceDirty !== "undefined" && startBalanceDirty) return true;
   return false;
 }
@@ -31,6 +33,7 @@ function resetAllSettingsEditModes() {
   if (typeof editRatesMode !== "undefined") { editRatesMode = false; if (typeof draftRates !== "undefined") draftRates = null; }
   if (typeof editSuppliersMode !== "undefined") { editSuppliersMode = false; if (typeof draftSuppliers !== "undefined") draftSuppliers = null; }
   if (typeof editExpensesMode !== "undefined") { editExpensesMode = false; if (typeof draftExpenses !== "undefined") draftExpenses = null; }
+  if (typeof editProductsMode !== "undefined") { editProductsMode = false; if (typeof draftProducts !== "undefined") draftProducts = null; }
   if (typeof startBalanceDirty !== "undefined") { startBalanceDirty = false; }
 }
 
@@ -42,6 +45,7 @@ async function saveActiveSettingsEdits() {
   if (typeof editRatesMode !== "undefined" && editRatesMode && typeof saveAllRates === "function") await saveAllRates();
   if (typeof editSuppliersMode !== "undefined" && editSuppliersMode && typeof saveAllSuppliers === "function") await saveAllSuppliers();
   if (typeof editExpensesMode !== "undefined" && editExpensesMode && typeof saveAllExpenses === "function") await saveAllExpenses();
+  if (typeof editProductsMode !== "undefined" && editProductsMode && typeof saveAllProducts === "function") await saveAllProducts();
   if (typeof startBalanceDirty !== "undefined" && startBalanceDirty && typeof saveStartBalanceFromPage === "function") {
     saveStartBalanceFromPage(true);
   }
@@ -133,6 +137,7 @@ function renderSettings() {
         <button class="${activeSetTab==='stOutlets'?'active':''}" onclick="showSetTab('stOutlets', this)">Торгові точки</button>
         <button class="${activeSetTab==='stSellers'?'active':''}" onclick="showSetTab('stSellers', this)">Продавці</button>
         <button class="${activeSetTab==='stSuppliers'?'active':''}" onclick="showSetTab('stSuppliers', this)">Постачальники</button>
+        <button class="${activeSetTab==='stProducts'?'active':''}" onclick="showSetTab('stProducts', this)">Номенклатура</button>
         <button class="${activeSetTab==='stExpenses'?'active':''}" onclick="showSetTab('stExpenses', this)">Види витрат${redDot}</button>
         ${startBalBtn}
         ${archiveBtn}
@@ -142,6 +147,7 @@ function renderSettings() {
         <div id="stOutlets" class="card ${activeSetTab==='stOutlets'?'':'hidden'}">${renderOutletsTab()}</div>
         <div id="stSellers" class="card ${activeSetTab==='stSellers'?'':'hidden'}">${renderSellersTab()}</div>
         <div id="stSuppliers" class="card ${activeSetTab==='stSuppliers'?'':'hidden'}">${renderSuppliersTab()}</div>
+        <div id="stProducts" class="card ${activeSetTab==='stProducts'?'':'hidden'}">${typeof renderProductsTab === 'function' ? renderProductsTab() : ''}</div>
         <div id="stExpenses" class="card ${activeSetTab==='stExpenses'?'':'hidden'}">${renderExpensesTab()}</div>
         ${startBalCard}
         ${archiveCard}
