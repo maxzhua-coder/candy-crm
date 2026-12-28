@@ -173,13 +173,41 @@ function growName(el) {
 
 window.addEventListener("resize", fitProductsTable);
 
-// шрифт на 2 одиниці менший, ніж в інших таблицях
+// ТИМЧАСОВО: підбір ширини колонок і шрифту (приберемо, коли виберемо цифри)
+const PR_SIZES_KEY = "pr_sizes_tmp";
+let prSizes = { cols: [210, 90, 90, 90, 90, 90], font: 10 };
+try {
+  const saved = JSON.parse(localStorage.getItem(PR_SIZES_KEY));
+  if (saved && saved.cols && saved.cols.length === 6) prSizes = saved;
+} catch (e) {}
+
+const prTableWidth = () => prSizes.cols.reduce((sum, w) => sum + w, 0);
+
+function setProductSize(el, index) {
+  const value = parseInt(el.value, 10);
+  if (index < 0) {
+    if (!(value >= 6 && value <= 24)) return;
+    prSizes.font = value;
+  } else {
+    if (!(value >= 30 && value <= 600)) return;
+    prSizes.cols[index] = value;
+  }
+  try { localStorage.setItem(PR_SIZES_KEY, JSON.stringify(prSizes)); } catch (e) {}
+  const box = document.getElementById("prScroll");
+  box.style.setProperty("--pr-font", prSizes.font + "px");
+  box.querySelector("table").style.width = prTableWidth() + "px";
+  box.querySelectorAll("col").forEach((c, i) => c.style.width = prSizes.cols[i] + "px");
+  box.querySelectorAll("textarea").forEach(growName);
+}
+
 const PRODUCTS_CSS = `<style>
-  #prScroll { overflow-y:auto; overflow-x:hidden; }
-  #prScroll table { width:100%; min-width:0; table-layout:fixed; }
-  #prScroll th, #prScroll td { font-size:8px !important; padding:3px 2px !important; white-space:normal !important; overflow-wrap:anywhere; vertical-align:middle; }
+  #prScroll { overflow:auto; width:fit-content; max-width:100%; }
+  #prScroll table { min-width:0; table-layout:fixed; }
+  #prScroll th, #prScroll td { box-sizing:border-box; font-size:var(--pr-font) !important; font-weight:400 !important; padding:3px 2px !important; white-space:normal !important; overflow-wrap:anywhere; vertical-align:middle; }
+  #prScroll th, #prScroll td.pr-group { font-weight:700 !important; }
+  #prScroll th input.pr-size { display:block; margin:0 auto 3px; text-align:center; font-weight:400; background:#fef9c3; }
   #prScroll th { position:sticky; top:0; z-index:1; background:#f8fafc; }
-  #prScroll input:not([type=checkbox]), #prScroll textarea { width:100%; min-width:0; margin:0; padding:3px 2px; box-sizing:border-box; font-size:8px !important; font-family:inherit; }
+  #prScroll input:not([type=checkbox]), #prScroll textarea { width:100%; min-width:0; margin:0; padding:3px 2px; box-sizing:border-box; font-size:var(--pr-font) !important; font-weight:400; font-family:inherit; }
   #prScroll textarea { resize:none; overflow:hidden; display:block; }
   #prScroll button { padding:2px 3px; font-size:11px; border:1px solid #cbd5e1; border-radius:5px; background:#fff; cursor:pointer; white-space:nowrap; }
 </style>`;
@@ -200,6 +228,7 @@ function renderProductsTab() {
   const used = new Set(data.aliases.map(a => String(a.product_id)));
   const oldBox = document.getElementById("prScroll");
   const scrollPos = oldBox ? oldBox.scrollTop : 0;
+  const scrollSide = oldBox ? oldBox.scrollLeft : 0;
 
   // list: усі написання товару в одного постачальника
   const row = (p, list) => {
@@ -215,7 +244,7 @@ function renderProductsTab() {
       : `<button type="button" title="Як пишеться в накладній" onclick="openAliasModal('${a.supplier_id}', '${a.product_id}')">📝${list.length > 1 ? list.length : ""}</button>`;
 
     if (!edit) {
-      return `<tr><td><b>${invEsc(p.name)}</b></td>
+      return `<tr><td>${invEsc(p.name)}</td>
         <td style="text-align:center">${icon}</td>
         <td style="text-align:center">${piece ? "шт" : (boxWeight || "—")}</td>
         <td style="text-align:center">${lastBuy}</td>
@@ -239,7 +268,7 @@ function renderProductsTab() {
   const nameOf = id => String(savedName.get(String(id)) || "");
 
   const group = (title, lines) => !lines.length ? ""
-    : `<tr><td colspan="6" style="background:#e2e8f0; font-weight:700;">${invEsc(title)}</td></tr>${lines.join("")}`;
+    : `<tr><td colspan="6" class="pr-group" style="background:#e2e8f0;">${invEsc(title)}</td></tr>${lines.join("")}`;
 
   const groups = productsCache.suppliers.slice()
     .sort((a, b) => a.name.localeCompare(b.name, "uk"))
@@ -259,10 +288,13 @@ function renderProductsTab() {
     : `<div class="sub-actions"><button class="btn btn-green" ${off} onclick="saveAllProducts()">${productsSaving ? SAVING_LABEL : "Готово"}</button><button class="btn btn-gray" ${off} onclick="cancelEditProducts()">Відміна</button></div>`);
 
   const body = data.products.length
-    ? `${PRODUCTS_CSS}<div id="prScroll">
-        <table class="tbl-compact">
-          <colgroup><col style="width:34%"><col style="width:10%"><col style="width:14%"><col style="width:14%"><col style="width:14%"><col style="width:14%"></colgroup>
-          <tr><th>Номенклатура</th><th>Накл.</th><th>Вага ящика</th><th>Ціна закупки</th><th>Сопутка</th><th>Продажна ціна</th></tr>
+    ? `${PRODUCTS_CSS}
+      <div style="font-size:12px; margin-bottom:6px;">Шрифт: <input type="number" value="${prSizes.font}" style="width:60px; background:#fef9c3;" oninput="setProductSize(this, -1)"></div>
+      <div id="prScroll" style="--pr-font:${prSizes.font}px">
+        <table class="tbl-compact" style="width:${prTableWidth()}px">
+          <colgroup>${prSizes.cols.map(w => `<col style="width:${w}px">`).join("")}</colgroup>
+          <tr>${["Номенклатура", "Накл.", "Вага ящика", "Ціна закупки", "Сопутка", "Продажна ціна"]
+            .map((title, i) => `<th><input type="number" class="pr-size" value="${prSizes.cols[i]}" oninput="setProductSize(this, ${i})">${title}</th>`).join("")}</tr>
           ${groups.join("")}
         </table>
       </div>`
@@ -272,7 +304,7 @@ function renderProductsTab() {
   setTimeout(() => {
     fitProductsTable();
     const box = document.getElementById("prScroll");
-    if (box) box.scrollTop = scrollPos;
+    if (box) { box.scrollTop = scrollPos; box.scrollLeft = scrollSide; }
   }, 0);
 
   return head + actions + body;
