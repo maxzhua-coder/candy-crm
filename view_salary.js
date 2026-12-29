@@ -88,22 +88,40 @@ function buildSellerSalaryReport(sellerObj) {
   let totalPaid = 0;
   payouts.forEach(p => { totalPaid += p.paid; });
 
-  const chrono = [...shifts, ...payouts].sort((a, b) => {
+  // Сальдо продавця зі «Старту обліку»: + ми винні, − винен продавець
+  const sb = getStartBalanceConfig();
+  const opening = +((sb.sellerSaldo || {})[sName]) || 0;
+  const startEvents = opening ? [{
+    id: 0, type: "start", date: sb.startDate || "", tt: "—", revenue: 0,
+    accrued: 0, paid: 0, opening, resp: "—", comment: ""
+  }] : [];
+
+  const rest = [...shifts, ...payouts].sort((a, b) => {
     const cmp = (a.date || "").localeCompare(b.date || "");
     if (cmp !== 0) return cmp;
     if (a.type !== b.type) return a.type === "shift" ? -1 : 1;
     return (a.id || 0) - (b.id || 0);
   });
 
+  const chrono = [...startEvents, ...rest];
+
   let runningSaldo = 0;
   chrono.forEach(ev => {
-    runningSaldo = +(runningSaldo + ev.accrued - ev.paid).toFixed(2);
+    runningSaldo = +(runningSaldo + (ev.opening || 0) + ev.accrued - ev.paid).toFixed(2);
     ev.saldo = runningSaldo;
   });
 
   const sortedShiftsAsc = shifts.slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""));
-  let remainingPaid = +totalPaid.toFixed(2);
+  // борг продавця враховується як уже видані гроші
+  let remainingPaid = +(totalPaid + Math.max(0, -opening)).toFixed(2);
   const unpaidShifts = [];
+
+  // наш борг на старті виплати гасять першим
+  if (opening > 0) {
+    const left = +(opening - Math.min(remainingPaid, opening)).toFixed(2);
+    remainingPaid = +Math.max(0, remainingPaid - opening).toFixed(2);
+    if (left > 0) unpaidShifts.push({ date: sb.startDate || "", tt: "—", revenue: 0, accrued: opening, unpaid: left });
+  }
 
   sortedShiftsAsc.forEach(sh => {
     if (sh.accrued <= 0) return;
@@ -126,7 +144,7 @@ function buildSellerSalaryReport(sellerObj) {
     seller: sellerObj,
     totalAccrued: +totalAccrued.toFixed(2),
     totalPaid: +totalPaid.toFixed(2),
-    balance: +(totalAccrued - totalPaid).toFixed(2),
+    balance: +(opening + totalAccrued - totalPaid).toFixed(2),
     eventsChrono: chrono,
     unpaidShifts
   };
@@ -260,12 +278,14 @@ function renderSalaryReport() {
         }
 
         let sumRev = 0, sumAcc = 0, sumPaid = 0;
+        let sumOpen = 0;
         list.forEach(ev => {
+          sumOpen += ev.opening || 0;
           sumRev += ev.revenue || 0;
           sumAcc += ev.accrued || 0;
           sumPaid += ev.paid || 0;
         });
-        const periodSaldo = +(sumAcc - sumPaid).toFixed(2);
+        const periodSaldo = +(sumOpen + sumAcc - sumPaid).toFixed(2);
         const pSaldoColor = periodSaldo > 0 ? "#dc2626" : (periodSaldo < 0 ? "#16a34a" : "#0f172a");
 
         const hKasa = useShortMob ? "Каса" : "Каса дня<br>грн";
@@ -283,7 +303,7 @@ function renderSalaryReport() {
               const saldoColor = ev.saldo > 0 ? "#dc2626" : (ev.saldo < 0 ? "#16a34a" : "#0f172a");
               return `<tr style="${rowStyle}">
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap;">${fmtDate(ev.date)}</td>
-                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; ${ttBg}">${ttInfo.text}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; ${ttBg}">${ev.type === "start" ? "На старт" : ttInfo.text}</td>
                 <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap;">${ev.revenue > 0 ? formatJoNum(ev.revenue, 2) : "—"}</td>
                 <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap; font-weight:600; color:#15803d;">${ev.accrued > 0 ? "+" + formatJoNum(ev.accrued, 2) : "—"}</td>
                 <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap; font-weight:600; color:#dc2626;">${ev.paid > 0 ? "-" + formatJoNum(ev.paid, 2) : "—"}</td>
@@ -344,8 +364,8 @@ function renderSalaryReport() {
               const isPartial = sh.unpaid < sh.accrued;
               return `<tr>
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap;">${fmtDate(sh.date)}</td>
-                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; ${ttBg}">${ttInfo.text}</td>
-                <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap;">${formatJoNum(sh.revenue, 2)}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; ${ttBg}">${sh.tt === "—" ? "На старт" : ttInfo.text}</td>
+                <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap;">${sh.revenue > 0 ? formatJoNum(sh.revenue, 2) : "—"}</td>
                 <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap; color:#475569;">${formatJoNum(sh.accrued, 2)}</td>
                 <td style="${detCellPad} border:1px solid #000; text-align:right; white-space:nowrap; font-weight:700; color:#dc2626;">${formatJoNum(sh.unpaid, 2)}${isPartial ? ' <span style="font-size:11px; color:#64748b;">(частк.)</span>' : ''}</td>
               </tr>`;

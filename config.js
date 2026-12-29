@@ -23,6 +23,7 @@ function getDefaultStartBalanceObj() {
     wallets: {},
     userParity: {},
     suppliers: {},
+    sellerSaldo: {},
     monthlyExpenses: {}
   };
 }
@@ -36,6 +37,7 @@ function normalizeStartBalanceObj(parsed) {
     wallets: (parsed.wallets && typeof parsed.wallets === "object") ? parsed.wallets : {},
     userParity: (parsed.userParity && typeof parsed.userParity === "object") ? parsed.userParity : {},
     suppliers: (parsed.suppliers && typeof parsed.suppliers === "object") ? parsed.suppliers : {},
+    sellerSaldo: (parsed.sellerSaldo && typeof parsed.sellerSaldo === "object") ? parsed.sellerSaldo : {},
     monthlyExpenses: (parsed.monthlyExpenses && typeof parsed.monthlyExpenses === "object") ? parsed.monthlyExpenses : {}
   };
 }
@@ -169,8 +171,33 @@ function cancelEditStartBalance() {
 
 function formatSbViewMoney(val) {
   const n = +val || 0;
-  return fmtEditNum(n) + " грн";
+  return typeof invMoney === "function" ? invMoney(n) : String(n).replace(".", ",");
 }
+
+// «Старт обліку»: прокручується тільки блок із таблицями, а не вся сторінка
+function fitStartBalance() {
+  const box = document.getElementById("sbScroll");
+  if (!box || !box.getClientRects().length) return;
+  box.style.maxHeight = "none";
+  const rect = box.getBoundingClientRect();
+  const top = rect.top + window.scrollY;
+  const below = Math.max(0, document.documentElement.scrollHeight - (rect.bottom + window.scrollY));
+  box.style.maxHeight = Math.max(200, window.innerHeight - top - Math.min(below, 40)) + "px";
+}
+
+window.addEventListener("resize", fitStartBalance);
+
+const SB_CSS = `<style>
+  #sbScroll { overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; }
+  #sbScroll .dir-box { margin-bottom:16px; }
+  #sbScroll .dir-box table { width:auto !important; table-layout:auto; min-width:0; }
+  #sbScroll .dir-box th, #sbScroll .dir-box td { overflow-wrap:normal !important; }
+  #sbScroll .dir-box td { min-width:90px; text-align:center; }
+  #sbScroll .dir-box td:first-child { text-align:left; }
+  #sbScroll .dir-box input { text-align:center; }
+  #sbScroll .dir-box table.sb-date { max-width:340px; }
+  #sbScroll .dir-box table.sb-date th, #sbScroll .dir-box table.sb-date td { text-align:center; }
+</style>`;
 
 function renderStartBalanceTab() {
   if (!curUser || curUser.role !== "admin") {
@@ -184,9 +211,8 @@ function renderStartBalanceTab() {
   const cfg = getStartBalanceConfig();
   const isEdit = !!editStartBalanceMode;
   const activeOutletsList = (outlets || []).slice().sort((a, b) => a.id - b.id);
-  const scrollWrapStyle = "overflow-x:auto; max-width:100%; margin-bottom:16px;";
   const subTitleStyle = "margin:14px 0 6px 0; font-size:14px; font-weight:700; color:#1e293b;";
-  const numCellStyle = "text-align:right;";
+  const numCellStyle = "text-align:center;";
 
   const actionsHtml = !isEdit
     ? `<div class="sub-actions"><button type="button" class="btn btn-blue" onclick="startEditStartBalance()">Редагувати таблицю</button></div>`
@@ -207,8 +233,8 @@ function renderStartBalanceTab() {
     }
     return `<tr>
       <td><b>${o.name}</b></td>
-      <td><input class="num-only sb-tt-buy" data-tt="${escAttr(o.name)}" style="text-align:right;" oninput="startBalanceDirty=true" value="${fmtEditNum(cur.buy)}"></td>
-      <td><input class="num-only sb-tt-sell" data-tt="${escAttr(o.name)}" style="text-align:right;" oninput="startBalanceDirty=true" value="${fmtEditNum(cur.sell)}"></td>
+      <td><input class="num-only sb-tt-buy" data-tt="${escAttr(o.name)}" style="text-align:center;" oninput="startBalanceDirty=true" value="${fmtEditNum(cur.buy)}"></td>
+      <td><input class="num-only sb-tt-sell" data-tt="${escAttr(o.name)}" style="text-align:center;" oninput="startBalanceDirty=true" value="${fmtEditNum(cur.sell)}"></td>
     </tr>`;
   }).join("");
 
@@ -222,7 +248,7 @@ function renderStartBalanceTab() {
     }
     return `<tr>
       <td><b>${u.display_name}</b></td>
-      <td><input class="num-only sb-wallet" data-user="${escAttr(u.display_name)}" style="text-align:right;" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>
+      <td><input class="num-only sb-wallet" data-user="${escAttr(u.display_name)}" style="text-align:center;" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>
     </tr>`;
   }).join("");
 
@@ -236,7 +262,7 @@ function renderStartBalanceTab() {
     }
     return `<tr>
       <td><b>${u.display_name}</b></td>
-      <td><input class="num-only sb-parity" data-user="${escAttr(u.display_name)}" data-allow-negative="1" style="text-align:right;" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>
+      <td><input class="num-only sb-parity" data-user="${escAttr(u.display_name)}" data-allow-negative="1" style="text-align:center;" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>
     </tr>`;
   }).join("");
 
@@ -250,7 +276,21 @@ function renderStartBalanceTab() {
     }
     return `<tr>
       <td><b>${s.name}</b></td>
-      <td><input class="num-only sb-sup" data-sup="${escAttr(s.name)}" data-allow-negative="1" style="text-align:right;" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>
+      <td><input class="num-only sb-sup" data-sup="${escAttr(s.name)}" data-allow-negative="1" style="text-align:center;" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>
+    </tr>`;
+  }).join("");
+
+  const sellerRows = (sellers || []).slice().sort((a, b) => a.name.localeCompare(b.name, "uk")).map(s => {
+    const val = (cfg.sellerSaldo && cfg.sellerSaldo[s.name]) || 0;
+    if (!isEdit) {
+      return `<tr>
+        <td><b>${s.name}</b></td>
+        <td style="${numCellStyle}">${formatSbViewMoney(val)}</td>
+      </tr>`;
+    }
+    return `<tr>
+      <td><b>${s.name}</b></td>
+      <td><input class="num-only sb-seller" data-seller="${escAttr(s.name)}" data-allow-negative="1" style="text-align:center;" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>
     </tr>`;
   }).join("");
 
@@ -259,10 +299,10 @@ function renderStartBalanceTab() {
 
   if (monthlyCats.length === 0) {
     expSectionHtml = `
-      <h4 style="${subTitleStyle}">5. Щомісячні витрати на старті обліку</h4>
+      <h4 style="${subTitleStyle}">6. Щомісячні витрати на старті обліку</h4>
       <p style="font-size:13px; color:#64748b; margin:0 0 10px 0;"><i>Щомісячних статей витрат у довіднику ще не позначено.</i></p>`;
   } else {
-    const outletColsTh = activeOutletsList.map(o => `<th style="text-align:center;">${o.name}</th>`).join("");
+    const outletColsTh = activeOutletsList.map(o => `<th>${o.name}, грн</th>`).join("");
     const expRowsHtml = monthlyCats.map(cat => {
       const cleanName = (cat.name || "").trim();
       const mode = resolveCatCalcMode(cat);
@@ -275,14 +315,14 @@ function renderStartBalanceTab() {
         if (!isEdit) {
           return `<td style="${numCellStyle}">${formatSbViewMoney(val)}</td>`;
         }
-        return `<td><input class="num-only sb-mexp" data-cat="${escAttr(cleanName)}" data-trg="${escAttr(o.name)}" data-key="${escAttr(key)}" style="text-align:right; width:95px;" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>`;
+        return `<td><input class="num-only sb-mexp" data-cat="${escAttr(cleanName)}" data-trg="${escAttr(o.name)}" data-key="${escAttr(key)}" style="text-align:center; width:95px;" oninput="startBalanceDirty=true" value="${fmtEditNum(val)}"></td>`;
       }).join("");
 
       const genKey = `${cleanName}__Загальні`;
       const genVal = (cfg.monthlyExpenses && cfg.monthlyExpenses[genKey]) || 0;
       const genCell = !isEdit
         ? `<td style="${numCellStyle}">${formatSbViewMoney(genVal)}</td>`
-        : `<td><input class="num-only sb-mexp" data-cat="${escAttr(cleanName)}" data-trg="Загальні" data-key="${escAttr(genKey)}" style="text-align:right; width:95px;" oninput="startBalanceDirty=true" value="${fmtEditNum(genVal)}"></td>`;
+        : `<td><input class="num-only sb-mexp" data-cat="${escAttr(cleanName)}" data-trg="Загальні" data-key="${escAttr(genKey)}" style="text-align:center; width:95px;" oninput="startBalanceDirty=true" value="${fmtEditNum(genVal)}"></td>`;
 
       return `<tr>
         <td class="sb-sticky-col"><b>${cleanName}</b></td>
@@ -293,79 +333,107 @@ function renderStartBalanceTab() {
     }).join("");
 
     expSectionHtml = `
-      <h4 style="${subTitleStyle}">5. Щомісячні витрати на старті обліку (грн/міс)</h4>
-      <div style="${scrollWrapStyle}">
+      <h4 style="${subTitleStyle}">6. Щомісячні витрати на старті обліку (грн/міс)</h4>
+      <div class="dir-box">
         <table class="tbl-compact">
           <tr>
             <th class="sb-sticky-col">Стаття витрат</th>
             <th style="text-align:center;">Режим</th>
             ${outletColsTh}
-            <th style="text-align:center;">Загальні</th>
+            <th>Загальні, грн</th>
           </tr>
           ${expRowsHtml}
         </table>
       </div>`;
   }
 
+  // одразу після появи на сторінці підганяємо висоту; прокрутку зберігаємо
+  const oldScroll = document.getElementById("sbScroll");
+  const scrollPos = oldScroll ? oldScroll.scrollTop : 0;
+  queueMicrotask(() => {
+    const box = document.getElementById("sbScroll");
+    if (!box) return;
+    const apply = () => { fitStartBalance(); box.scrollTop = scrollPos; };
+    if (box.getClientRects().length) { apply(); return; }
+    const watch = new ResizeObserver(() => {
+      if (!box.getClientRects().length) return;
+      watch.disconnect();
+      apply();
+    });
+    watch.observe(box);
+  });
+
   return `
+    ${SB_CSS}
     <h3 style="margin-top:0; margin-bottom:8px">Старт обліку</h3>
     ${actionsHtml}
+    <div id="sbScroll">
 
-    <div style="${scrollWrapStyle}">
-      <table class="tbl-compact">
-        <tr>
-          <th>Перший день обліку (залишки на вечір напередодні) <span style="color:#dc2626;">*</span></th>
-          <td>${dateCellHtml}</td>
-        </tr>
+    <div class="dir-box">
+      <table class="tbl-compact sb-date">
+        <tr><th>Перший день обліку (залишки на вечір напередодні) <span style="color:#dc2626;">*</span></th></tr>
+        <tr><td>${dateCellHtml}</td></tr>
       </table>
     </div>
 
     <h4 style="${subTitleStyle}">1. Залишки товару на точках</h4>
-    <div style="${scrollWrapStyle}">
+    <div class="dir-box">
       <table class="tbl-compact">
         <tr>
           <th>Точка</th>
-          <th style="${numCellStyle}">Закупівля</th>
-          <th style="${numCellStyle}">Прод. ціни</th>
+          <th style="${numCellStyle}">Закупівля, грн</th>
+          <th style="${numCellStyle}">Прод. ціни, грн</th>
         </tr>
         ${outletRows}
       </table>
     </div>
 
     <h4 style="${subTitleStyle}">2. Гроші в гаманцях партнерів</h4>
-    <div style="${scrollWrapStyle}">
+    <div class="dir-box">
       <table class="tbl-compact">
         <tr>
           <th>Користувач</th>
-          <th style="${numCellStyle}">Залишок</th>
+          <th style="${numCellStyle}">Залишок, грн</th>
         </tr>
         ${walletRows}
       </table>
     </div>
 
     <h4 style="${subTitleStyle}">3. Початкове сальдо користувачів (для паритету)</h4>
-    <div style="${scrollWrapStyle}">
+    <div class="dir-box">
       <table class="tbl-compact">
         <tr>
           <th>Користувач</th>
-          <th style="${numCellStyle}">Сальдо (+ до виведення / − аванс)</th>
+          <th style="${numCellStyle}">Сальдо, грн<br>(+ до виведення / − аванс)</th>
         </tr>
         ${parityRows}
       </table>
     </div>
 
     <h4 style="${subTitleStyle}">4. Сальдо постачальників (+ борг / − аванс)</h4>
-    <div style="${scrollWrapStyle}">
+    <div class="dir-box">
       <table class="tbl-compact">
         <tr>
           <th>Постачальник</th>
-          <th style="${numCellStyle}">Сальдо</th>
+          <th style="${numCellStyle}">Сальдо, грн</th>
         </tr>
         ${supRows}
       </table>
     </div>
 
+    <h4 style="${subTitleStyle}">5. Сальдо продавців (+ ми винні / − винен продавець)</h4>
+    <div class="dir-box">
+      <table class="tbl-compact">
+        <tr>
+          <th>Продавець</th>
+          <th>Сальдо, грн</th>
+        </tr>
+        ${sellerRows}
+      </table>
+    </div>
+
     ${expSectionHtml}
+    </div>
   `;
 }
 
@@ -377,6 +445,7 @@ function collectStartBalanceFormValues() {
     wallets: {},
     userParity: {},
     suppliers: {},
+    sellerSaldo: {},
     monthlyExpenses: {}
   };
 
@@ -398,6 +467,9 @@ function collectStartBalanceFormValues() {
   });
   document.querySelectorAll(".sb-sup").forEach(inp => {
     newCfg.suppliers[inp.dataset.sup] = parseNum(inp.value);
+  });
+  document.querySelectorAll(".sb-seller").forEach(inp => {
+    newCfg.sellerSaldo[inp.dataset.seller] = parseNum(inp.value);
   });
   document.querySelectorAll(".sb-mexp").forEach(inp => {
     newCfg.monthlyExpenses[inp.dataset.key] = parseNum(inp.value);
@@ -479,6 +551,16 @@ function buildStartBalanceWarningsHtml(newCfg) {
     }
   }
 
+  const sellerKeys = Object.keys(newCfg.sellerSaldo || {});
+  if (sellerKeys.length > 0) {
+    const missing = sellerKeys.filter(n => !(+newCfg.sellerSaldo[n]));
+    if (missing.length === sellerKeys.length) {
+      blocks.push(`<div style="margin-bottom:8px;"><b>5. Сальдо продавців:</b><br><span style="color:#b45309;">Група не заповнена</span></div>`);
+    } else if (missing.length > 0) {
+      blocks.push(`<div style="margin-bottom:8px;"><b>5. Сальдо продавців (не заповнено):</b><br>${missing.join(", ")}</div>`);
+    }
+  }
+
   const mexpKeys = Object.keys(newCfg.monthlyExpenses || {});
   if (mexpKeys.length > 0) {
     let anyFilled = false;
@@ -493,7 +575,7 @@ function buildStartBalanceWarningsHtml(newCfg) {
       if (v === 0 && trgName) byCat[catName].push(trgName);
     });
     if (!anyFilled) {
-      blocks.push(`<div style="margin-bottom:4px;"><b>5. Щомісячні витрати на старті обліку:</b><br><span style="color:#b45309;">Група не заповнена</span></div>`);
+      blocks.push(`<div style="margin-bottom:4px;"><b>6. Щомісячні витрати на старті обліку:</b><br><span style="color:#b45309;">Група не заповнена</span></div>`);
     } else {
       const missingExpLines = [];
       Object.keys(byCat).forEach(catName => {
@@ -502,7 +584,7 @@ function buildStartBalanceWarningsHtml(newCfg) {
         }
       });
       if (missingExpLines.length > 0) {
-        blocks.push(`<div style="margin-bottom:4px;"><b>5. Щомісячні витрати (не всі колонки заповнено):</b><ul style="margin:4px 0 0 18px; padding:0;">${missingExpLines.map(x => `<li>${x}</li>`).join("")}</ul></div>`);
+        blocks.push(`<div style="margin-bottom:4px;"><b>6. Щомісячні витрати (не всі колонки заповнено):</b><ul style="margin:4px 0 0 18px; padding:0;">${missingExpLines.map(x => `<li>${x}</li>`).join("")}</ul></div>`);
       }
     }
   }
