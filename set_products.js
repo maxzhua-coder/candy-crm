@@ -278,12 +278,12 @@ function renderProductsTab() {
       </div>`
     : `<div>Поки порожньо. Товари з'являться після запису накладної.</div>`;
 
-  // після того як таблиця з'явиться на сторінці
-  setTimeout(() => {
+  // щойно таблиця з'явиться на сторінці, але ще до того, як браузер її намалює
+  queueMicrotask(() => {
     fitProductsTable();
     const box = document.getElementById("prScroll");
     if (box) { box.scrollTop = scrollPos; box.scrollLeft = scrollSide; }
-  }, 0);
+  });
 
   return head + actions + body;
 }
