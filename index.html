@@ -122,49 +122,6 @@
     });
   })();
 </script>
-<!-- ТИМЧАСОВО: жовте віконце для підбору розмірів меню (потім приберемо) -->
-<script>
-  (function() {
-    var items = [
-      ["--nav-w", "Ширина панелі", 110],
-      ["--nav-ico", "Розмір іконки", 24],
-      ["--nav-font", "Шрифт кнопок", 12],
-      ["--nav-gap", "Відступ між кнопками", 10],
-      ["--nav-user-gap", "Відступ під прізвищем", 24],
-      ["--nav-user-font", "Шрифт прізвища", 14],
-      ["--nav-line", "Товщина риски", 3]
-    ];
-    var saved = {};
-    try { saved = JSON.parse(localStorage.getItem("nav_tune")) || {}; } catch (e) {}
-    var panel = document.createElement("div");
-    panel.id = "navTune";
-    panel.innerHTML = "<b>Бокове меню (тимчасово)</b>";
-    items.forEach(function(it) {
-      var val = saved[it[0]] !== undefined ? saved[it[0]] : it[2];
-      var row = document.createElement("label");
-      row.textContent = it[1];
-      var inp = document.createElement("input");
-      inp.type = "number"; inp.min = 0; inp.value = val;
-      function apply() {
-        if (inp.value === "") return;
-        document.documentElement.style.setProperty(it[0], inp.value + "px");
-        saved[it[0]] = inp.value;
-        try { localStorage.setItem("nav_tune", JSON.stringify(saved)); } catch (e) {}
-      }
-      inp.addEventListener("input", apply);
-      apply();
-      row.appendChild(inp);
-      panel.appendChild(row);
-    });
-    document.getElementById("appScreen").appendChild(panel);
-    // Віконце видно тільки на «Головній»
-    var home = document.getElementById("tabHome");
-    function sync() { panel.style.display = home.classList.contains("hidden") ? "none" : ""; }
-    new MutationObserver(sync).observe(home, { attributes: true, attributeFilter: ["class"] });
-    sync();
-  })();
-</script>
-
 <div id="modalBg" class="modal-bg">
   <div class="modal" id="modalBody"></div>
 </div>
