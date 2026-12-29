@@ -186,6 +186,10 @@ const PRODUCTS_CSS = `<style>
   #prScroll input:not([type=checkbox]), #prScroll textarea { width:100%; min-width:0; margin:0; padding:3px 2px; box-sizing:border-box; font-size:${PR_FONT}px !important; font-weight:400; font-family:inherit; }
   #prScroll textarea { resize:none; overflow:hidden; display:block; }
   #prScroll button { padding:2px 3px; font-size:11px; border:1px solid #cbd5e1; border-radius:5px; background:#fff; cursor:pointer; white-space:nowrap; }
+  /* телефон: постачальники як групи у «Видах витрат», без автозбільшення тексту браузером */
+  @media (max-width: 768px) {
+    #prScroll td.pr-group { font-size:13px !important; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  }
 </style>`;
 
 function renderProductsTab() {
