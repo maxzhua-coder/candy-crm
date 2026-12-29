@@ -47,17 +47,8 @@ function getAllowedHomeWidgetsForUser() {
 }
 
 function getDefaultHomeWidgetIds() {
-  // Однаковий стартовий набір для адмінів і партнерів
-  return [
-    "widget_cash_holders",
-    "widget_day_kasa",
-    "widget_debts_summary",
-    "widget_profit_month",
-    "op_btn_kasa",
-    "op_btn_expense",
-    "op_btn_move",
-    "op_btn_buy"
-  ];
+  // Головна на старті пуста: кожен сам додає потрібні віджети
+  return [];
 }
 
 function getHomeWidgetsStorageKey(forMobile) {

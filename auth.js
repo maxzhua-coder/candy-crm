@@ -127,7 +127,7 @@ function getUserPeriodPreset() {
     const saved = localStorage.getItem(`candy_period_preset_${uid}`);
     if (["30d", "7d", "cur_month", "cur_quarter", "all"].includes(saved)) return saved;
   } catch (e) {}
-  return "30d";
+  return "7d";
 }
 
 function setUserPeriodPreset(preset) {
@@ -138,7 +138,7 @@ function setUserPeriodPreset(preset) {
 }
 
 function getUserShortNamesPrefs() {
-  const def = { jo: true, daily: true, debts: true, salary: true };
+  const def = { jo: false, daily: false, debts: true, salary: true };
   try {
     const uid = curUser && curUser.id ? curUser.id : "default";
     const raw = localStorage.getItem(`candy_short_names_${uid}`);
@@ -616,7 +616,7 @@ function openUserProfileModal() {
           setUserDateSortOrder(newSort);
 
           const selPer = document.getElementById("uPrefPeriod");
-          const newPer = selPer ? selPer.value : "30d";
+          const newPer = selPer ? selPer.value : "7d";
           setUserPeriodPreset(newPer);
 
           const newShorts = {
