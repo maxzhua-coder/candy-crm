@@ -100,14 +100,20 @@ function showSetTab(id, btn) {
 }
 
 // ===== Спільний вигляд таблиць довідників (як у «Номенклатурі») =====
-const DIR_FONT = 12;
+const DIR_FONT = 13;
 // Зафіксовані ширини колонок (пікселі): { "Назва таблиці": { "Назва колонки": 100 } }
 const DIR_WIDTHS = {
-  "Користувачі": { "Ім'я": 80, "Скороч.": 60, "Колір": 60, "Логін": 80, "Пароль": 135, "Зміна пар.": 75, "Адмін": 75, "Дії": 70 }
+  "Користувачі": { "Ім'я": 80, "Скороч.": 60, "Колір": 60, "Логін": 80, "Пароль": 135, "Зміна пар.": 75, "Адмін": 75, "Дії": 70 },
+  "Торгові точки": { "ТТ": 80, "Скороч.": 60, "Колір": 60, "Терм. %": 60, "Відп. терм.": 85, "Продавець": 85, "Місце грн": 60, "Дії": 50 },
+  "Ціни": { "Дата": 100, "ТТ": 80, "Ціна грн": 60, "Дії": 50 },
+  "Продавці": { "Продавець": 100, "Закріплена ТТ": 100, "Дії": 50 },
+  "Мотивація": { "Дата": 100, "Продавець": 100, "Ставка грн": 75, "+%": 75, "Мін. за день грн": 75 },
+  "Постачальники": { "Назва": 140, "Правила": 70 },
+  "Види витрат": { "Група / Стаття витрат": 195, "Режим": 125, "Часті": 65, "Коміс. б/г": 65 }
 };
 // Зафіксований розмір шрифту, якщо не 12: { "Назва таблиці": 13 }
 const DIR_FONTS = {};
-const DIR_ICONS = { "Вид.": "🗑", "Відновити": "↺", "Знищити": "✕", "Правила": "📝", "Правила ✓": "📝✓" };
+const DIR_ICONS = { "Вид.": "🗑", "Відновити": "↺", "Знищити": "✕", "Правила": "📝", "Правила ✓": "📝✓", "−": "🗑" };
 const DIR_TABLES = {
   stUsers: ["Користувачі"],
   stOutlets: ["Торгові точки", "Ціни"],
@@ -117,7 +123,7 @@ const DIR_TABLES = {
 };
 const DIR_MONEY = ["Місце грн", "Ціна грн", "Ставка грн", "Мін. за день грн"];
 const DIR_CENTER = ["Терм. %", "+%"];
-const DIR_TMP_KEY = "dir_tmp_widths";
+const DIR_TMP_KEY = "dir_tmp_widths_v2";
 
 const DIR_CSS = `
   .dir-box { overflow:auto !important; width:fit-content; max-width:100%; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
@@ -138,7 +144,7 @@ const DIR_CSS = `
   .dir-tools label { display:flex; flex-direction:column; gap:2px; }
   .dir-tools input { width:64px; padding:3px; font-size:12px; }
   @media (max-width: 768px) {
-    .dir-box table td[colspan] { font-size:calc(var(--dir-font, ${DIR_FONT}px) + 1px) !important; }
+    .dir-box table td[colspan] { font-size:var(--dir-font, ${DIR_FONT}px) !important; }
   }
 `;
 
@@ -258,12 +264,18 @@ function dirStyleTables(oldScroll) {
       const text = btn.textContent.trim();
       const icon = DIR_ICONS[text];
       if (icon) {
-        btn.title = text;
+        if (!btn.title) btn.title = text;
         btn.textContent = icon;
         if (icon.length > 2) btn.classList.add("dir-wide");
       }
       btn.removeAttribute("style");
       btn.classList.add("jo-act-btn");
+    });
+
+    // без значка папки перед назвою групи
+    table.querySelectorAll("td").forEach(td => {
+      const walk = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) walk.currentNode.nodeValue = walk.currentNode.nodeValue.replace(/📁\s*/g, "");
     });
 
     // гроші — до копійок (тільки на екрані), цифри по центру

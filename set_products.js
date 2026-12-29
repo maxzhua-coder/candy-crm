@@ -175,7 +175,7 @@ window.addEventListener("resize", fitProductsTable);
 
 // Розміри таблиці довідника: ширини колонок (пікселі) і шрифт
 const PR_COLS = [360, 50, 90, 90, 90, 90];
-const PR_FONT = 12;
+const PR_FONT = 13;
 
 const PRODUCTS_CSS = `<style>
   #prScroll { overflow:auto; width:fit-content; max-width:100%; }

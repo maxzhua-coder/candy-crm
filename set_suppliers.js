@@ -129,20 +129,20 @@ function renderSuppliersTab() {
       const active = s.is_active !== false;
       const p = active ? "" : "UD_";
       const st = active ? "" : "style='color:#94a3b8; background:#f8fafc;'";
-      const rules = s.ocr_rules ? ` <span style="font-size:11px; color:#64748b;">✓ правила</span>` : "";
-      return `<tr ${st}><td><b>${p}${s.name}</b>${rules}</td></tr>`;
+      return `<tr ${st}><td><b>${p}${s.name}</b></td><td style="text-align:center">${s.ocr_rules ? "✓" : ""}</td></tr>`;
     }).join("");
   } else {
     rows = visible.map(s => {
       const active = s.is_active !== false;
       const safeName = s.name.replace(/'/g, "\'");
       if (!active) {
-        return `<tr style="color:#94a3b8; background:#f8fafc;"><td>UD_${s.name}</td>
+        return `<tr style="color:#94a3b8; background:#f8fafc;"><td>UD_${s.name}</td><td style="text-align:center">${s.ocr_rules ? "✓" : ""}</td>
           <td><button class="btn btn-blue" style="padding:4px 8px" onclick="restoreSupplierDraft('${s.id}')">Відновити</button> <button class="btn btn-red" style="padding:4px 8px" onclick="hardDeleteSupplierDraft('${s.id}', '${safeName}')">Знищити</button></td></tr>`;
       }
-      const mark = s.ocr_rules ? " ✓" : "";
+      // відмітка про правила тепер в окремій колонці
       return `<tr><td><input id="esName_${s.id}" value="${s.name.replace(/"/g, '&quot;')}"></td>
-        <td style="white-space:nowrap;"><button class="btn btn-gray" style="padding:4px 8px" onclick="openSupplierRulesModal('${s.id}')">Правила${mark}</button> <button class="btn btn-red" style="padding:4px 8px" onclick="deleteSupplierDraft('${s.id}', '${safeName}')">Вид.</button></td></tr>`;
+        <td style="text-align:center">${s.ocr_rules ? "✓" : ""}</td>
+        <td style="white-space:nowrap;"><button class="btn btn-gray" style="padding:4px 8px" onclick="openSupplierRulesModal('${s.id}')">Правила</button> <button class="btn btn-red" style="padding:4px 8px" onclick="deleteSupplierDraft('${s.id}', '${safeName}')">Вид.</button></td></tr>`;
     }).join("");
   }
 
@@ -156,7 +156,7 @@ function renderSuppliersTab() {
     ${actions}
     <div style="overflow-x:auto; max-width:100%;">
       <table class="tbl-compact">
-        <tr><th>Назва</th>${(editSuppliersMode && isAdmin)?'<th>Дії</th>':''}</tr>
+        <tr><th>Назва</th><th>Правила</th>${(editSuppliersMode && isAdmin)?'<th>Дії</th>':''}</tr>
         ${rows}
       </table>
     </div>`;
