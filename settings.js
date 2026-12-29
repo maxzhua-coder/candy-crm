@@ -101,7 +101,7 @@ function showSetTab(id, btn) {
 
 // ===== Спільний вигляд таблиць довідників (як у «Номенклатурі») =====
 const DIR_FONT = 13;
-// Зафіксовані ширини колонок (пікселі): { "Назва таблиці": { "Назва колонки": 100 } }
+// Ширини колонок на ПК (пікселі): { "Назва таблиці": { "Назва колонки": 100 } }
 const DIR_WIDTHS = {
   "Користувачі": { "Ім'я": 80, "Скороч.": 60, "Колір": 60, "Логін": 80, "Пароль": 135, "Зміна пар.": 75, "Адмін": 75, "Дії": 70 },
   "Торгові точки": { "ТТ": 80, "Скороч.": 60, "Колір": 60, "Терм. %": 60, "Відп. терм.": 85, "Продавець": 85, "Місце грн": 60, "Дії": 50 },
@@ -111,8 +111,18 @@ const DIR_WIDTHS = {
   "Постачальники": { "Назва": 140, "Правила": 70 },
   "Види витрат": { "Група / Стаття витрат": 195, "Режим": 125, "Часті": 65, "Коміс. б/г": 65 }
 };
-// Зафіксований розмір шрифту, якщо не 12: { "Назва таблиці": 13 }
-const DIR_FONTS = {};
+// Телефон: свої ширини колонок
+const DIR_PHONE_WIDTHS = {
+  "Користувачі": { "Ім'я": 100, "Скороч.": 70, "Колір": 60, "Логін": 100, "Пароль": 150, "Зміна пар.": 75, "Адмін": 75, "Дії": 70 },
+  "Торгові точки": { "ТТ": 80, "Скороч.": 65, "Колір": 60, "Терм. %": 60, "Відп. терм.": 85, "Продавець": 85, "Місце грн": 60, "Дії": 50 },
+  "Ціни": { "Дата": 120, "ТТ": 80, "Ціна грн": 60, "Дії": 50 },
+  "Продавці": { "Продавець": 100, "Закріплена ТТ": 100, "Дії": 50 },
+  "Мотивація": { "Дата": 120, "Продавець": 100, "Ставка грн": 75, "+%": 75, "Мін. за день грн": 75, "Дії": 50 },
+  "Постачальники": { "Назва": 140, "Правила": 70, "Дії": 75 },
+  "Види витрат": { "Група / Стаття витрат": 195, "Режим": 125, "Часті": 65, "Коміс. б/г": 65, "Дії": 75 }
+};
+// Шрифт на телефоні, якщо не 13
+const DIR_PHONE_FONTS = {};
 const DIR_ICONS = { "Вид.": "🗑", "Відновити": "↺", "Знищити": "✕", "Правила": "📝", "Правила ✓": "📝✓", "−": "🗑" };
 const DIR_TABLES = {
   stUsers: ["Користувачі"],
@@ -123,7 +133,6 @@ const DIR_TABLES = {
 };
 const DIR_MONEY = ["Місце грн", "Ціна грн", "Ставка грн", "Мін. за день грн"];
 const DIR_CENTER = ["Терм. %", "+%"];
-const DIR_TMP_KEY = "dir_tmp_widths_v2";
 
 const DIR_CSS = `
   .dir-box { overflow:auto !important; width:fit-content; max-width:100%; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
@@ -139,27 +148,12 @@ const DIR_CSS = `
   .dir-box table input:not([type=checkbox]):not([type=radio]), .dir-box table select { width:100% !important; min-width:0; margin:0; padding:3px 2px !important; box-sizing:border-box; font-size:var(--dir-font, ${DIR_FONT}px) !important; font-family:inherit; }
   .dir-box table button.jo-act-btn { padding:0 !important; margin:1px; }
   .dir-box table button.dir-wide { width:auto; min-width:26px; padding:0 3px !important; }
-  .dir-name { width:100%; font-size:14px; font-weight:700; }
-  .dir-tools { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; padding:6px; background:#fef9c3; border:1px dashed #ca8a04; border-radius:6px; font-size:11px; }
-  .dir-tools label { display:flex; flex-direction:column; gap:2px; }
-  .dir-tools input { width:64px; padding:3px; font-size:12px; }
   @media (max-width: 768px) {
     .dir-box table td[colspan] { font-size:var(--dir-font, ${DIR_FONT}px) !important; }
   }
 `;
 
 document.head.insertAdjacentHTML("beforeend", `<style>${DIR_CSS}</style>`);
-
-function dirTmpWidths() {
-  try { return JSON.parse(localStorage.getItem(DIR_TMP_KEY)) || {}; } catch (e) { return {}; }
-}
-
-function dirSaveTmpWidth(table, col, value) {
-  const all = dirTmpWidths();
-  all[table] = all[table] || {};
-  all[table][col] = value;
-  try { localStorage.setItem(DIR_TMP_KEY, JSON.stringify(all)); } catch (e) {}
-}
 
 const dirLabel = th => th.innerHTML.replace(/<br\s*\/?>/g, " ").replace(/<[^>]+>/g, "").trim();
 
@@ -174,24 +168,23 @@ function dirFitBox(box, single) {
   box.style.maxHeight = Math.max(200, window.innerHeight - top - Math.min(below, 40)) + "px";
 }
 
-// Ширини колонок + тимчасові поля для їх підбору
+// Ширини колонок і шрифт: окремо для ПК і телефону
 function dirSetWidths(table, name, single) {
   const box = table.parentElement;
   const heads = [...table.rows[0].cells];
   const labels = heads.map(th => { const t = dirLabel(th); return (!t || t === "+") ? "Дії" : t; });
 
   // спершу міряємо, скільки колонки займають самі
-  const tmpFont = +dirTmpWidths()[name]?.__font;
-  const font = tmpFont || DIR_FONTS[name] || DIR_FONT;
+  const phone = window.matchMedia("(max-width: 768px)").matches;
+  const font = (phone && DIR_PHONE_FONTS[name]) || DIR_FONT;
   table.style.setProperty("--dir-font", font + "px");
 
   table.classList.add("dir-measure");
   const natural = heads.map(th => Math.max(50, Math.min(360, Math.ceil(th.getBoundingClientRect().width))));
   table.classList.remove("dir-measure");
 
-  const tmp = dirTmpWidths()[name] || {};
-  const fixed = DIR_WIDTHS[name] || {};
-  const widths = labels.map((l, i) => +tmp[l] || fixed[l] || natural[i]);
+  const fixed = (phone ? DIR_PHONE_WIDTHS : DIR_WIDTHS)[name] || {};
+  const widths = labels.map((l, i) => fixed[l] || natural[i]);
 
   const group = document.createElement("colgroup");
   widths.forEach(w => { const c = document.createElement("col"); c.style.width = w + "px"; group.appendChild(c); });
@@ -203,45 +196,6 @@ function dirSetWidths(table, name, single) {
   table.style.maxWidth = "none";
   table.style.width = total();
 
-  const tools = document.createElement("div");
-  tools.className = "dir-tools";
-  const title = document.createElement("div");
-  title.className = "dir-name";
-  title.textContent = name;
-  tools.appendChild(title);
-
-  const fontLabel = document.createElement("label");
-  fontLabel.textContent = "Шрифт";
-  const fontInp = document.createElement("input");
-  fontInp.type = "number";
-  fontInp.value = font;
-  fontInp.oninput = () => {
-    const v = +fontInp.value;
-    if (v < 8 || v > 24) return;
-    table.style.setProperty("--dir-font", v + "px");
-    dirSaveTmpWidth(name, "__font", v);
-  };
-  fontLabel.appendChild(fontInp);
-  tools.appendChild(fontLabel);
-
-  labels.forEach((l, i) => {
-    const label = document.createElement("label");
-    label.textContent = l;
-    const inp = document.createElement("input");
-    inp.type = "number";
-    inp.value = widths[i];
-    inp.oninput = () => {
-      const w = +inp.value;
-      if (w < 20) return;
-      widths[i] = w;
-      group.children[i].style.width = w + "px";
-      table.style.width = total();
-      dirSaveTmpWidth(name, l, w);
-    };
-    label.appendChild(inp);
-    tools.appendChild(label);
-  });
-  box.before(tools);
   dirFitBox(box, single);
 }
 
