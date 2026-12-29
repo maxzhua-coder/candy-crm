@@ -1215,3 +1215,18 @@ input[type="date"]::-webkit-date-and-time-value { margin: 0; text-align: left; }
 @media (max-width: 768px) {
   .modal input[type="date"], .modal select { height: 42px; }
 }
+
+/* Бокове меню тільки для комп'ютера (широкий екран і мишка) */
+.nav-ico { display: none; }
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  #appScreen { padding-left: 92px; }
+  .nav { position: fixed; top: 0; bottom: 0; left: 0; width: 92px; z-index: 110; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 4px; background: #f0f4f9; border-bottom: none; overflow-x: hidden; overflow-y: auto; }
+  .nav button, .nav button.active { position: relative; flex-direction: column; flex-shrink: 0; gap: 4px; padding: 0; border: none; background: transparent; color: #444746; font-size: 12px; white-space: normal; text-align: center; }
+  .nav-ico { display: flex; align-items: center; justify-content: center; width: 56px; height: 32px; border-radius: 16px; transition: background-color .15s; }
+  .nav-ico svg { width: 24px; height: 24px; }
+  .nav button:hover .nav-ico { background: #e1e5ea; }
+  .nav button.active { color: #004a77; }
+  .nav button.active .nav-ico { background: #c2e7ff; }
+  #draftBadge { position: absolute; top: 2px; right: 12px; display: flex; }
+  .nav button.active .draft-dot-pc { background: #eab308; box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.35); }
+}

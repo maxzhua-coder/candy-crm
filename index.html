@@ -81,12 +81,12 @@
   </div>
   <div id="mobDraftBanner" class="mob-draft-banner hidden" onclick="openMobileDrafts()">Є непроведені документи</div>
   <div class="nav">
-    <button class="active" onclick="showTab('tabHome', this)">Головна</button>
-    <button id="btnNavJournal" onclick="showTab('tabJournal', this)">Журнал (ЖО)<span id="draftBadge"></span></button>
-    <button onclick="showTab('tabDaily', this)">По днях</button>
-    <button onclick="showTab('tabDebts', this)">Борги</button>
-    <button onclick="showTab('tabSalary', this)">ЗП</button>
-    <button id="btnNavSet" onclick="showTab('tabSet', this)">Довідники</button>
+    <button class="active" onclick="showTab('tabHome', this)"><span class="nav-ico"><svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M11,39h7.5V26.5h11V39H37V19.5L24,9.75L11,19.5V39ZM8,42V18L24,6L40,18V42H26.5V29.5h-5V42H8ZM24,24.35Z"/></svg></span>Головна</button>
+    <button id="btnNavJournal" onclick="showTab('tabJournal', this)"><span class="nav-ico"><svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M6,42V6H19.25q0.25-1.75 1.6-2.88T24,2t3.15,1.13T28.75,6H42V42H6Zm3-3H39V9H9V39Zm5-5H27.65V31H14v3Zm0-8.5H34v-3H14v3ZM14,17H34V14H14v3ZM25.23,7.63Q25.75,7.1 25.75,6.4T25.23,5.17T24,4.65T22.78,5.17T22.25,6.4t0.53,1.23T24,8.15t1.23-0.52ZM9,39V9V39Z"/></svg></span>Журнал (ЖО)<span id="draftBadge"></span></button>
+    <button onclick="showTab('tabDaily', this)"><span class="nav-ico"><svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M22,28V24h4v4H22Zm-8,0V24h4v4H14Zm16,0V24h4v4H30Zm-8,8V32h4v4H22Zm-8,0V32h4v4H14Zm16,0V32h4v4H30ZM6,44V7h6.25V4H15.5V7h17V4h3.25V7H42V44H6Zm3-3H39V19.5H9V41ZM9,16.5H39V10H9v6.5Zm0,0V10v6.5Z"/></svg></span>По днях</button>
+    <button onclick="showTab('tabDebts', this)"><span class="nav-ico"><svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M27,27q-2.5,0-4.25-1.75T21,21t1.75-4.25T27,15t4.25,1.75T33,21t-1.75,4.25T27,27ZM8,34V8H46V34H8Zm8-3H38q0-2.1 1.45-3.55T43,26V16q-2.1,0-3.55-1.45T38,11H16q0,2.1-1.45,3.55T11,16V26q2.1,0 3.55,1.45T16,31ZM2,40V14H5V37H40v3H2Zm9-9V11V31Z"/></svg></span>Борги</button>
+    <button onclick="showTab('tabSalary', this)"><span class="nav-ico"><svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M4,38V10H44V38H4Zm6-9.5h6q0.85,0 1.43-0.58T18,26.5V22.75q0-0.74-0.6-1.25T16,21H12.5V18.5H18V16H10v7.5h5.5V26H10v2.5Zm11.6,3.9H38.4V31.3q0-2.25-2.28-3.6T30,26.35t-6.13,1.34T21.6,31.3v1.1ZM30,23.6q1.65,0 2.83-1.18T34,19.6t-1.17-2.82T30,15.6t-2.82,1.17T26,19.6t1.18,2.82T30,23.6ZM7,35H41V13H7V35Zm0,0V13V35Z"/></svg></span>ЗП</button>
+    <button id="btnNavSet" onclick="showTab('tabSet', this)"><span class="nav-ico"><svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M12.4,33q2.68,0 5.21,0.63T22.6,35.5V14.15q-2.25-1.5-4.88-2.33T12.4,11q-1.9,0-3.72,0.48T5,12.65v21.7q1.55-0.7 3.53-1.02T12.4,33Zm13.2,2.5q2.5-1.25 4.9-1.88T35.6,33q1.9,0 3.93,0.3T43,34.1V12.65q-1.7-0.85-3.59-1.25T35.6,11q-2.7,0-5.23,0.82T25.6,14.15V35.5ZM24.1,40q-2.55-1.9-5.55-2.92T12.4,36.05q-2.6,0-5.63,1.03T2,39.2V10.6Q4.1,9.4 6.91,8.7T12.4,8q3.15,0 6.13,0.85t5.57,2.6q2.55-1.75 5.48-2.6T35.6,8q2.69,0 5.49,0.72T46,10.6V39.2q-1.7-1.15-4.75-2.15t-5.65-1q-3.15,0-6.05,1.05T24.1,40ZM13.8,23.25ZM28,19.3V16.9q1.65-0.7 3.38-1.05T35,15.5q1.3,0 2.55,0.2T40,16.2v2.2q-1.2-0.45-2.42-0.68T35,17.5q-1.9,0-3.65,0.47T28,19.3Zm0,11V27.85q1.65-0.68 3.38-1.01T35,26.5q1.3,0 2.55,0.2T40,27.2v2.2q-1.2-0.45-2.42-0.68T35,28.5q-1.9,0-3.65,0.45T28,30.3Zm0-5.5V22.4q1.65-0.7 3.38-1.05T35,21q1.3,0 2.55,0.2T40,21.7v2.2q-1.2-0.45-2.42-0.68T35,23q-1.9,0-3.65,0.47T28,24.8Z"/></svg></span>Довідники</button>
   </div>
   <div class="container">
     <div id="tabHome"></div>
