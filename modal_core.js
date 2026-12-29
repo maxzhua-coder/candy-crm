@@ -79,6 +79,22 @@ function applyCompactModalSize(body, isMob, customMaxWidth) {
   }
 }
 
+function setModalFixedLayout(body, on) {
+  body.style.display = on ? 'flex' : '';
+  body.style.flexDirection = on ? 'column' : '';
+  if (!on) return;
+  body.style.overflowY = 'hidden';
+  const title = body.firstElementChild;
+  const middle = body.querySelector('.mc-body');
+  const footer = body.lastElementChild;
+  title.style.flexShrink = '0';
+  footer.style.flexShrink = '0';
+  middle.style.cssText = 'flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding-right:6px;';
+  footer.style.borderTop = '1px solid #e2e8f0';
+  footer.style.paddingTop = '12px';
+  footer.style.marginTop = '0';
+}
+
 function openAppModal(opts) {
   const bg = document.getElementById('modalBg');
   const body = document.getElementById('modalBody');
@@ -117,6 +133,9 @@ function openAppModal(opts) {
     </div>
     ${footerHtml}
   `;
+
+  // Вікна з кнопками знизу: заголовок і кнопки стоять на місці, прокручується тільки середина
+  setModalFixedLayout(body, buttons.length > 0);
 
   buttons.forEach((b, i) => {
     const btnEl = document.getElementById(`mcBtn_${i}`);
@@ -355,6 +374,8 @@ function closeAppModal() {
   if (bg) {
     bg.classList.remove('open');
     bg.style.display = '';
+    const body = document.getElementById('modalBody');
+    if (body) { body.style.display = ''; body.style.flexDirection = ''; body.style.overflowY = 'auto'; }
   }
   unlockBackgroundScrollIfNoneOpen();
 }
