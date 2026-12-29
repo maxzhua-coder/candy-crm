@@ -1235,3 +1235,8 @@ input[type="date"]::-webkit-date-and-time-value { margin: 0; text-align: left; }
   #draftBadge { position: absolute; top: 2px; right: 12px; display: flex; }
   .nav button.active .draft-dot-pc { background: #eab308; box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.35); }
 }
+
+/* Менші екрани (ноутбук): компактне бокове меню. 1440px — межа */
+@media (max-width: 1440px) {
+  :root { --nav-w: 90px; --nav-ico: 26px; --nav-font: 11px; --nav-gap: 8px; --nav-user-gap: 18px; --nav-user-font: 13px; --nav-line: 4px; }
+}
