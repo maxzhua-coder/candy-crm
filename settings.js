@@ -102,7 +102,12 @@ function showSetTab(id, btn) {
 // ===== Спільний вигляд таблиць довідників (як у «Номенклатурі») =====
 const DIR_FONT = 12;
 // Зафіксовані ширини колонок (пікселі): { "Назва таблиці": { "Назва колонки": 100 } }
-const DIR_WIDTHS = {};
+const DIR_WIDTHS = {
+  "Користувачі": { "Ім'я": 80, "Скороч.": 60, "Колір": 60, "Логін": 80, "Пароль": 135, "Зміна пар.": 75, "Адмін": 75, "Дії": 70 }
+};
+// Зафіксований розмір шрифту, якщо не 12: { "Назва таблиці": 13 }
+const DIR_FONTS = {};
+const DIR_ICONS = { "Вид.": "🗑", "Відновити": "↺", "Знищити": "✕", "Правила": "📝", "Правила ✓": "📝✓" };
 const DIR_TABLES = {
   stUsers: ["Користувачі"],
   stOutlets: ["Торгові точки", "Ціни"],
@@ -116,7 +121,7 @@ const DIR_TMP_KEY = "dir_tmp_widths";
 
 const DIR_CSS = `
   .dir-box { overflow:auto !important; width:fit-content; max-width:100%; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
-  .dir-box table th, .dir-box table td { box-sizing:border-box; padding:3px 4px; font-size:${DIR_FONT}px !important; font-weight:400 !important; white-space:normal !important; overflow-wrap:anywhere; vertical-align:middle; }
+  .dir-box table th, .dir-box table td { box-sizing:border-box; padding:3px 4px; font-size:var(--dir-font, ${DIR_FONT}px) !important; font-weight:400 !important; white-space:normal !important; overflow-wrap:anywhere; vertical-align:middle; }
   .dir-box table.dir-measure th, .dir-box table.dir-measure td { white-space:nowrap !important; }
   .dir-box table.dir-measure input:not([type=checkbox]):not([type=radio]) { width:120px !important; }
   .dir-box table.dir-measure input[type=number], .dir-box table.dir-measure input[maxlength] { width:60px !important; }
@@ -125,13 +130,15 @@ const DIR_CSS = `
   .dir-box table th, .dir-box table td[colspan] { font-weight:700 !important; }
   .dir-box table th { text-align:center !important; position:sticky; top:0; z-index:1; background:#f8fafc; }
   .dir-box table td b { font-weight:400; }
-  .dir-box table input:not([type=checkbox]):not([type=radio]), .dir-box table select { width:100% !important; min-width:0; margin:0; padding:3px 2px !important; box-sizing:border-box; font-size:${DIR_FONT}px !important; font-family:inherit; }
-  .dir-box table button.btn { padding:2px 6px !important; font-size:11px; }
+  .dir-box table input:not([type=checkbox]):not([type=radio]), .dir-box table select { width:100% !important; min-width:0; margin:0; padding:3px 2px !important; box-sizing:border-box; font-size:var(--dir-font, ${DIR_FONT}px) !important; font-family:inherit; }
+  .dir-box table button.jo-act-btn { padding:0 !important; margin:1px; }
+  .dir-box table button.dir-wide { width:auto; min-width:26px; padding:0 3px !important; }
+  .dir-name { width:100%; font-size:14px; font-weight:700; }
   .dir-tools { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; padding:6px; background:#fef9c3; border:1px dashed #ca8a04; border-radius:6px; font-size:11px; }
   .dir-tools label { display:flex; flex-direction:column; gap:2px; }
   .dir-tools input { width:64px; padding:3px; font-size:12px; }
   @media (max-width: 768px) {
-    .dir-box table td[colspan] { font-size:13px !important; }
+    .dir-box table td[colspan] { font-size:calc(var(--dir-font, ${DIR_FONT}px) + 1px) !important; }
   }
 `;
 
@@ -168,6 +175,10 @@ function dirSetWidths(table, name, single) {
   const labels = heads.map(th => { const t = dirLabel(th); return (!t || t === "+") ? "Дії" : t; });
 
   // спершу міряємо, скільки колонки займають самі
+  const tmpFont = +dirTmpWidths()[name]?.__font;
+  const font = tmpFont || DIR_FONTS[name] || DIR_FONT;
+  table.style.setProperty("--dir-font", font + "px");
+
   table.classList.add("dir-measure");
   const natural = heads.map(th => Math.max(50, Math.min(360, Math.ceil(th.getBoundingClientRect().width))));
   table.classList.remove("dir-measure");
@@ -188,6 +199,25 @@ function dirSetWidths(table, name, single) {
 
   const tools = document.createElement("div");
   tools.className = "dir-tools";
+  const title = document.createElement("div");
+  title.className = "dir-name";
+  title.textContent = name;
+  tools.appendChild(title);
+
+  const fontLabel = document.createElement("label");
+  fontLabel.textContent = "Шрифт";
+  const fontInp = document.createElement("input");
+  fontInp.type = "number";
+  fontInp.value = font;
+  fontInp.oninput = () => {
+    const v = +fontInp.value;
+    if (v < 8 || v > 24) return;
+    table.style.setProperty("--dir-font", v + "px");
+    dirSaveTmpWidth(name, "__font", v);
+  };
+  fontLabel.appendChild(fontInp);
+  tools.appendChild(fontLabel);
+
   labels.forEach((l, i) => {
     const label = document.createElement("label");
     label.textContent = l;
@@ -222,6 +252,19 @@ function dirStyleTables(oldScroll) {
     box.classList.add("dir-box");
     box.dataset.name = name;
     box.dataset.single = names.length === 1 && name === names[0] ? "1" : "";
+
+    // кнопки дій — значками, як у журналі операцій
+    table.querySelectorAll("button.btn").forEach(btn => {
+      const text = btn.textContent.trim();
+      const icon = DIR_ICONS[text];
+      if (icon) {
+        btn.title = text;
+        btn.textContent = icon;
+        if (icon.length > 2) btn.classList.add("dir-wide");
+      }
+      btn.removeAttribute("style");
+      btn.classList.add("jo-act-btn");
+    });
 
     // гроші — до копійок (тільки на екрані), цифри по центру
     [...table.rows].slice(1).forEach(row => {
