@@ -265,6 +265,63 @@ window.addEventListener("resize", () => {
   document.querySelectorAll(".dir-box").forEach(box => dirFitBox(box, !!box.dataset.single));
 });
 
+// Риска перед «Старт обліку» та «Архів» + два вигляди підменю на ПК
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .set-sep { flex-shrink:0; align-self:stretch; border-top:1px solid #cbd5e1; border-left:1px solid #cbd5e1; border-width:1px 0 0 0; }
+  #subTune { display:none; }
+  @media (max-width: 700px) { .set-sep { border-width:0 0 0 1px; } }
+  @media (min-width: 769px) and (hover: hover) and (pointer: fine) {
+    .set-layout { grid-template-columns:1fr; }
+    .set-menu { gap:var(--sub-gap, 6px); }
+    .set-menu button { font-size:var(--sub-font, 13px); padding:var(--sub-pad, 9px) 12px; }
+    /* Варіант 1: друга бокова панель */
+    body.sm-side #appScreen:has(#tabSet:not(.hidden)) { padding-left:calc(var(--nav-w) + var(--sub-w, 190px)); }
+    body.sm-side .set-menu { position:fixed; left:var(--nav-w); top:0; bottom:0; width:var(--sub-w, 190px); z-index:105; overflow-y:auto; padding:14px 8px; background:#eef2f7; border:0; border-right:1px solid #c5cfdd; border-radius:0; }
+    body.sm-side .set-menu button { flex-shrink:0; white-space:normal; }
+    /* Варіант 3: вкладки вгорі */
+    body.sm-tabs .set-menu { flex-direction:row; flex-wrap:wrap; background:transparent; border:0; border-bottom:1px solid #cbd5e1; border-radius:0; padding:0; }
+    body.sm-tabs .set-menu button { background:transparent; color:var(--text); border-radius:0; border-bottom:3px solid transparent; }
+    body.sm-tabs .set-menu button.active { color:var(--primary); border-bottom-color:var(--primary); }
+    body.sm-tabs .set-sep { border-width:0 0 0 1px; margin:6px 0; }
+    #subTune { display:flex; flex-direction:column; gap:6px; position:fixed; right:16px; bottom:16px; z-index:120; width:270px; padding:12px; background:#fef08a; border:2px solid #eab308; border-radius:10px; font-size:13px; box-shadow:0 6px 20px rgba(0,0,0,.2); }
+    #subTune label { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    #subTune input { width:64px; padding:3px 5px; }
+    #subTune select { padding:3px; }
+  }
+</style>`);
+
+// ТИМЧАСОВО: жовте віконце для підбору вигляду підменю (потім приберемо)
+const subSaved = (() => { try { return JSON.parse(localStorage.getItem("sub_tune")) || {}; } catch (e) { return {}; } })();
+const SUB_ITEMS = [
+  ["--sub-font", "Шрифт", 13],
+  ["--sub-pad", "Відступ у кнопці (зверху/знизу)", 9],
+  ["--sub-gap", "Відступ між пунктами", 6],
+  ["--sub-w", "Ширина бокової панелі", 190]
+];
+function subApply() {
+  SUB_ITEMS.forEach(([key, , def]) => document.documentElement.style.setProperty(key, (subSaved[key] ?? def) + "px"));
+  const tabs = subSaved.view === "tabs";
+  document.body.classList.toggle("sm-tabs", tabs);
+  document.body.classList.toggle("sm-side", !tabs);
+}
+function subTune(host) {
+  subApply();
+  const panel = document.createElement("div");
+  panel.id = "subTune";
+  panel.innerHTML = `<b>Підменю (тимчасово)</b>
+    <label>Вигляд <select data-key="view"><option value="side">Бокова панель</option><option value="tabs">Вкладки вгорі</option></select></label>`
+    + SUB_ITEMS.map(([key, text, def]) => `<label>${text} <input type="number" min="0" data-key="${key}" value="${subSaved[key] ?? def}"></label>`).join("");
+  panel.querySelector("select").value = subSaved.view || "side";
+  panel.addEventListener("input", e => {
+    if (e.target.value === "") return;
+    subSaved[e.target.dataset.key] = e.target.value;
+    try { localStorage.setItem("sub_tune", JSON.stringify(subSaved)); } catch (err) {}
+    subApply();
+    window.dispatchEvent(new Event("resize"));
+  });
+  host.appendChild(panel);
+}
+
 function renderSettings() {
   const tabSetEl = document.getElementById("tabSet");
   if (!tabSetEl) return;
@@ -285,11 +342,11 @@ function renderSettings() {
   const redDot = unmappedCount > 0 ? ` <span style="color:#ef4444; font-size:14px; font-weight:900;">●</span>` : "";
 
   const startBalBtn = isAdmin
-    ? `<button type="button" class="${activeSetTab==='stStartBalance'?'active':''}" style="border-top:1px solid #cbd5e1; margin-top:4px; padding-top:10px; ${activeSetTab==='stStartBalance'?'':'color:#1e3a8a;'}" onclick="showSetTab('stStartBalance', this)">🔒 Старт обліку</button>`
+    ? `<span class="set-sep"></span><button type="button" class="${activeSetTab==='stStartBalance'?'active':''}" onclick="showSetTab('stStartBalance', this)">Старт обліку</button>`
     : "";
 
   const archiveBtn = isAdmin
-    ? `<button type="button" class="${activeSetTab==='stArchiveImport'?'active':''}" style="${activeSetTab==='stArchiveImport'?'':'color:#334155;'}" onclick="showSetTab('stArchiveImport', this)">📦 Архів</button>`
+    ? `<button type="button" class="${activeSetTab==='stArchiveImport'?'active':''}" onclick="showSetTab('stArchiveImport', this)">Архів</button>`
     : "";
 
   const startBalCard = isAdmin
@@ -333,6 +390,7 @@ function renderSettings() {
     }
   }
 
+  subTune(tabSetEl);
   dirStyleTables(oldScroll);
 
   if (activeSetTab === "stArchiveImport" && typeof loadArchiveStats === "function") {
