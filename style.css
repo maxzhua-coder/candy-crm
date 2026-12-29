@@ -1217,16 +1217,24 @@ input[type="date"]::-webkit-date-and-time-value { margin: 0; text-align: left; }
 }
 
 /* Бокове меню тільки для комп'ютера (широкий екран і мишка) */
-.nav-ico { display: none; }
+:root { --nav-w: 110px; --nav-ico: 24px; --nav-font: 12px; --nav-gap: 10px; --nav-user-gap: 24px; --nav-user-font: 14px; --nav-line: 3px; }
+.nav-ico, #navTune { display: none; }
 @media (min-width: 769px) and (hover: hover) and (pointer: fine) {
-  #appScreen { padding-left: 92px; }
-  .nav { position: fixed; top: 0; bottom: 0; left: 0; width: 92px; z-index: 110; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 4px; background: #f0f4f9; border-bottom: none; overflow-x: hidden; overflow-y: auto; }
-  .nav button, .nav button.active { position: relative; flex-direction: column; flex-shrink: 0; gap: 4px; padding: 0; border: none; background: transparent; color: #444746; font-size: 12px; white-space: normal; text-align: center; }
-  .nav-ico { display: flex; align-items: center; justify-content: center; width: 56px; height: 32px; border-radius: 16px; transition: background-color .15s; }
-  .nav-ico svg { width: 24px; height: 24px; }
+  .topbar { display: none; }
+  #appScreen { padding-left: var(--nav-w); }
+  .nav { position: fixed; top: 0; bottom: 0; left: 0; width: var(--nav-w); z-index: 110; flex-direction: column; align-items: stretch; gap: var(--nav-gap); padding: 14px 0; background: #f0f4f9; border-bottom: none; overflow-x: hidden; overflow-y: auto; }
+  #navUser { flex-shrink: 0; padding: 0 6px; text-align: center; font-weight: 700; font-size: var(--nav-user-font) !important; overflow-wrap: anywhere; margin-bottom: calc(var(--nav-user-gap) - var(--nav-gap)); }
+  .nav button, .nav button.active { position: relative; display: flex; flex-direction: column; align-items: center; flex-shrink: 0; gap: 4px; min-width: 0; padding: 0 4px; border: none; border-radius: 0; background: transparent; color: #444746; font-size: var(--nav-font); font-weight: 600; white-space: normal; text-align: center; }
+  .nav-ico { display: flex; align-items: center; justify-content: center; width: calc(var(--nav-ico) + 32px); height: calc(var(--nav-ico) + 8px); border-radius: 100px; }
+  .nav-ico svg { width: var(--nav-ico); height: var(--nav-ico); }
   .nav button:hover .nav-ico { background: #e1e5ea; }
   .nav button.active { color: #004a77; }
   .nav button.active .nav-ico { background: #c2e7ff; }
+  .nav button.active::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--nav-line); border-radius: 0 4px 4px 0; background: var(--primary); }
+  #btnRefresh { margin-top: auto; }
   #draftBadge { position: absolute; top: 2px; right: 12px; display: flex; }
   .nav button.active .draft-dot-pc { background: #eab308; box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.35); }
+  #navTune { display: flex; flex-direction: column; gap: 6px; position: fixed; right: 16px; bottom: 16px; z-index: 120; width: 250px; padding: 12px; background: #fef08a; border: 2px solid #eab308; border-radius: 10px; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+  #navTune label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #navTune input { width: 64px; padding: 3px 5px; }
 }

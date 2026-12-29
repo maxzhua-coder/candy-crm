@@ -75,8 +75,8 @@
   <div class="topbar">
     <div style="font-weight:700; font-size:15px;"><span id="uName"></span></div>
     <div style="display:flex; gap:8px; align-items:center;">
-      <button id="btnRefresh" type="button" class="btn btn-red" style="padding:5px 10px; min-width:84px; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none;" title="Клік — оновити дані, утримання — оновити весь додаток">Оновити</button>
-      <button class="btn btn-gray" style="padding:5px 10px" onclick="logout()">Вийти</button>
+      <button id="btnRefresh" type="button" class="btn btn-red" style="padding:5px 10px; min-width:84px; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none;" title="Клік — оновити дані, утримання — оновити весь додаток"><span class="nav-ico"><svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M24,40q-6.65,0-11.33-4.67T8,24t4.68-11.33T24,8q4.25,0 7.45,1.73T37,14.45V8h3V20.7H27.3v-3h8.4q-1.9-3-4.85-4.85T24,11q-5.45,0-9.23,3.77T11,24t3.78,9.23T24,37q4.15,0 7.6-2.38t4.8-6.28h3.1q-1.45,5.25-5.75,8.45T24,40Z"/></svg></span>Оновити</button>
+      <button class="btn btn-gray" style="padding:5px 10px" id="btnLogout" onclick="logout()"><span class="nav-ico"><svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M6,42V28.5H9V39H39V9H9V19.5H6V6H42V42H6Zm14.65-8.35L18.4,31.4l5.9-5.9H6v-3H24.3l-5.9-5.9l2.25-2.25L30.3,24l-9.65,9.65Z"/></svg></span>Вийти</button>
     </div>
   </div>
   <div id="mobDraftBanner" class="mob-draft-banner hidden" onclick="openMobileDrafts()">Є непроведені документи</div>
@@ -97,6 +97,73 @@
     <div id="tabSet" class="hidden"></div>
   </div>
 </div>
+
+<script>
+  // Комп'ютер: прізвище, «Оновити» і «Вийти» переїжджають у бокове меню
+  (function() {
+    function el(id) { return document.getElementById(id); }
+    var nav = document.querySelector(".nav"), top = document.querySelector(".topbar");
+    var user = el("uName").parentNode, ref = el("btnRefresh"), out = el("btnLogout"), box = out.parentNode;
+    user.id = "navUser";
+    var pc = window.matchMedia("(min-width: 769px) and (hover: hover) and (pointer: fine)");
+    function place() {
+      if (pc.matches) { nav.insertBefore(user, nav.firstChild); nav.appendChild(ref); nav.appendChild(out); }
+      else { top.insertBefore(user, top.firstChild); box.appendChild(ref); box.appendChild(out); }
+    }
+    place();
+    if (pc.addEventListener) pc.addEventListener("change", place);
+
+    // Якщо програма переписує текст кнопки, повертаємо іконку на місце
+    [].forEach.call(document.querySelectorAll(".nav-ico"), function(icon) {
+      var b = icon.parentNode;
+      new MutationObserver(function() {
+        if (!b.contains(icon)) b.insertBefore(icon, b.firstChild);
+      }).observe(b, { childList: true });
+    });
+  })();
+</script>
+<!-- ТИМЧАСОВО: жовте віконце для підбору розмірів меню (потім приберемо) -->
+<script>
+  (function() {
+    var items = [
+      ["--nav-w", "Ширина панелі", 110],
+      ["--nav-ico", "Розмір іконки", 24],
+      ["--nav-font", "Шрифт кнопок", 12],
+      ["--nav-gap", "Відступ між кнопками", 10],
+      ["--nav-user-gap", "Відступ під прізвищем", 24],
+      ["--nav-user-font", "Шрифт прізвища", 14],
+      ["--nav-line", "Товщина риски", 3]
+    ];
+    var saved = {};
+    try { saved = JSON.parse(localStorage.getItem("nav_tune")) || {}; } catch (e) {}
+    var panel = document.createElement("div");
+    panel.id = "navTune";
+    panel.innerHTML = "<b>Бокове меню (тимчасово)</b>";
+    items.forEach(function(it) {
+      var val = saved[it[0]] !== undefined ? saved[it[0]] : it[2];
+      var row = document.createElement("label");
+      row.textContent = it[1];
+      var inp = document.createElement("input");
+      inp.type = "number"; inp.min = 0; inp.value = val;
+      function apply() {
+        if (inp.value === "") return;
+        document.documentElement.style.setProperty(it[0], inp.value + "px");
+        saved[it[0]] = inp.value;
+        try { localStorage.setItem("nav_tune", JSON.stringify(saved)); } catch (e) {}
+      }
+      inp.addEventListener("input", apply);
+      apply();
+      row.appendChild(inp);
+      panel.appendChild(row);
+    });
+    document.getElementById("appScreen").appendChild(panel);
+    // Віконце видно тільки на «Головній»
+    var home = document.getElementById("tabHome");
+    function sync() { panel.style.display = home.classList.contains("hidden") ? "none" : ""; }
+    new MutationObserver(sync).observe(home, { attributes: true, attributeFilter: ["class"] });
+    sync();
+  })();
+</script>
 
 <div id="modalBg" class="modal-bg">
   <div class="modal" id="modalBody"></div>
