@@ -354,6 +354,45 @@ function applyUserPeriodToViews() {
   }
 }
 
+// ===== Вхід через Supabase Auth =====
+// Людина вводить логін. Для Auth робимо з нього технічну адресу
+async function authEmail(username) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(username));
+  const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+  return hex.slice(0, 32) + "@dvarachka.app";
+}
+
+// префікс потрібен, бо Auth не приймає паролі коротші за 6 символів
+function authPass(p) {
+  return "dr#2027:" + p;
+}
+
+// переносить паролі з таблиці користувачів у Supabase Auth
+async function syncAuthUsers() {
+  const { data, error } = await db.functions.invoke("app-users", { body: {} });
+  if (error) return error.message;
+  return (data && data.error) || "";
+}
+
+async function authSignIn(username, password) {
+  return db.auth.signInWithPassword({ email: await authEmail(username), password: authPass(password) });
+}
+
+async function loadSessionUser() {
+  const { data } = await db.auth.getSession();
+  if (!data || !data.session) return null;
+  const res = await db.from("users").select("*").eq("auth_id", data.session.user.id).eq("is_active", true);
+  if (res.error) throw res.error;
+  return (res.data && res.data[0]) || null;
+}
+
+async function changeAuthPassword(newPassword) {
+  const { error } = await db.auth.updateUser({ password: authPass(newPassword) });
+  if (error) return /different/i.test(error.message) ? "Новий пароль має відрізнятися від поточного!" : error.message;
+  const res = await db.rpc("password_changed");
+  return res.error ? res.error.message : "";
+}
+
 function openChangeOwnPasswordModal() {
   if (!curUser) return;
   openAppModal({
@@ -383,7 +422,7 @@ function openChangeOwnPasswordModal() {
           const newP2 = (document.getElementById("chNewPass2")?.value || "").trim();
           const errEl = document.getElementById("chPassErr");
 
-          if (!oldP || oldP !== String(curUser.password || "")) {
+          if (!oldP || (await authSignIn(curUser.username, oldP)).error) {
             if (errEl) errEl.innerText = "Поточний пароль вказано невірно!";
             return;
           }
@@ -400,17 +439,12 @@ function openChangeOwnPasswordModal() {
             return;
           }
 
-          const { error } = await db
-            .from("users")
-            .update({ password: newP1, must_change_password: false })
-            .eq("id", curUser.id);
-
-          if (error) {
-            if (errEl) errEl.innerText = "Помилка збереження: " + error.message;
+          const problem = await changeAuthPassword(newP1);
+          if (problem) {
+            if (errEl) errEl.innerText = problem;
             return;
           }
 
-          curUser.password = newP1;
           curUser.must_change_password = false;
           localStorage.setItem("candy_user", JSON.stringify(curUser));
           closeAppModal();
@@ -452,26 +486,18 @@ function openForceFirstPasswordModal(userObj) {
             if (errEl) errEl.innerText = "Новий пароль має містити щонайменше 4 символи!";
             return;
           }
-          if (p1 === String(userObj.password || "")) {
-            if (errEl) errEl.innerText = "Новий пароль не повинен збігатися зі старим початковим паролем!";
-            return;
-          }
           if (p1 !== p2) {
             if (errEl) errEl.innerText = "Введені паролі не збігаються!";
             return;
           }
 
-          const { error } = await db
-            .from("users")
-            .update({ password: p1, must_change_password: false })
-            .eq("id", userObj.id);
-
-          if (error) {
-            if (errEl) errEl.innerText = "Помилка збереження пароля: " + error.message;
+          const problem = await changeAuthPassword(p1);
+          if (problem) {
+            if (errEl) errEl.innerText = problem;
             return;
           }
 
-          const updatedUser = { ...userObj, password: p1, must_change_password: false };
+          const updatedUser = { ...userObj, must_change_password: false };
           closeAppModal();
           enterApp(updatedUser);
         }
@@ -685,28 +711,16 @@ function enterApp(userObj) {
 
 async function initApp() {
   renderAuthScreens();
-  const saved = localStorage.getItem("candy_user");
-  if (saved) {
-    try {
-      const u = JSON.parse(saved);
-      const { data } = await db.from("users").select("*").eq("id", u.id).eq("is_active", true);
-      if (data && data.length > 0) {
-        const freshUser = data[0];
-        if (freshUser.must_change_password === true) {
-          openForceFirstPasswordModal(freshUser);
-          return;
-        }
-        enterApp(freshUser);
-        return;
-      }
-    } catch (e) {}
-    localStorage.removeItem("candy_user");
-  }
   try {
-    const { data, error } = await db.from("users").select("id").limit(1);
-    if (!error && (!data || data.length === 0)) document.getElementById("setupScreen").classList.remove("hidden");
-    else document.getElementById("loginScreen").classList.remove("hidden");
-  } catch (e) { document.getElementById("loginScreen").classList.remove("hidden"); }
+    const user = await loadSessionUser();
+    if (user) {
+      if (user.must_change_password === true) openForceFirstPasswordModal(user);
+      else enterApp(user);
+      return;
+    }
+  } catch (e) {}
+  localStorage.removeItem("candy_user");
+  document.getElementById("loginScreen").classList.remove("hidden");
 }
 
 async function finishSetup() {
@@ -725,17 +739,36 @@ async function finishSetup() {
 
 async function doLogin() {
   const u = document.getElementById("lUser").value.trim(), p = document.getElementById("lPass").value.trim();
-  const { data, error } = await db.from("users").select("*").eq("username", u).eq("password", p).eq("is_active", true);
-  if (error || !data.length) { document.getElementById("lErr").innerText = "Невірний логін або пароль"; return; }
-  const loggedUser = data[0];
-  if (loggedUser.must_change_password === true) {
-    openForceFirstPasswordModal(loggedUser);
+  const errEl = document.getElementById("lErr");
+  errEl.innerText = "Перевіряю...";
+
+  let res = await authSignIn(u, p);
+  let syncProblem = "";
+  if (res.error) {
+    // можливо, пароль ще не перенесений в Auth
+    syncProblem = await syncAuthUsers();
+    res = await authSignIn(u, p);
+  }
+
+  let user = null;
+  if (!res.error) {
+    try { user = await loadSessionUser(); } catch (e) { syncProblem = e.message; }
+  }
+  if (!user) {
+    await db.auth.signOut({ scope: "local" });
+    errEl.innerText = syncProblem ? "Не вдалося увійти: " + syncProblem : "Невірний логін або пароль";
     return;
   }
-  enterApp(loggedUser);
+  errEl.innerText = "";
+  if (user.must_change_password === true) {
+    openForceFirstPasswordModal(user);
+    return;
+  }
+  enterApp(user);
 }
 
-function logout() {
+async function logout() {
+  await db.auth.signOut({ scope: "local" });
   localStorage.removeItem("candy_user");
   localStorage.removeItem("candy_tab");
   location.reload();

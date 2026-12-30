@@ -163,7 +163,7 @@ function renderUsersTab() {
       const st = u.is_active ? "" : "style='color:#94a3b8; background:#f8fafc;'";
       const colStyle = (u.is_active && u.badge_color) ? `style="background:${u.badge_color}; text-align:center;"` : `style="text-align:center;"`;
       const isShown = !!revealedUserPassIds[String(u.id)];
-      const rawPass = u.password || "";
+      const rawPass = u.password || "приховано";
       const passDisplay = isShown ? escapeHtmlAttr(rawPass) : "••••••";
       const eyeTitle = isShown ? "Приховати пароль" : "Показати пароль";
       const mustBadge = u.must_change_password ? ` <span title="При вході вимагається зміна пароля" style="font-size:11px; color:#d97706; font-weight:700;">(зміна)</span>` : "";
@@ -211,7 +211,7 @@ function renderUsersTab() {
         <td><input id="euLogin_${u.id}" value="${escapeHtmlAttr(u.username)}"></td>
         <td>
           <div class="user-pass-cell">
-            <input id="euPass_${u.id}" type="${inpType}" autocomplete="new-password" style="width:95px;" value="${escapeHtmlAttr(u.password || '')}">
+            <input id="euPass_${u.id}" type="${inpType}" autocomplete="new-password" placeholder="новий" style="width:95px;" value="${escapeHtmlAttr(u.password || '')}">
             <button type="button" class="user-eye-btn" title="${eyeTitle}" onclick="toggleRevealUserPass('${u.id}')">👁</button>
           </div>
         </td>
@@ -303,7 +303,9 @@ async function saveAllUsers() {
       showAlertModal("Ім'я та логін користувача не можуть бути порожніми!");
       return;
     }
-    if (!u._toHardDelete && u.is_active && (!u.password || u.password.trim().length < 4)) {
+    const pass = (u.password || "").trim();
+    // порожнє поле в наявного користувача означає «пароль не міняти»
+    if (!u._toHardDelete && u.is_active && ((u._isNew || !u.auth_id) ? pass.length < 4 : pass && pass.length < 4)) {
       showAlertModal(`Пароль для "${u.display_name}" має містити мінімум 4 символи!`);
       return;
     }
@@ -362,6 +364,7 @@ async function saveAllUsers() {
         role: u.role,
         is_active: u.is_active
       };
+      if (!newPass) delete updPayload.password;
       let { error } = await db.from("users").update(updPayload).eq("id", u.id);
       if (error && String(error.message || "").includes("must_change_password")) {
         delete updPayload.must_change_password;
@@ -374,5 +377,7 @@ async function saveAllUsers() {
 
   editUsersMode = false;
   draftUsers = null;
+  const problem = await syncAuthUsers();
+  if (problem) showAlertModal("Користувачів збережено, але вхід не оновився: " + problem);
   loadAll();
 }
