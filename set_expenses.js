@@ -5,14 +5,7 @@ function getExpenseCalcMode(catObj) {
   if (catObj.calc_mode === "avg3" || catObj.calc_mode === "last1" || catObj.calc_mode === "once") {
     return catObj.calc_mode;
   }
-  const saved = localStorage.getItem("candy_exp_mode_" + catObj.id);
-  if (saved === "avg3" || saved === "last1" || saved === "once") return saved;
   return "once";
-}
-
-function setExpenseCalcModeLocal(catId, mode) {
-  if (!catId) return;
-  localStorage.setItem("candy_exp_mode_" + catId, mode);
 }
 
 function getExpenseCalcModeLabel(mode) {
@@ -651,18 +644,16 @@ async function saveAllExpenses() {
     const mode = c.calc_mode || "once";
     if (c._isNew) {
       if (!c._toHardDelete) {
-        const { data: insData, error } = await db.from("expense_categories").insert({ group_name: newGroup, name: newName, is_active: true, is_frequent: isFreq, is_cashless_fee: isFee }).select();
+        const { data: insData, error } = await db.from("expense_categories").insert({ group_name: newGroup, name: newName, is_active: true, is_frequent: isFreq, is_cashless_fee: isFee, calc_mode: mode }).select();
         if (error) { showAlertModal(`Помилка для "${newName}": така назва вже існує!`); return; }
-        if (insData && insData[0]) setExpenseCalcModeLocal(insData[0].id, mode);
       }
       continue;
     }
     const orig = (fullExpensesCache || []).find(o => o.id === c.id);
     if (c._toHardDelete) { await db.from("expense_categories").delete().eq("id", c.id); continue; }
-    setExpenseCalcModeLocal(c.id, mode);
     const origGroup = (orig && orig.group_name ? orig.group_name : "Інші витрати").trim(), newActive = c.is_active !== false;
-    if (orig && (orig.name !== newName || origGroup !== newGroup || !!orig.is_frequent !== isFreq || !!orig.is_cashless_fee !== isFee || (orig.is_active !== false) !== newActive)) {
-      const { error } = await db.from("expense_categories").update({ group_name: newGroup, name: newName, is_active: newActive, is_frequent: isFreq, is_cashless_fee: isFee }).eq("id", c.id);
+    if (orig && (orig.name !== newName || origGroup !== newGroup || !!orig.is_frequent !== isFreq || !!orig.is_cashless_fee !== isFee || (orig.is_active !== false) !== newActive || getExpenseCalcMode(orig) !== mode)) {
+      const { error } = await db.from("expense_categories").update({ group_name: newGroup, name: newName, is_active: newActive, is_frequent: isFreq, is_cashless_fee: isFee, calc_mode: mode }).eq("id", c.id);
       if (error) { showAlertModal(`Помилка для "${newName}": така назва вже існує!`); return; }
       if (orig.name !== newName && journal.some(j => j.expense_category === orig.name)) await db.from("journal").update({ expense_category: newName }).eq("expense_category", orig.name);
     }

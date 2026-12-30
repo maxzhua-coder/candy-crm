@@ -475,6 +475,12 @@ function collectStartBalanceFormValues() {
     newCfg.monthlyExpenses[inp.dataset.key] = parseNum(inp.value);
   });
 
+  // суми по статтях, яких зараз нема в таблиці, не стираємо
+  const oldMonthly = getStartBalanceConfig().monthlyExpenses || {};
+  Object.keys(oldMonthly).forEach(key => {
+    if (!(key in newCfg.monthlyExpenses) && +oldMonthly[key]) newCfg.monthlyExpenses[key] = oldMonthly[key];
+  });
+
   return newCfg;
 }
 
