@@ -195,6 +195,11 @@ const SB_CSS = `<style>
   #sbScroll .dir-box td { min-width:90px; text-align:center; }
   #sbScroll .dir-box td:first-child { text-align:left; }
   #sbScroll .dir-box input { text-align:center; }
+  #sbScroll .sb-mode-sub { display:none; }
+  @media (max-width:700px) {
+    #sbScroll .sb-mode-col { display:none !important; }
+    #sbScroll .sb-mode-sub { display:block; font-size:11px; }
+  }
   #sbScroll .dir-box table.sb-date { max-width:340px; }
   #sbScroll .dir-box table.sb-date th, #sbScroll .dir-box table.sb-date td { text-align:center; }
 </style>`;
@@ -325,8 +330,8 @@ function renderStartBalanceTab() {
         : `<td><input class="num-only sb-mexp" data-cat="${escAttr(cleanName)}" data-trg="Загальні" data-key="${escAttr(genKey)}" style="text-align:center; width:95px;" oninput="startBalanceDirty=true" value="${fmtEditNum(genVal)}"></td>`;
 
       return `<tr>
-        <td class="sb-sticky-col"><b>${cleanName}</b></td>
-        <td style="text-align:center; font-size:12px; font-weight:600; color:${modeColor};">${modeTxt}</td>
+        <td class="sb-sticky-col"><b>${cleanName}</b><span class="sb-mode-sub" style="color:${modeColor};">${modeTxt}</span></td>
+        <td class="sb-mode-col" style="text-align:center; font-size:12px; font-weight:600; color:${modeColor};">${modeTxt}</td>
         ${outletCells}
         ${genCell}
       </tr>`;
@@ -338,7 +343,7 @@ function renderStartBalanceTab() {
         <table class="tbl-compact">
           <tr>
             <th class="sb-sticky-col">Стаття витрат</th>
-            <th style="text-align:center;">Режим</th>
+            <th class="sb-mode-col" style="text-align:center;">Режим</th>
             ${outletColsTh}
             <th>Загальні, грн</th>
           </tr>
