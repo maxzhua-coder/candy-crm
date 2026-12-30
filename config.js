@@ -722,13 +722,14 @@ function todayLocalIso() {
 async function fetchAllJournal() {
   const step = 1000;
   let all = [];
-  for (let from = 0; ; from += step) {
+  for (let from = 0; ; ) {
     const { data, error } = await db.from("journal").select("*")
       .order("op_date", { ascending: false }).order("id", { ascending: false })
       .range(from, from + step - 1);
     if (error) return { data: null, error };
     all = all.concat(data || []);
-    if (!data || data.length < step) break;
+    if (!data || !data.length) break;
+    from += data.length;
   }
   // якщо під час читання додали запис, не рахуємо рядок двічі
   return { data: Array.from(new Map(all.map(j => [j.id, j])).values()), error: null };
