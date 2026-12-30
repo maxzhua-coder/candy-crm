@@ -195,6 +195,8 @@ const SB_CSS = `<style>
   #sbScroll .dir-box td { min-width:90px; text-align:center; }
   #sbScroll .dir-box td:first-child { text-align:left; }
   #sbScroll .dir-box input { text-align:center; }
+  #sbScroll .dir-box th.sb-sticky-col { left:0; z-index:5; }
+  #sbScroll .dir-box .sb-sticky-col { box-shadow:inset -2px 0 0 #94a3b8, 0 1px 0 #e2e8f0; }
   #sbScroll .sb-mode-sub { display:none; }
   @media (max-width:700px) {
     #sbScroll .sb-mode-col { display:none !important; }
