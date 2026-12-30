@@ -611,6 +611,7 @@ async function finalizeSaveStartBalance(newCfg, silent) {
 
   editStartBalanceMode = false;
   startBalanceDirty = false;
+  applyStockCosts();
 
   if (typeof renderSettings === "function") renderSettings();
   if (typeof renderDashboard === "function") renderDashboard();
@@ -774,6 +775,8 @@ async function loadAll() {
     }
   }
 
+  applyStockCosts();
+
   const curMaxId = journal.reduce((m, j) => (j && j.id > m ? j.id : m), 0);
   let hasNewOps = false;
   if (!hasLoadedJournalOnce) {
@@ -820,14 +823,82 @@ function getOutletPrice(ttName, onDate) {
   return found ? +found.price : (+tt.base_price || 0);
 }
 
-function getCoef(ttName) {
-  const posted = journal.filter(j => j.status === "posted");
+// ===== Собівартість: середня націнка товару, який зараз є на точці =====
+let outletCoefNow = {};
+
+// Проходить журнал по датах і перераховує собівартість кожного вибуття товару
+function applyStockCosts() {
   const sb = getStartBalanceConfig();
-  const startTt = (sb && sb.outlets && sb.outlets[ttName]) ? sb.outlets[ttName] : { sell: 0, buy: 0 };
-  let s = +startTt.sell || 0, b = +startTt.buy || 0;
-  posted.forEach(j => {
-    if (j.outlet_to === ttName && ["Закупівля", "Закупівля (кг)", "Закупівля (грн)", "Стартовий залишок товару"].includes(j.op_type)) { s += +j.amount_sell; b += +j.amount_buy; }
-    if (j.outlet_to === ttName && ["Переміщення", "Переміщення (грн)"].includes(j.op_type)) { s += (+j.amount_sell_to || +j.amount_sell); b += +j.amount_buy; }
+  const start = (sb.startDate || "").trim();
+  const INCOME = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)", "Стартовий залишок товару"];
+  const MOVES = ["Переміщення", "Переміщення (грн)"];
+  const OUT = ["Спецціна", "Списання", "Списання (грн)", "Взяв додому"];
+  const KASA = ["Каса", "Каса б/г"];
+  // за один день: спершу прихід, потім переміщення, спецціна та списання, в кінці каса
+  const rank = j => INCOME.includes(j.op_type) ? 0 : MOVES.includes(j.op_type) ? 1 : KASA.includes(j.op_type) ? 3 : 2;
+  const round = v => +v.toFixed(2);
+
+  const stock = {}, last = {};
+  const get = tt => stock[tt] || (stock[tt] = {
+    sell: +((sb.outlets || {})[tt] || {}).sell || 0,
+    buy: +((sb.outlets || {})[tt] || {}).buy || 0
   });
-  return b > 0 ? (s / b) : 1.4;
+  // якщо залишок нульовий чи мінусовий, беремо останню відому націнку
+  const coef = tt => {
+    const s = get(tt);
+    if (s.sell > 0.004 && s.buy > 0.004) last[tt] = s.sell / s.buy;
+    return last[tt] || 1.4;
+  };
+  const change = (tt, sell, buy) => {
+    coef(tt);
+    get(tt).sell += sell;
+    get(tt).buy += buy;
+    coef(tt);
+  };
+
+  // спецціна «у касі»: ці гроші вже сидять у касі дня, тому товар не списуємо двічі
+  const inKasaPosted = {}, inKasaAll = {};
+
+  journal
+    .filter(j => j.status !== "deleted" && (!start || j.op_date >= start))
+    .sort((a, b) => (a.op_date || "").localeCompare(b.op_date || "") || rank(a) - rank(b) || a.id - b.id)
+    .forEach(j => {
+      const live = j.status === "posted";
+      const op = j.op_type, from = j.outlet_from, to = j.outlet_to;
+      const sell = +j.amount_sell || 0;
+      if (INCOME.includes(op)) {
+        if (live && to) change(to, sell, +j.amount_buy || 0);
+      } else if (MOVES.includes(op) && from) {
+        j.amount_buy = round(sell / coef(from));
+        if (live) {
+          change(from, -sell, -j.amount_buy);
+          if (to) change(to, +j.amount_sell_to || sell, j.amount_buy);
+        }
+      } else if (OUT.includes(op) && from) {
+        j.amount_buy = round(sell / coef(from));
+        if (op === "Спецціна" && isSpecPriceInKasa(j)) {
+          const key = `${j.op_date}|${from}`;
+          const money = (+j.amount_cash || 0) + (+j.amount_cashless || 0);
+          inKasaAll[key] = (inKasaAll[key] || 0) + money;
+          if (live) inKasaPosted[key] = (inKasaPosted[key] || 0) + money;
+        }
+        if (live) change(from, -sell, -j.amount_buy);
+      } else if (KASA.includes(op) && from) {
+        const key = `${j.op_date}|${from}`;
+        const pool = live ? inKasaPosted : inKasaAll;
+        const rev = (+j.amount_cash || 0) + (+j.amount_cashless || 0);
+        const part = Math.min(rev, pool[key] || 0);
+        if (part) pool[key] -= part;
+        j._stockSell = round(rev - part);
+        j.amount_buy = round(j._stockSell / coef(from));
+        if (live) change(from, -j._stockSell, -j.amount_buy);
+      }
+    });
+
+  outletCoefNow = {};
+  (allOutlets || []).forEach(o => { outletCoefNow[o.name] = coef(o.name); });
+}
+
+function getCoef(ttName) {
+  return outletCoefNow[ttName] || 1.4;
 }

@@ -343,7 +343,7 @@ function computeHomeMetrics() {
         b += (+j.amount_buy || 0);
       }
       if (j.outlet_from === t.name && ["Каса", "Каса б/г"].includes(j.op_type)) {
-        s -= ((+j.amount_cash || 0) + (+j.amount_cashless || 0));
+        s -= (j._stockSell ?? ((+j.amount_cash || 0) + (+j.amount_cashless || 0)));
         b -= (+j.amount_buy || 0);
       }
       if (j.outlet_from === t.name && ["Переміщення", "Переміщення (грн)", "Спецціна", "Списання", "Списання (грн)", "Взяв додому"].includes(j.op_type)) {

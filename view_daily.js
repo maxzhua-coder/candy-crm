@@ -421,15 +421,12 @@ async function renderDailyReport(includeDrafts) {
     });
 
     const ttMarkupPct = {};
-    const ttMarkupCoef = {};
     activeOutletsList.forEach(o => {
       const st = ttStock[o.name];
       if (st && Math.abs(st.buy) > 0.004 && Math.abs(st.sell) > 0.004 && (st.sell / st.buy) > 0) {
         const coef = st.sell / st.buy;
-        ttMarkupCoef[o.name] = coef;
         ttMarkupPct[o.name] = +((coef - 1) * 100).toFixed(1);
       } else {
-        ttMarkupCoef[o.name] = 1;
         ttMarkupPct[o.name] = 0;
       }
     });
@@ -544,8 +541,10 @@ async function renderDailyReport(includeDrafts) {
           perOutlet[ttFrom].kasaCashless += clAmt;
         }
         if (ttFrom && ttStock[ttFrom]) {
-          ttStock[ttFrom].sell -= rev;
+          const stockSell = j._stockSell ?? rev;
+          ttStock[ttFrom].sell -= stockSell;
           ttStock[ttFrom].buy -= (+j.amount_buy || 0);
+          if (perOutlet[ttFrom]) perOutlet[ttFrom].grossRegular += stockSell - (+j.amount_buy || 0);
         }
         if (j.seller && ttFrom) {
           const sKey = `${ttFrom}__${j.seller}`;
@@ -563,9 +562,7 @@ async function renderDailyReport(includeDrafts) {
         const inKasa = isSpecPriceInKasa(j);
 
         if (ttFrom && perOutlet[ttFrom]) {
-          if (!inKasa) {
-            perOutlet[ttFrom].specDiff += (cashGot - buyVal);
-          }
+          perOutlet[ttFrom].specDiff += (cashGot - buyVal);
           const spDesc = kgStr
             ? `−${kgStr} кг (${formatDailyInt(cashGot)} / база ${formatDailyInt(retailVal)} грн)`
             : `${formatDailyInt(cashGot)} грн (база ${formatDailyInt(retailVal)} грн)`;
@@ -695,9 +692,7 @@ async function renderDailyReport(includeDrafts) {
 
     activeOutletsList.forEach(o => {
       const item = perOutlet[o.name];
-      const coef = ttMarkupCoef[o.name] || 1;
-      const grossRegular = coef > 1 ? (item.kasa - (item.kasa / coef)) : 0;
-      item.grossRegular = grossRegular;
+      const grossRegular = item.grossRegular;
 
       item.profit = grossRegular + item.specDiff - item.zp - item.expenses - item.writeoffLoss;
       item.stockSellEnd = ttStock[o.name].sell;
