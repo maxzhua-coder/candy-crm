@@ -205,8 +205,8 @@ function computeHomeMetrics() {
   const transferOps = ["Передача готівки", "Передача коштів"];
   const withdrawOps = ["Виведення коштів", "Виведення прибутку"];
 
-  const activeOutletsList = (outlets || []).slice().sort((a, b) => a.id - b.id);
-  const activeUsersList = (users || []).slice().sort((a, b) => a.id - b.id);
+  const activeOutletsList = reportOutlets().sort((a, b) => a.id - b.id);
+  const activeUsersList = reportUsers().sort((a, b) => a.id - b.id);
 
   const userBalances = [];
   let totalHoldersCash = 0;
@@ -233,7 +233,7 @@ function computeHomeMetrics() {
       }
     });
     totalHoldersCash += c;
-    userBalances.push({
+    if (u.is_active || Math.abs(c) > 0.004) userBalances.push({
       name: p,
       color: u.badge_color || "#2563eb",
       amount: +c.toFixed(2)
@@ -247,9 +247,10 @@ function computeHomeMetrics() {
   });
 
   let parityRows = [];
-  if (activeUsersList.length > 1) {
+  const parityUsers = activeUsersList.filter(u => u.is_active);
+  if (parityUsers.length > 1) {
     const parityMap = (sb && sb.userParity) ? sb.userParity : {};
-    const wMap = activeUsersList.map(u => {
+    const wMap = parityUsers.map(u => {
       const p = u.display_name;
       const sumW = posted
         .filter(j => j.responsible === p && withdrawOps.includes(j.op_type))
@@ -306,15 +307,15 @@ function computeHomeMetrics() {
     });
 
     totalOutletsCash += ttCash;
-    outletCashRows.push({
-      name: o.name,
-      shortName: o.short_name || o.name,
+    if (o.is_active || Math.abs(ttCash) > 0.004) outletCashRows.push({
+      name: udName(o.name, "tt"),
+      shortName: udName(o.name, "tt") === o.name ? (o.short_name || o.name) : udName(o.name, "tt"),
       color: o.badge_color || "#16a34a",
       amount: +ttCash.toFixed(2)
     });
 
     const isFresh = lastKasaDate && lastKasaDate >= yesterdayIso;
-    kasaControlRows.push({
+    if (o.is_active) kasaControlRows.push({
       name: o.name,
       color: o.badge_color || "#16a34a",
       lastDate: lastKasaDate,
@@ -359,8 +360,8 @@ function computeHomeMetrics() {
     totalStockSell += s;
     totalStockBuy += b;
 
-    stockRows.push({
-      name: t.name,
+    if (t.is_active || Math.abs(s) > 0.5 || Math.abs(b) > 0.5) stockRows.push({
+      name: udName(t.name, "tt"),
       color: t.badge_color || "#2563eb",
       sell: +s.toFixed(0),
       buy: +b.toFixed(0),
@@ -409,8 +410,8 @@ function computeHomeMetrics() {
   }
 
   let totalUnpaidSalary = 0;
-  if (typeof buildSellerSalaryReport === "function" && Array.isArray(sellers)) {
-    sellers.forEach(s => {
+  if (typeof buildSellerSalaryReport === "function") {
+    reportSellers().forEach(s => {
       const rep = buildSellerSalaryReport(s);
       if (rep.balance > 0) totalUnpaidSalary += rep.balance;
     });
@@ -453,7 +454,7 @@ function renderWidgetCashHolders(m) {
   const usersHtml = m.userBalances.map(u => `
     <div class="hw-split-user-row">
       <div class="hw-split-user-left">
-        <span class="hw-split-user-name">${u.name}</span>
+        <span class="hw-split-user-name">${udName(u.name, "user")}</span>
       </div>
       <div class="hw-split-user-val" style="color:${Math.round(u.amount) < 0 ? "#dc2626" : "#0f172a"};">${fmtHomeIntNum(u.amount)}</div>
     </div>`).join("");
@@ -646,7 +647,7 @@ function buildDayKasaSlide(iso, label) {
   const sb = typeof getStartBalanceConfig === "function" ? getStartBalanceConfig() : null;
   const startDate = sb && sb.startDate ? String(sb.startDate).trim() : "";
   const fromArchive = !!startDate && iso < startDate;
-  const list = (outlets || []).slice().sort((a, b) => a.id - b.id);
+  const list = reportOutlets().sort((a, b) => a.id - b.id);
   let total = 0;
 
   const rows = list.map(o => {
@@ -664,8 +665,9 @@ function buildDayKasaSlide(iso, label) {
       if (ops.length) bg = ops.some(j => j.status === "draft") ? "#fef08a" : "#dcfce7";
     }
     total += sum;
+    if (!o.is_active && !sum) return "";
     return `<div style="display:flex; justify-content:space-between; gap:6px; padding:1px 5px; border-radius:5px; background:${bg};">
-      <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#475569; font-weight:600;">${o.name}</span><b>${fmtHomeIntNum(sum)}</b></div>`;
+      <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#475569; font-weight:600;">${udName(o.name, "tt")}</span><b>${fmtHomeIntNum(sum)}</b></div>`;
   }).join("");
 
   const rec = dayProfitAll[iso];

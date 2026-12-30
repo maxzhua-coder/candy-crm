@@ -235,9 +235,17 @@ async function renderDailyReport(includeDrafts) {
     if (c && c.name) catModeMap[c.name.trim()] = getDailyCatMode(c);
   });
 
-  const activeOutletsList = (outlets || []).slice().sort((a, b) => a.id - b.id);
-  const activeUsersList = (users || []).slice().sort((a, b) => a.id - b.id);
-  const outletsCount = activeOutletsList.length || 1;
+  const activeOutletsList = reportOutlets().sort((a, b) => a.id - b.id);
+  const activeUsersList = reportUsers().sort((a, b) => a.id - b.id);
+  // вимкнена точка бере участь у витратах до кінця місяця її останнього запису
+  const lastOutletDay = {};
+  journal.forEach(j => {
+    if (j.status === "deleted") return;
+    [j.outlet_from, j.outlet_to].forEach(n => {
+      if (n && (!lastOutletDay[n] || j.op_date > lastOutletDay[n])) lastOutletDay[n] = j.op_date;
+    });
+  });
+  const isWorking = (o, day) => o.is_active || day.slice(0, 7) <= (lastOutletDay[o.name] || "").slice(0, 7);
 
   const startDateStr = (sb && typeof sb.startDate === "string") ? sb.startDate.trim() : "";
   const startYm = (startDateStr && startDateStr.length >= 7) ? startDateStr.slice(0, 7) : "";
@@ -330,6 +338,7 @@ async function renderDailyReport(includeDrafts) {
   sortedDatesAsc.forEach(dStr => {
     const dayOps = posted.filter(j => j.op_date === dStr);
     const ym = dStr.slice(0, 7);
+    const outletsCount = activeOutletsList.filter(o => isWorking(o, dStr)).length || 1;
     const daysInMonth = getDaysInMonthIso(ym);
     const isClosedMonth = ym < curYm;
 
@@ -490,6 +499,7 @@ async function renderDailyReport(includeDrafts) {
       const genKey = `${cleanCatName}__Загальні`;
 
       activeOutletsList.forEach(o => {
+        if (!isWorking(o, dStr)) return;
         let monthNormTt = 0;
         let monthNormGen = 0;
 
@@ -559,7 +569,6 @@ async function renderDailyReport(includeDrafts) {
         const cashGot = (+j.amount_cash || 0) + (+j.amount_cashless || 0);
         const retailVal = +j.amount_sell || 0;
         const buyVal = +j.amount_buy || 0;
-        const inKasa = isSpecPriceInKasa(j);
 
         if (ttFrom && perOutlet[ttFrom]) {
           perOutlet[ttFrom].specDiff += (cashGot - buyVal);
@@ -567,7 +576,7 @@ async function renderDailyReport(includeDrafts) {
             ? `−${kgStr} кг (${formatDailyInt(cashGot)} / база ${formatDailyInt(retailVal)} грн)`
             : `${formatDailyInt(cashGot)} грн (база ${formatDailyInt(retailVal)} грн)`;
           extraMovesByTt[ttFrom].push({
-            label: `Спецціна${inKasa ? " (у касі)" : ""}`,
+            label: "Спецціна",
             amountStr: spDesc
           });
         }
@@ -660,7 +669,7 @@ async function renderDailyReport(includeDrafts) {
         if (["Каса", "Каса б/г", "Повернення боргу", "Стартовий залишок грошей"].includes(op)) {
           userCash[p] += (+j.amount_cash || 0) + (+j.amount_cashless || 0);
         }
-        if (op === "Спецціна" && !isSpecPriceInKasa(j)) {
+        if (op === "Спецціна") {
           userCash[p] += (+j.amount_cash || 0) + (+j.amount_cashless || 0);
         }
         if (["Витрата", "Виплата ЗП", ...withdrawOps, ...payOps].includes(op)) {
@@ -718,10 +727,11 @@ async function renderDailyReport(includeDrafts) {
       : 0;
 
     let totalWalletsEnd = 0;
-    const walletsBreakdown = activeUsersList.map(u => {
+    const walletsBreakdown = [];
+    activeUsersList.forEach(u => {
       const val = +userCash[u.display_name] || 0;
       totalWalletsEnd += val;
-      return { name: u.display_name, amount: val };
+      if (u.is_active || Math.abs(val) > 0.004) walletsBreakdown.push({ name: udName(u.display_name, "user"), amount: val });
     });
 
     liveRowsData.push({
@@ -740,7 +750,8 @@ async function renderDailyReport(includeDrafts) {
       walletsEnd: totalWalletsEnd,
       walletsBreakdown: walletsBreakdown,
       totalAssetsEnd: totalStockSell + totalWalletsEnd,
-      perOutlet: activeOutletsList.map(o => perOutlet[o.name])
+      perOutlet: activeOutletsList.map(o => perOutlet[o.name]).filter((p, i) =>
+        isWorking(activeOutletsList[i], dStr) || Math.abs(p.stockSellEnd) > 0.5 || p.kasa || p.expenses || p.writeoffLoss || p.specDiff)
     });
   });
 

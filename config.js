@@ -482,6 +482,15 @@ function collectStartBalanceFormValues() {
     newCfg.monthlyExpenses[inp.dataset.key] = parseNum(inp.value);
   });
 
+  // залишки вимкнених точок, людей і постачальників, яких нема в таблиці, не стираємо
+  const oldCfg = getStartBalanceConfig();
+  ["outlets", "wallets", "userParity", "suppliers", "sellerSaldo"].forEach(group => {
+    Object.entries(oldCfg[group] || {}).forEach(([key, val]) => {
+      const filled = group === "outlets" ? (+val.buy || +val.sell) : +val;
+      if (!(key in newCfg[group]) && filled) newCfg[group][key] = val;
+    });
+  });
+
   // суми по статтях, яких зараз нема в таблиці, не стираємо
   const oldMonthly = getStartBalanceConfig().monthlyExpenses || {};
   Object.keys(oldMonthly).forEach(key => {
@@ -823,6 +832,34 @@ function getOutletPrice(ttName, onDate) {
   return found ? +found.price : (+tt.base_price || 0);
 }
 
+// ===== Вимкнені записи: лишаються у звітах з позначкою UD_ =====
+function udName(name, kind) {
+  const list = { tt: allOutlets, user: allUsers, seller: allSellers, sup: suppliers }[kind] || [];
+  const obj = list.find(x => (kind === "user" ? x.display_name : x.name) === name);
+  return obj && obj.is_active === false ? `UD_${name}` : name;
+}
+
+function reportOutlets() {
+  const sb = getStartBalanceConfig();
+  return (allOutlets || []).filter(o => {
+    const st = (sb.outlets || {})[o.name] || {};
+    return o.is_active || +st.buy || +st.sell
+      || journal.some(j => j.status !== "deleted" && (j.outlet_from === o.name || j.outlet_to === o.name));
+  });
+}
+
+function reportUsers() {
+  const wallets = getStartBalanceConfig().wallets || {};
+  return (allUsers || []).filter(u => u.is_active || +wallets[u.display_name]
+    || journal.some(j => j.status !== "deleted" && [j.responsible, j.outlet_from, j.outlet_to].includes(u.display_name)));
+}
+
+function reportSellers() {
+  const saldo = getStartBalanceConfig().sellerSaldo || {};
+  return (allSellers || []).filter(s => s.is_active || +saldo[s.name]
+    || journal.some(j => j.status !== "deleted" && j.seller === s.name));
+}
+
 // ===== Собівартість: середня націнка товару, який зараз є на точці =====
 let outletCoefNow = {};
 
@@ -856,9 +893,6 @@ function applyStockCosts() {
     coef(tt);
   };
 
-  // спецціна «у касі»: ці гроші вже сидять у касі дня, тому товар не списуємо двічі
-  const inKasaPosted = {}, inKasaAll = {};
-
   journal
     .filter(j => j.status !== "deleted" && (!start || j.op_date >= start))
     .sort((a, b) => (a.op_date || "").localeCompare(b.op_date || "") || rank(a) - rank(b) || a.id - b.id)
@@ -876,20 +910,9 @@ function applyStockCosts() {
         }
       } else if (OUT.includes(op) && from) {
         j.amount_buy = round(sell / coef(from));
-        if (op === "Спецціна" && isSpecPriceInKasa(j)) {
-          const key = `${j.op_date}|${from}`;
-          const money = (+j.amount_cash || 0) + (+j.amount_cashless || 0);
-          inKasaAll[key] = (inKasaAll[key] || 0) + money;
-          if (live) inKasaPosted[key] = (inKasaPosted[key] || 0) + money;
-        }
         if (live) change(from, -sell, -j.amount_buy);
       } else if (KASA.includes(op) && from) {
-        const key = `${j.op_date}|${from}`;
-        const pool = live ? inKasaPosted : inKasaAll;
-        const rev = (+j.amount_cash || 0) + (+j.amount_cashless || 0);
-        const part = Math.min(rev, pool[key] || 0);
-        if (part) pool[key] -= part;
-        j._stockSell = round(rev - part);
+        j._stockSell = (+j.amount_cash || 0) + (+j.amount_cashless || 0);
         j.amount_buy = round(j._stockSell / coef(from));
         if (live) change(from, -j._stockSell, -j.amount_buy);
       }

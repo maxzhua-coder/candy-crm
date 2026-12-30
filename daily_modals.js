@@ -17,7 +17,7 @@ function openDailyNetworkDayCard(dateStr) {
     const safeTt = tt.name.replace(/'/g, "\\'");
     return `
       <div onclick="openDailyOutletDayCard('${dateStr}', '${safeTt}', true)" style="${rowCss} cursor:pointer; padding:5px 4px; border-radius:6px;" title="Натисніть для картки точки">
-        <span style="font-weight:600; color:#1e293b;">${tt.name} ›</span>
+        <span style="font-weight:600; color:#1e293b;">${udName(tt.name, "tt")} ›</span>
         <span style="white-space:nowrap; font-variant-numeric:tabular-nums;">
           <span style="color:#64748b; font-size:12.5px; margin-right:8px;">${formatDailyInt(tt.kasa)}</span>
           <b style="color:${pCol};">${formatDailyInt(tt.profit)}</b>
@@ -208,7 +208,7 @@ function openDailyArchiveDayModal(dateStr, outletName, fromNetwork) {
     const safeTt = tt.name.replace(/'/g, "\\'");
     return `
       <div onclick="openDailyArchiveDayModal('${dateStr}', '${safeTt}', true)" style="${rowCss} cursor:pointer; padding:5px 4px; border-radius:6px;">
-        <span style="font-weight:600; color:#1e293b;">${tt.name} ›</span>
+        <span style="font-weight:600; color:#1e293b;">${udName(tt.name, "tt")} ›</span>
         <span style="white-space:nowrap; font-variant-numeric:tabular-nums;">
           <span style="color:#64748b; font-size:12.5px; margin-right:8px;">${formatDailyInt(tt.kasa)}</span>
           <b style="color:${pCol};">${formatDailyInt(tt.profit)}</b>

@@ -388,7 +388,7 @@ function renderDebtsReport() {
     const balArrow = isUnpaid ? "▼ " : "";
 
     return `<tr>
-      <td style="${cellPad} border:1px solid #000; cursor:pointer; ${nameCellBg}" onclick="openDebtSupplierDetail('${safeName}', 'history')" title="Натисніть для повної історії"><b>${nameArrow}${r.supplier.name}</b></td>
+      <td style="${cellPad} border:1px solid #000; cursor:pointer; ${nameCellBg}" onclick="openDebtSupplierDetail('${safeName}', 'history')" title="Натисніть для повної історії"><b>${nameArrow}${udName(r.supplier.name, "sup")}</b></td>
       <td style="${cellPad} border:1px solid #000; text-align:right; font-weight:700; cursor:pointer; color:${balColor}; ${balCellBg}" onclick="openDebtSupplierDetail('${safeName}', 'unpaid')" title="Натисніть, щоб переглянути неоплачені накладні">${balArrow}${formatWholeNum(r.balance)}</td>
     </tr>`;
   }).join("");
@@ -479,7 +479,7 @@ function renderDebtsReport() {
         detailsHtml = `
           <div class="card" style="margin-top:14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
-              <h3 style="margin:0;">Деталізація: ${rep.supplier.name}</h3>
+              <h3 style="margin:0;">Деталізація: ${udName(rep.supplier.name, "sup")}</h3>
               <button type="button" class="btn btn-gray" style="padding:5px 10px;" onclick="openDebtSupplierDetail('${safeName}', 'history')">Згорнути</button>
             </div>
             ${controlsBar}
@@ -575,7 +575,7 @@ function renderDebtsReport() {
         detailsHtml = `
           <div class="card" style="margin-top:14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
-              <h3 style="margin:0; color:#dc2626;">Неоплачені накладні: ${rep.supplier.name}</h3>
+              <h3 style="margin:0; color:#dc2626;">Неоплачені накладні: ${udName(rep.supplier.name, "sup")}</h3>
               <button type="button" class="btn btn-gray" style="padding:5px 10px;" onclick="openDebtSupplierDetail('${safeName}', 'unpaid')">Згорнути</button>
             </div>
             ${controlsBar}

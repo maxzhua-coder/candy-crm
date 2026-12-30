@@ -52,10 +52,10 @@ function getJoEntityInfo(name, type, isMob) {
   }
   if (type === "tt") {
     const obj = allOutlets.find(o => o.name === name);
-    if (obj) return { text: (isMob && obj.short_name) ? obj.short_name : obj.name, color: obj.badge_color || "" };
+    if (obj) return { text: (obj.is_active === false ? "UD_" : "") + ((isMob && obj.short_name) ? obj.short_name : obj.name), color: obj.badge_color || "" };
   } else if (type === "user") {
     const obj = allUsers.find(u => u.display_name === name);
-    if (obj) return { text: (isMob && obj.short_name) ? obj.short_name : obj.display_name, color: obj.badge_color || "" };
+    if (obj) return { text: (obj.is_active === false ? "UD_" : "") + ((isMob && obj.short_name) ? obj.short_name : obj.display_name), color: obj.badge_color || "" };
   }
   return { text: name, color: "" };
 }

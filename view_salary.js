@@ -190,7 +190,7 @@ function renderSalaryReport() {
 
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
   const useShortMob = typeof shouldUseShortNamesOnMobile === "function" ? shouldUseShortNamesOnMobile("salary") : isMob;
-  const activeSellers = (sellers || []).slice().sort((a, b) => a.name.localeCompare(b.name, "uk"));
+  const activeSellers = reportSellers().sort((a, b) => a.name.localeCompare(b.name, "uk"));
 
   if (!activeSellers.length) {
     container.innerHTML = `<div class="card">Немає активних продавців у довіднику.</div>`;
@@ -227,7 +227,7 @@ function renderSalaryReport() {
     const balArrow = isUnpaid ? "▼ " : "";
 
     return `<tr>
-      <td style="${cellPad} border:1px solid #000; cursor:pointer; white-space:nowrap; ${nameCellBg}" onclick="openSalarySellerDetail('${safeName}', 'history')" title="Натисніть для повної історії"><b>${nameArrow}${r.seller.name}</b></td>
+      <td style="${cellPad} border:1px solid #000; cursor:pointer; white-space:nowrap; ${nameCellBg}" onclick="openSalarySellerDetail('${safeName}', 'history')" title="Натисніть для повної історії"><b>${nameArrow}${udName(r.seller.name, "seller")}</b></td>
       <td style="${cellPad} border:1px solid #000; text-align:right; font-weight:700; cursor:pointer; white-space:nowrap; color:${balColor}; ${balCellBg}" onclick="openSalarySellerDetail('${safeName}', 'unpaid')" title="Натисніть, щоб переглянути невиплачені зміни">${balArrow}${formatWholeNum(r.balance)}</td>
       <td style="${cellPad} border:1px solid #000; text-align:center; white-space:nowrap;"><button type="button" class="btn btn-green" style="${payBtnStyle}" onclick="openQuickSalaryPayout('${safeName}', ${r.balance})">Виплата</button></td>
     </tr>`;
@@ -321,7 +321,7 @@ function renderSalaryReport() {
         detailsHtml = `
           <div class="card" style="margin-top:14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
-              <h3 style="margin:0;">Деталізація: ${rep.seller.name}</h3>
+              <h3 style="margin:0;">Деталізація: ${udName(rep.seller.name, "seller")}</h3>
               <button type="button" class="btn btn-gray" style="padding:5px 10px;" onclick="openSalarySellerDetail('${safeName}', 'history')">Згорнути</button>
             </div>
             ${controlsBar}
@@ -378,7 +378,7 @@ function renderSalaryReport() {
         detailsHtml = `
           <div class="card" style="margin-top:14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
-              <h3 style="margin:0; color:#dc2626;">Невиплачені зміни: ${rep.seller.name}</h3>
+              <h3 style="margin:0; color:#dc2626;">Невиплачені зміни: ${udName(rep.seller.name, "seller")}</h3>
               <button type="button" class="btn btn-gray" style="padding:5px 10px;" onclick="openSalarySellerDetail('${safeName}', 'unpaid')">Згорнути</button>
             </div>
             ${controlsBar}
