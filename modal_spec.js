@@ -79,7 +79,7 @@ function stripSpecInKasaTag(rawComm) {
 function openSpecPriceFormModal(ttName, rec) {
   editingJournalId = rec ? rec.id : null;
   const resolvedTt = rec ? (rec.outlet_from || rec.outlet_to || ttName) : ttName;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalIso();
   const defDate = rec ? rec.op_date : today;
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
 
@@ -273,7 +273,7 @@ function updateWriteoffButtonsUI() {
 function openWriteoffFormModal(ttName, rec) {
   editingJournalId = rec ? rec.id : null;
   const resolvedTt = rec ? (rec.outlet_from || rec.outlet_to || ttName) : ttName;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalIso();
   const defDate = rec ? rec.op_date : today;
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
 

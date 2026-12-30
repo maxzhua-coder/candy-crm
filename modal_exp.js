@@ -68,7 +68,7 @@ function buildExpCategorySelectHtml(selectedCat) {
 
 function openExpFormModal(targetName, rec) {
   editingJournalId = rec ? rec.id : null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalIso();
   const defDate = rec ? rec.op_date : today;
 
   let resolvedTarget = targetName || "Загальні";

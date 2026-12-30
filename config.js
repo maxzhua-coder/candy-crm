@@ -711,6 +711,29 @@ async function forceAppUpdate() {
   window.location.replace(baseUrl + "?upd=" + newVer);
 }
 
+// Сьогоднішня дата за часом телефона чи комп'ютера, а не за UTC
+function todayLocalIso() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// Supabase віддає не більше 1000 рядків за раз, тому читаємо журнал порціями
+async function fetchAllJournal() {
+  const step = 1000;
+  let all = [];
+  for (let from = 0; ; from += step) {
+    const { data, error } = await db.from("journal").select("*")
+      .order("op_date", { ascending: false }).order("id", { ascending: false })
+      .range(from, from + step - 1);
+    if (error) return { data: null, error };
+    all = all.concat(data || []);
+    if (!data || data.length < step) break;
+  }
+  // якщо під час читання додали запис, не рахуємо рядок двічі
+  return { data: Array.from(new Map(all.map(j => [j.id, j])).values()), error: null };
+}
+
 async function loadAll() {
   const [r1, r2, r3, r4, r5, r6, r7, r8, r9] = await Promise.all([
     db.from("outlets").select("*").order("id"),
@@ -719,7 +742,7 @@ async function loadAll() {
     db.from("suppliers").select("*").eq("is_active", true).order("id"),
     db.from("users").select("*").order("id"),
     db.from("salary_rates").select("*").order("effective_date", { ascending: false }).order("id", { ascending: false }),
-    db.from("journal").select("*").order("op_date", { ascending: false }).order("id", { ascending: false }),
+    fetchAllJournal(),
     db.from("expense_categories").select("*").order("id"),
     db.from("app_settings").select("*").eq("key", "candy_start_balance_v1").maybeSingle()
   ]);
@@ -732,7 +755,8 @@ async function loadAll() {
   allUsers = r5.data || [];
   users = allUsers.filter(u => u.is_active);
   rates = r6.data || [];
-  journal = r7.data || [];
+  if (r7.error) showAlertModal("Не вдалося завантажити журнал: " + r7.error.message + ". Натисніть «Оновити».", "Помилка мережі");
+  else journal = r7.data;
 
   if (r9 && r9.data && r9.data.value) {
     cachedStartBalanceCfg = normalizeStartBalanceObj(r9.data.value);
@@ -790,7 +814,7 @@ async function loadAll() {
 function getOutletPrice(ttName, onDate) {
   const tt = allOutlets.find(o => o.name === ttName);
   if (!tt) return 0;
-  const d = onDate || new Date().toISOString().slice(0, 10);
+  const d = onDate || todayLocalIso();
   const found = outletPrices.find(p => p.outlet_id === tt.id && p.effective_date <= d);
   return found ? +found.price : (+tt.base_price || 0);
 }

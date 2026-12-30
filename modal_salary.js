@@ -35,7 +35,7 @@ function openSalaryFormModal(sellerName, rec, prefillSum) {
   editingJournalId = rec ? rec.id : null;
 
   const resolvedSeller = rec ? (rec.seller || sellerName) : sellerName;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalIso();
   const defDate = rec ? rec.op_date : today;
   const sumVal = rec ? fmtEditNum(rec.amount_cash) : (prefillSum > 0 ? String(prefillSum) : "");
   const commVal = rec ? (rec.comment || "") : "";

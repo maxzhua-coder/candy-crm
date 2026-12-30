@@ -80,7 +80,7 @@ function onBuyRespChange() {
   } else {
     rowPayDate.style.display = "flex";
     if (payDateInp && !payDateInp.value) {
-      payDateInp.value = new Date().toISOString().slice(0, 10);
+      payDateInp.value = todayLocalIso();
     }
   }
 }
@@ -97,7 +97,7 @@ function openBuyFormModal(ttName, rec) {
   buyItems = null;
 
   const resolvedTt = rec ? (rec.outlet_to || rec.outlet_from || ttName) : ttName;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalIso();
   const defDate = rec ? rec.op_date : today;
   const isAdmin = curUser && curUser.role === "admin";
 
@@ -220,7 +220,7 @@ async function saveBuyOp(status) {
     if (!isDebt) {
       if (payDateEl && payDateEl.value) payDateIso = payDateEl.value;
       else if (!editingJournalId) payDateIso = op_date;
-      else payDateIso = new Date().toISOString().slice(0, 10);
+      else payDateIso = todayLocalIso();
     }
 
     const price = getOutletPrice(ttName, op_date);
@@ -355,7 +355,7 @@ window.addEventListener("keydown", e => {
 
 function openInvoiceModal(queue, idx, rec, ttName) {
   editingJournalId = null;
-  inv = { date: new Date().toISOString().slice(0, 10), supplier: "", tt: "", resp: "Борг", rows: [], products: [], queue: queue || null, idx: idx || 0, notes: [], saving: false, rec: rec || null };
+  inv = { date: todayLocalIso(), supplier: "", tt: "", resp: "Борг", rows: [], products: [], queue: queue || null, idx: idx || 0, notes: [], saving: false, rec: rec || null };
   const resp = [{ v: "Борг", l: "— Борг —" }, { v: "Аванс", l: "— Аванс —" }, ...users.map(u => ({ v: u.display_name, l: u.display_name }))];
   const isAdmin = curUser && curUser.role === "admin";
   openAppModal({

@@ -68,6 +68,11 @@ function getDailyCatMode(c) {
   return "once";
 }
 
+function getBuyWalletDate(j, startDateStr) {
+  const d = extractBuyPayDateIso(j.comment) || j.op_date;
+  return startDateStr && d < startDateStr ? startDateStr : d;
+}
+
 function buildArchiveDayRows(archiveRows, activeOutletsList, startDateStr) {
   if (!Array.isArray(archiveRows) || archiveRows.length === 0) return [];
 
@@ -272,9 +277,11 @@ async function renderDailyReport(includeDrafts) {
   const yesterdayIso = `${yestDt.getFullYear()}-${pad(yestDt.getMonth() + 1)}-${pad(yestDt.getDate())}`;
 
   const opDatesList = [];
+  const userCash0 = new Set(activeUsersList.map(u => u.display_name));
   posted.forEach(j => {
     if (j.op_date && (!startDateStr || j.op_date >= startDateStr)) {
       opDatesList.push(j.op_date);
+      if (buyOps.includes(j.op_type) && userCash0.has(j.responsible)) opDatesList.push(getBuyWalletDate(j, startDateStr));
     }
   });
   opDatesList.sort((a, b) => a.localeCompare(b));
@@ -634,8 +641,9 @@ async function renderDailyReport(includeDrafts) {
 
     shiftsMap.forEach(sh => {
       if (!perOutlet[sh.tt]) return;
+      // рахуємо за тарифом, так само як звіт «ЗП»
       let zpVal = sh.storedZp;
-      if (zpVal <= 0 && typeof allSellers !== "undefined" && typeof getSellerRateOnDate === "function" && typeof calcShiftSalaryFromRate === "function") {
+      if (typeof allSellers !== "undefined" && typeof getSellerRateOnDate === "function" && typeof calcShiftSalaryFromRate === "function") {
         const sObj = allSellers.find(s => s.name === sh.seller);
         if (sObj) {
           const rObj = getSellerRateOnDate(sObj.id, dStr);
@@ -661,9 +669,6 @@ async function renderDailyReport(includeDrafts) {
         if (["Витрата", "Виплата ЗП", ...withdrawOps, ...payOps].includes(op)) {
           userCash[p] -= (+j.amount_cash || 0);
         }
-        if (buyOps.includes(op) && p !== "Борг" && p !== "Аванс") {
-          userCash[p] -= (+j.amount_buy || 0);
-        }
         if (transferOps.includes(op)) {
           userCash[p] -= (+j.amount_cash || 0);
         }
@@ -671,6 +676,12 @@ async function renderDailyReport(includeDrafts) {
       if (transferOps.includes(op) && j.outlet_to && userCash.hasOwnProperty(j.outlet_to)) {
         userCash[j.outlet_to] += (+j.amount_cash || 0);
       }
+    });
+
+    // гроші за товар списуються з гаманця в день оплати
+    posted.forEach(j => {
+      if (!buyOps.includes(j.op_type) || !userCash.hasOwnProperty(j.responsible || "")) return;
+      if (getBuyWalletDate(j, startDateStr) === dStr) userCash[j.responsible] -= (+j.amount_buy || 0);
     });
 
     let totalKasa = 0;

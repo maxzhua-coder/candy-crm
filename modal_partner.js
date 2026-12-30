@@ -25,7 +25,7 @@ function buildTransferComment(recipient, text) {
 
 function openTransferModal(rec) {
   editingJournalId = rec ? rec.id : null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalIso();
   const defDate = rec ? rec.op_date : today;
   const isAdmin = curUser && curUser.role === "admin";
   const curName = curUser ? curUser.display_name : "";
@@ -197,7 +197,7 @@ function openAdvanceSelectSupplierModal() {
 function openAdvanceFormModal(supName, rec) {
   editingJournalId = rec ? rec.id : null;
   const resolvedSup = rec ? (rec.supplier || supName) : supName;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalIso();
   const defDate = rec ? rec.op_date : today;
   const isAdmin = curUser && curUser.role === "admin";
   const curName = curUser ? curUser.display_name : "";
@@ -301,7 +301,7 @@ async function saveAdvanceOp(status) {
 
 function openWithdrawModal(rec) {
   editingJournalId = rec ? rec.id : null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalIso();
   const defDate = rec ? rec.op_date : today;
   const isAdmin = curUser && curUser.role === "admin";
   const curName = curUser ? curUser.display_name : "";

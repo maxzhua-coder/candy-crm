@@ -143,7 +143,7 @@ function openModal(type, rec) {
   }
 
   editingJournalId = rec ? rec.id : null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalIso();
   const defDate = rec ? rec.op_date : today;
 
   const btns = getModalButtonsHtml(type, rec);

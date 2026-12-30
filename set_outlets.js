@@ -151,7 +151,7 @@ function openAddPriceModal() {
     return;
   }
   const ttOpts = outlets.map(o => `<option value="${o.id}">${o.name}</option>`).join("");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalIso();
   openAppModal({
     title: "Нова основна ціна",
     bodyHtml: `

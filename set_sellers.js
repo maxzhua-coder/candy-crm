@@ -120,7 +120,7 @@ function openAddRateModal() {
     return;
   }
   const sOpts = sellers.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalIso();
   openAppModal({
     title: "Нова ставка мотивації",
     bodyHtml: `
@@ -156,7 +156,7 @@ function addRateToDraft() {
 }
 function renderSellersTab() {
   const isAdmin = curUser && curUser.role === "admin";
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalIso();
 
   const latestRateIds = new Set();
   allSellers.forEach(s => {

@@ -51,7 +51,7 @@ function openKasaFormModal(ttName, rec) {
   const hasTerminal = (+ttObj.cashless_fee_pct > 0) || !!ttObj.has_cashless;
   const hasDailyFee = !rec && (+ttObj.daily_fee > 0);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalIso();
   const defDate = rec ? rec.op_date : today;
   const defSeller = rec ? (rec.seller || "") : (ttObj.default_seller || "");
   const defResp = rec ? (rec.responsible || "") : (curUser ? curUser.display_name : "");

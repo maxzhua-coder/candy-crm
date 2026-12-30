@@ -13,23 +13,7 @@ function parseBuyPayDateDisplay(rawComm) {
 }
 
 function getSupplierFreeAdvance(sName) {
-  const buyOps = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"];
-  const payOps = ["Опл. пост.", "Аванс під товар", "Оплата постачальнику"];
-  const posted = (journal || []).filter(j => j.status === "posted" && j.supplier === sName);
-
-  let paidAdvancesSum = 0;
-  let usedAdvancesSum = 0;
-
-  posted.forEach(j => {
-    const op = j.op_type || "";
-    if (payOps.includes(op)) {
-      paidAdvancesSum += (+j.amount_cash || 0);
-    } else if (buyOps.includes(op) && j.responsible === "Аванс") {
-      usedAdvancesSum += (+j.amount_buy || 0);
-    }
-  });
-
-  return +Math.max(0, paidAdvancesSum - usedAdvancesSum).toFixed(2);
+  return buildSupplierDebtReport({ name: sName }).freeAdvance;
 }
 
 function buildSupplierDebtReport(supObj) {
@@ -53,7 +37,7 @@ function buildSupplierDebtReport(supObj) {
       const tt = j.outlet_to || j.outlet_from || "—";
       const payDateStr = isDebt ? "" : (parseBuyPayDateDisplay(j.comment) || fmtDate(j.op_date));
       const paidAmt = isDebt ? 0 : sum;
-      const saldoAmt = isDebt ? sum : 0;
+      const saldoAmt = (isDebt || isAdvCovered) ? sum : 0;
 
       if (isDebt) unpaidInvoicesSum += sum;
       else if (isAdvCovered) advanceInvoicesSum += sum;
@@ -89,8 +73,20 @@ function buildSupplierDebtReport(supObj) {
     }
   });
 
-  const freeAdv = +Math.max(0, paymentsSum - advanceInvoicesSum).toFixed(2);
-  const totalDebt = +(unpaidInvoicesSum - freeAdv).toFixed(2);
+  // Сальдо зі «Старту обліку»: + борг, − аванс. Оплати спершу гасять старий борг
+  const sb = getStartBalanceConfig();
+  const opening = +((sb.suppliers || {})[sName]) || 0;
+  const net = paymentsSum + Math.max(0, -opening) - advanceInvoicesSum;
+  const openingLeft = Math.max(0, Math.max(0, opening) - Math.max(0, net));
+  const freeAdv = +Math.max(0, net - Math.max(0, opening)).toFixed(2);
+  const totalDebt = +(unpaidInvoicesSum + openingLeft - freeAdv).toFixed(2);
+
+  if (opening) {
+    items.push({
+      id: 0, type: "start", date: sb.startDate || "", tt: "—", isDebt: false,
+      resp: "—", buyAmt: 0, paidAmt: 0, payDate: "", saldo: opening
+    });
+  }
 
   const chrono = items.slice().sort((a, b) => {
     const cmp = (a.date || "").localeCompare(b.date || "");
@@ -183,7 +179,7 @@ function openPaySelectedDebtsModal() {
   const sumStr = formatJoNum(totalSum, 2);
   const advStr = formatJoNum(advApplied, 2);
   const cashStr = formatJoNum(cashToPay, 2);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalIso();
   const isAdmin = curUser && curUser.role === "admin";
   const isMob = typeof isMobileDevice === "function" ? isMobileDevice() : false;
 
@@ -276,7 +272,7 @@ function openPaySelectedDebtsModal() {
 
 async function confirmPaySelectedDebts(payerName, cashToPay, advApplied) {
   const payDateEl = document.getElementById("mBulkPayDate");
-  const payDateIso = payDateEl ? payDateEl.value : new Date().toISOString().slice(0, 10);
+  const payDateIso = payDateEl ? payDateEl.value : todayLocalIso();
   if (!payDateIso) { showAlertModal("Вкажіть дату оплати!"); return; }
   if (!payerName) { showAlertModal("Не визначено відповідального за оплату!"); return; }
 
@@ -464,7 +460,7 @@ function renderDebtsReport() {
               const saldoColor = ev.saldo > 0 ? "#dc2626" : (ev.saldo < 0 ? "#16a34a" : "#0f172a");
               return `<tr style="${rowStyle}">
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap;">${fmtDate(ev.date)}</td>
-                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; ${ttBg}">${ttInfo.text}</td>
+                <td style="${detCellPad} border:1px solid #000; white-space:nowrap; ${ttBg}">${ev.type === "start" ? "На старт" : ttInfo.text}</td>
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap; ${respBg}">${respInfo.text}</td>
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:right; font-weight:600;">${ev.buyAmt > 0 ? formatJoNum(ev.buyAmt, 2) : "—"}</td>
                 <td style="${detCellPad} border:1px solid #000; white-space:nowrap; text-align:right; font-weight:600; color:#15803d;">${ev.paidAmt > 0 ? formatJoNum(ev.paidAmt, 2) : "—"}</td>

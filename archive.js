@@ -286,7 +286,7 @@ function downloadArchiveCsv(lines, name) {
 function exportCleanArchiveCsv() {
   if (!archiveDailyCache.length) { showAlertModal("Архів порожній.", "Увага"); return; }
   const lines = archiveDailyCache.map(r => ARCHIVE_HEADERS.map(h => String(r[h] ?? "").replace(/[;\r\n]/g, " ")).join(";"));
-  downloadArchiveCsv([ARCHIVE_HEADERS.join(";"), ...lines], "archive_" + new Date().toISOString().slice(0, 10) + ".csv");
+  downloadArchiveCsv([ARCHIVE_HEADERS.join(";"), ...lines], "archive_" + todayLocalIso() + ".csv");
 }
 
 function downloadArchiveTemplate() {
