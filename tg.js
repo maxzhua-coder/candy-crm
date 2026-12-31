@@ -17,29 +17,32 @@ async function tgRender(cmd = "info", list = null) {
   if (error) { box.textContent = "Telegram: " + error.message; return; }
   const link = `https://t.me/${TG_BOT}?start=${data.code}`;
   box.innerHTML = `
-    <div class="uprof-row"><div class="uprof-label">Сповіщення в Telegram</div><div class="uprof-ctrl">
-      ${data.on
-        ? `<button type="button" class="btn btn-gray" onclick="tgRender('off')">Відключити</button>`
-        : `<a class="btn btn-blue" href="${link}" target="_blank" rel="noopener">Підключити Telegram</a>`}
-    </div></div>
-    <div class="uprof-desc">${data.on ? "✅ Підключено" : "Натисни кнопку, потім «Start» у боті, і повернись сюди"}</div>
-    ${data.on
-      ? `<button type="button" class="btn btn-blue" onclick="tgRender('test')">Надіслати тестове</button>`
-      : `<button type="button" class="btn btn-gray" onclick="tgRender()">Перевірити підключення</button>`}
-    <div style="margin-top:8px">${tgTypeList().map(t => `
-      <label style="display:flex; gap:8px; padding:4px 0"><input type="checkbox" class="tg-type" style="width:auto" value="${escAttr(t)}"
-        ${data.types.includes(t) ? "checked" : ""} onchange="tgSaveTypes()">${escAttr(t)}</label>`).join("")}</div>`;
+    <div class="uset-card">
+      <div class="uset-row"><span>${data.on ? "✅ Підключено" : "Не підключено"}</span>
+        ${data.on
+          ? `<button type="button" class="btn btn-gray" onclick="tgRender('off')">Відключити</button>`
+          : `<a class="btn btn-blue" style="text-align:center; text-decoration:none" href="${link}" target="_blank" rel="noopener">Підключити</a>`}</div>
+      <div class="uset-row"><span>${data.on ? "Перевірка зв’язку" : "Натиснув Start у боті?"}</span>
+        <button type="button" class="btn btn-gray" onclick="tgRender(${data.on ? "'test'" : ""})">${data.on ? "Тест" : "Перевірити"}</button></div>
+    </div>
+    <div class="uset-title">Про що сповіщати</div>
+    <div class="uset-card uset-grid">${tgTypeList().map(n => `
+      <label><input type="checkbox" class="tg-type" value="${escAttr(n)}" ${data.types.includes(n) ? "checked" : ""} onchange="tgSaveTypes()">${escAttr(n)}</label>`).join("")}</div>`;
 }
 
 function tgSaveTypes() {
   tgRender("types", Array.from(document.querySelectorAll(".tg-type:checked")).map(c => c.value));
 }
 
-const tgOpenProfile = window.openUserProfileModal;
-window.openUserProfileModal = function () {
-  tgOpenProfile();
-  const item = document.querySelector("#modalBody .uprof-item");
-  if (!item) return;
-  item.insertAdjacentHTML("afterend", '<div class="uprof-item" id="tgBox">Telegram: завантаження…</div>');
+function openTgModal() {
+  if (curUser?.role !== "admin") return;
+  openAppModal({
+    title: "Сповіщення Telegram",
+    bodyHtml: `<div id="tgBox">Завантаження…</div>`,
+    buttons: [
+      { text: "Назад", type: "gray", onClick: openUserProfileModal },
+      { text: "Закрити", type: "gray", onClick: closeAppModal }
+    ]
+  });
   tgRender();
-};
+}
