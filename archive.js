@@ -179,7 +179,8 @@ function renderArchiveImportTab() {
       <button type="button" class="btn btn-gray" onclick="downloadArchiveTemplate()">Завантажити шаблон</button>
       ${count ? `<button type="button" class="btn btn-red" onclick="confirmClearArchiveDaily()">Очистити архів</button>` : ""}
     </div>
-    <input type="file" id="archiveCsvFileInput" accept=".csv,.txt" style="display:none" onchange="handleArchiveFileSelect(this)">`;
+    <input type="file" id="archiveCsvFileInput" accept=".csv,.txt" style="display:none" onchange="handleArchiveFileSelect(this)">
+    ${typeof renderBackupBlock === "function" ? renderBackupBlock() : ""}`;
 }
 
 function handleArchiveFileSelect(inputEl) {
