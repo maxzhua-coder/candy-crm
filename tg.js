@@ -16,18 +16,15 @@ async function tgRender(cmd = "info", list = null) {
   const { data, error } = await db.rpc("tg_app", { cmd, list });
   if (error) { box.textContent = "Telegram: " + error.message; return; }
   const link = `https://t.me/${TG_BOT}?start=${data.code}`;
-  box.innerHTML = `
-    <div class="uset-card">
-      <div class="uset-row"><span>${data.on ? "✅ Підключено" : "Не підключено"}</span>
-        ${data.on
-          ? `<button type="button" class="btn btn-gray" onclick="tgRender('off')">Відключити</button>`
-          : `<a class="btn btn-blue" style="text-align:center; text-decoration:none" href="${link}" target="_blank" rel="noopener">Підключити</a>`}</div>
-      <div class="uset-row"><span>${data.on ? "Перевірка зв’язку" : "Натиснув Start у боті?"}</span>
-        <button type="button" class="btn btn-gray" onclick="tgRender(${data.on ? "'test'" : ""})">${data.on ? "Тест" : "Перевірити"}</button></div>
-    </div>
-    <div class="uset-title">Про що сповіщати</div>
-    <div class="uset-card uset-grid">${tgTypeList().map(n => `
-      <label><input type="checkbox" class="tg-type" value="${escAttr(n)}" ${data.types.includes(n) ? "checked" : ""} onchange="tgSaveTypes()">${escAttr(n)}</label>`).join("")}</div>`;
+  const row = (label, ctrl) => `<div class="uprof-item"><div class="uprof-row"><div class="uprof-label">${label}</div><div class="uprof-ctrl">${ctrl}</div></div></div>`;
+  box.innerHTML =
+    row(data.on ? "✅ Підключено" : "Не підключено", data.on
+      ? `<button type="button" class="btn btn-gray" onclick="tgRender('off')">Відключити</button>`
+      : `<a class="btn btn-blue" href="${link}" target="_blank" rel="noopener">Підключити</a>`) +
+    row(data.on ? "Перевірка зв’язку" : "Натиснув Start у боті?",
+      `<button type="button" class="btn btn-gray" onclick="tgRender(${data.on ? "'test'" : ""})">${data.on ? "Тест" : "Перевірити"}</button>`) +
+    tgTypeList().map(n => row(escAttr(n),
+      `<input type="checkbox" class="tg-type" value="${escAttr(n)}" ${data.types.includes(n) ? "checked" : ""} onchange="tgSaveTypes()">`)).join("");
 }
 
 function tgSaveTypes() {

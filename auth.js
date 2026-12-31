@@ -538,25 +538,108 @@ function openUserProfileModal() {
   openAppModal({
     title: `Налаштування: ${curUser.display_name}`,
     bodyHtml: `
-      <div class="uset-title">Обліковий запис</div>
-      <div class="uset-card">
-        <div class="uset-row"><span>Пароль</span><button type="button" class="btn btn-gray" onclick="openChangeOwnPasswordModal()">Змінити</button></div>
-        ${showInstallItem ? `<div class="uset-row"><span>Додаток на телефон</span><button type="button" class="btn btn-gray" onclick="closeAppModal(); showMobileInstallGuideOrPrompt();">Встановити</button></div>` : ""}
-        ${curUser.role === "admin" ? `<div class="uset-row"><span>Сповіщення Telegram <small>тест</small></span><button type="button" class="btn btn-gray" onclick="openTgModal()">Налаштувати</button></div>` : ""}
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">Пароль</div>
+          <div class="uprof-ctrl">
+            <button type="button" class="btn btn-blue" onclick="openChangeOwnPasswordModal()">Змінити</button>
+          </div>
+        </div>
+        <div class="uprof-desc">Оновлення вашого пароля для входу в додаток</div>
       </div>
 
-      <div class="uset-title">Вигляд</div>
-      <div class="uset-card">
-        ${[["uPrefSortOrder", "Порядок дат", curSort, [["desc", "Спочатку нові"], ["asc", "Спочатку старі"]]],
-           ["uPrefPeriod", "Період", curPeriod, [["7d", "7 днів"], ["30d", "30 днів"], ["cur_month", "Поточний місяць"], ["cur_quarter", "Поточний квартал"], ["all", "Увесь час"]]],
-           ["uPrefMobOpsPos", "Кнопки операцій 📱", mobOpsPos, [["top", "Зверху"], ["bottom", "Знизу"]]]]
-          .map(([id, label, cur, opts]) => `<div class="uset-row"><span>${label}</span><select id="${id}">${opts.map(([v, t]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>`).join("")}
+      ${installItemHtml}
+
+      ${curUser.role === "admin" ? `<div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">Telegram (тест)</div>
+          <div class="uprof-ctrl">
+            <button type="button" class="btn btn-blue" onclick="openTgModal()">Налаштувати</button>
+          </div>
+        </div>
+        <div class="uprof-desc">Сповіщення про операції</div>
+      </div>` : ""}
+
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">Порядок дат</div>
+          <div class="uprof-ctrl">
+            <select id="uPrefSortOrder">
+              <option value="desc" ${curSort === "desc" ? "selected" : ""}>↓ Спочатку нові</option>
+              <option value="asc" ${curSort === "asc" ? "selected" : ""}>↑ Спочатку старі</option>
+            </select>
+          </div>
+        </div>
+        <div class="uprof-desc">Сортування рядків у таблицях за замовчуванням</div>
       </div>
 
-      <div class="uset-title">Короткі назви</div>
-      <div class="uset-card uset-grid">
-        ${[["uPrefShortJo", "ЖО", shortPrefs.jo], ["uPrefShortDaily", "По днях", shortPrefs.daily], ["uPrefShortDebts", "Борги", shortPrefs.debts], ["uPrefShortSalary", "ЗП", shortPrefs.salary]]
-          .map(([id, label, on]) => `<label><input type="checkbox" id="${id}" ${on ? "checked" : ""}>${label}</label>`).join("")}
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">Автоперіод</div>
+          <div class="uprof-ctrl">
+            <select id="uPrefPeriod">
+              <option value="30d" ${curPeriod === "30d" ? "selected" : ""}>Останні 30 днів</option>
+              <option value="7d" ${curPeriod === "7d" ? "selected" : ""}>Останні 7 днів</option>
+              <option value="cur_month" ${curPeriod === "cur_month" ? "selected" : ""}>Поточний місяць</option>
+              <option value="cur_quarter" ${curPeriod === "cur_quarter" ? "selected" : ""}>Поточний квартал</option>
+              <option value="all" ${curPeriod === "all" ? "selected" : ""}>Увесь час</option>
+            </select>
+          </div>
+        </div>
+        <div class="uprof-desc">Діапазон дат при відкритті ЖО та звіту «По днях»</div>
+      </div>
+
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">📱 Скорочення назв у ЖО</div>
+          <div class="uprof-ctrl">
+            <input type="checkbox" id="uPrefShortJo" ${shortPrefs.jo ? "checked" : ""}>
+          </div>
+        </div>
+        <div class="uprof-desc">Використовувати короткі назви точок та імена в ЖО</div>
+      </div>
+
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">📱 Скорочення у «По днях»</div>
+          <div class="uprof-ctrl">
+            <input type="checkbox" id="uPrefShortDaily" ${shortPrefs.daily ? "checked" : ""}>
+          </div>
+        </div>
+        <div class="uprof-desc">Короткі назви торгових точок у звіті «По днях»</div>
+      </div>
+
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">📱 Скорочення у «Боргах»</div>
+          <div class="uprof-ctrl">
+            <input type="checkbox" id="uPrefShortDebts" ${shortPrefs.debts ? "checked" : ""}>
+          </div>
+        </div>
+        <div class="uprof-desc">Короткі імена відповідальних у звіті «Борги»</div>
+      </div>
+
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">📱 Скорочення у «ЗП»</div>
+          <div class="uprof-ctrl">
+            <input type="checkbox" id="uPrefShortSalary" ${shortPrefs.salary ? "checked" : ""}>
+          </div>
+        </div>
+        <div class="uprof-desc">Короткі назви торгових точок у розрахунку ЗП</div>
+      </div>
+
+      <div class="uprof-item">
+        <div class="uprof-row">
+          <div class="uprof-label">📱 Кнопки операцій</div>
+          <div class="uprof-ctrl">
+            <select id="uPrefMobOpsPos">
+              <option value="top" ${mobOpsPos === "top" ? "selected" : ""}>Зверху екрана</option>
+              <option value="bottom" ${mobOpsPos === "bottom" ? "selected" : ""}>Знизу екрана</option>
+            </select>
+          </div>
+        </div>
+        <div class="uprof-desc">Розташування панелі швидких дій на смартфоні</div>
       </div>`,
     buttons: [
       {
