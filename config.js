@@ -1,7 +1,63 @@
 const SUPABASE_URL = "https://" + "ankebhtycohxatxtcsgm" + ".supabase.co";
 const SUPABASE_KEY = "sb_publishable_SfCCI_o55Uz4d6Qmfth6mA_JUgw2Ba6";
 
-const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// ===== Захист від подвійного збереження =====
+// Поки триває запит до бази, екран не приймає натискань і клавішу Enter
+let dbBusy = 0, dbBusyTimer = null, dbBusyShield = null;
+
+function showDbBusyShield() {
+  clearTimeout(dbBusyTimer);
+  if (!dbBusyShield) {
+    dbBusyShield = document.createElement("div");
+    dbBusyShield.style.cssText = "position:fixed; inset:0; z-index:2147483647; cursor:wait; display:flex; align-items:flex-start; justify-content:center;";
+    dbBusyShield.innerHTML = '<div style="margin-top:12px; padding:8px 16px; border-radius:8px; background:#1e293b; color:#fff; font-size:13px; opacity:0; transition:opacity .2s .5s;">Зачекайте…</div>';
+  }
+  if (!dbBusyShield.isConnected) {
+    document.body.appendChild(dbBusyShield);
+    requestAnimationFrame(() => { dbBusyShield.firstChild.style.opacity = "1"; });
+  }
+}
+
+function hideDbBusyShield() {
+  // невелика пауза, щоб екран не «відкривався» між двома запитами однієї операції
+  clearTimeout(dbBusyTimer);
+  dbBusyTimer = setTimeout(() => {
+    if (dbBusyShield) {
+      dbBusyShield.firstChild.style.opacity = "0";
+      dbBusyShield.remove();
+    }
+  }, 300);
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && dbBusyShield && dbBusyShield.isConnected) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);
+
+async function guardedFetch(url, options) {
+  // тільки база: вхід і розпізнавання фото не блокуємо
+  if (!String(url).includes("/rest/v1/")) return fetch(url, options);
+  dbBusy++;
+  showDbBusyShield();
+  // якщо зв'язок «завис», за 30 секунд повертаємо керування
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    if (--dbBusy === 0) hideDbBusyShield();
+  };
+  const limit = setTimeout(release, 30000);
+  try {
+    return await fetch(url, options);
+  } finally {
+    clearTimeout(limit);
+    release();
+  }
+}
+
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { global: { fetch: guardedFetch } });
 let curUser = null, outlets = [], allOutlets = [], outletPrices = [], sellers = [], allSellers = [], suppliers = [], users = [], allUsers = [], rates = [], journal = [];
 let hasLoadedJournalOnce = false;
 let lastKnownMaxJournalId = 0;
