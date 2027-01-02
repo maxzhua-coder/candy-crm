@@ -5,27 +5,44 @@ const SUPABASE_KEY = "sb_publishable_SfCCI_o55Uz4d6Qmfth6mA_JUgw2Ba6";
 // Поки триває запит до бази, екран не приймає натискань і клавішу Enter
 let dbBusy = 0, dbBusyTimer = null, dbBusyShield = null;
 
+// кружечок показуємо на натиснутій кнопці, а якщо її вже нема, то маленький угорі
+let dbLastBtn = null, dbLastBtnAt = 0, dbSpinBtn = null;
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("button");
+  if (b) { dbLastBtn = b; dbLastBtnAt = Date.now(); }
+}, true);
+
 function showDbBusyShield() {
   clearTimeout(dbBusyTimer);
   if (!dbBusyShield) {
+    const st = document.createElement("style");
+    st.textContent = "@keyframes dbSpin{to{transform:rotate(360deg)}}"
+      + ".db-saving{position:relative;color:transparent!important}"
+      + ".db-saving>*{visibility:hidden}"
+      + ".db-saving::after{content:'';position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-10px 0 0 -10px;border:2px solid rgba(255,255,255,.5);border-top-color:#1e293b;border-radius:50%;animation:dbSpin .8s linear infinite}";
+    document.head.appendChild(st);
     dbBusyShield = document.createElement("div");
     dbBusyShield.style.cssText = "position:fixed; inset:0; z-index:2147483647; cursor:wait; display:flex; align-items:flex-start; justify-content:center;";
-    dbBusyShield.innerHTML = '<div style="margin-top:12px; padding:8px 16px; border-radius:8px; background:#1e293b; color:#fff; font-size:13px; opacity:0; transition:opacity .2s .5s;">Зачекайте…</div>';
+    dbBusyShield.innerHTML = '<div style="margin-top:12px; width:22px; height:22px; border:3px solid #cbd5e1; border-top-color:#1e293b; border-radius:50%; animation:dbSpin .8s linear infinite;"></div>';
   }
-  if (!dbBusyShield.isConnected) {
-    document.body.appendChild(dbBusyShield);
-    requestAnimationFrame(() => { dbBusyShield.firstChild.style.opacity = "1"; });
+  if (!dbBusyShield.isConnected) document.body.appendChild(dbBusyShield);
+
+  const splash = document.getElementById("splash");
+  if (!splash && !dbSpinBtn && dbLastBtn && dbLastBtn.isConnected && dbLastBtn.offsetParent && Date.now() - dbLastBtnAt < 3000) {
+    dbSpinBtn = dbLastBtn;
+    dbSpinBtn.classList.add("db-saving");
   }
+  const onBtn = dbSpinBtn && dbSpinBtn.isConnected && dbSpinBtn.offsetParent;
+  dbBusyShield.firstChild.style.visibility = (splash || onBtn) ? "hidden" : "visible";
 }
 
 function hideDbBusyShield() {
   // невелика пауза, щоб екран не «відкривався» між двома запитами однієї операції
   clearTimeout(dbBusyTimer);
   dbBusyTimer = setTimeout(() => {
-    if (dbBusyShield) {
-      dbBusyShield.firstChild.style.opacity = "0";
-      dbBusyShield.remove();
-    }
+    if (dbSpinBtn) { dbSpinBtn.classList.remove("db-saving"); dbSpinBtn = null; }
+    if (dbBusyShield) dbBusyShield.remove();
   }, 300);
 }
 

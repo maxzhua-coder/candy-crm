@@ -43,22 +43,27 @@
 <script>
   // Заставка зникає, коли з'явився вхід або завантажилися дані
   (function() {
-    var started = Date.now();
+    var started = Date.now(), quiet = 0;
     function shown(id) {
       var el = document.getElementById(id);
       return !!el && !el.classList.contains("hidden");
     }
     var t = setInterval(function() {
       var modal = document.getElementById("modalBg");
+      var app = shown("appScreen");
+      if (app) document.getElementById("splashText").textContent = "Оновлення даних…";
+      // готово, коли дані прийшли і ~0,6 с нема запитів до бази
+      var loaded = app && typeof hasLoadedJournalOnce !== "undefined" && hasLoadedJournalOnce;
+      quiet = loaded && !(typeof dbBusy !== "undefined" && dbBusy) ? quiet + 1 : 0;
       var ready = shown("loginScreen") || shown("setupScreen")
         || (modal && modal.classList.contains("open"))
-        || (shown("appScreen") && typeof hasLoadedJournalOnce !== "undefined" && hasLoadedJournalOnce);
+        || quiet >= 4;
       if (ready) {
         clearInterval(t);
         var sp = document.getElementById("splash");
         sp.style.opacity = "0";
         setTimeout(function() { sp.remove(); }, 300);
-      } else if (Date.now() - started > 15000) {
+      } else if (Date.now() - started > 30000) {
         document.getElementById("splashText").textContent = "Довго завантажується. Перевірте інтернет.";
         document.getElementById("splashSpin").style.display = "none";
         document.getElementById("splashBtn").style.display = "block";
