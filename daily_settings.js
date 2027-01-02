@@ -14,8 +14,8 @@ const DAILY_COLS_DEF = [
   { key: "expenses", label: "Витрати, грн", title: "Витрати,<br>грн" },
   { key: "profit", label: "Заробіток за день", title: "Заробіток<br>за день" },
   { key: "stock", label: "Залишок в прод. цінах", title: "Залишок в<br>прод. цінах" },
-  { key: "wallets", label: "Гроші в гаманцях", title: "Гроші в<br>гаманцях" },
-  { key: "totalAssets", label: "Залишок + гроші в гаманцях", title: "Залишок +<br>гроші в гаманцях" }
+  { key: "wallets", label: "Вільні гроші", title: "Вільні<br>гроші" },
+  { key: "totalAssets", label: "Залишок + вільні гроші", title: "Залишок +<br>вільні гроші" }
 ];
 
 const DEFAULT_DAILY_COL_WIDTHS = {

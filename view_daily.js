@@ -73,6 +73,45 @@ function getBuyWalletDate(j, startDateStr) {
   return startDateStr && d < startDateStr ? startDateStr : d;
 }
 
+// Гроші на точках і борги на кінець дня dStr (як «Вільні» на головній)
+function getFreeCashParts(dStr, startDateStr, outletsList) {
+  let outletCash = 0;
+  journal.forEach(j => {
+    if (j.status !== "posted" || !j.op_date || j.op_date > dStr) return;
+    const op = j.op_type || "";
+    outletsList.forEach(o => {
+      if (j.outlet_from === o.name && (op === "Каса" || op === "Каса б/г") && !j.responsible) outletCash += (+j.amount_cash || 0);
+      if (j.outlet_to === o.name && op === "Каса в точці") outletCash += (+j.amount_cash || 0);
+      if (j.outlet_from === o.name && op === "Інкасація") outletCash -= (+j.amount_cash || 0);
+    });
+  });
+
+  // звіти боргів рахують увесь журнал, тому тимчасово лишаємо тільки записи по dStr
+  const full = journal;
+  let salaryDebt = 0, supplierDebt = 0;
+  try {
+    journal = full.filter(j => j.op_date && j.op_date <= dStr).map(j => {
+      const isBuy = ["Закупівля", "Закупівля (кг)", "Закупівля (грн)"].includes(j.op_type);
+      // накладна, оплачена пізніше, на цей день ще була боргом
+      if (isBuy && j.responsible && j.responsible !== "Борг" && j.responsible !== "Аванс" && getBuyWalletDate(j, startDateStr) > dStr) {
+        return { ...j, responsible: "Борг", payment_status: "debt" };
+      }
+      return j;
+    });
+    reportSellers().forEach(s => {
+      const b = buildSellerSalaryReport(s).balance;
+      if (b > 0) salaryDebt += b;
+    });
+    (suppliers || []).forEach(s => {
+      const b = buildSupplierDebtReport(s).balance;
+      if (b > 0) supplierDebt += b;
+    });
+  } finally {
+    journal = full;
+  }
+  return { outletCash, salaryDebt, supplierDebt };
+}
+
 function buildArchiveDayRows(archiveRows, activeOutletsList, startDateStr) {
   if (!Array.isArray(archiveRows) || archiveRows.length === 0) return [];
 
@@ -734,6 +773,9 @@ async function renderDailyReport(includeDrafts) {
       if (u.is_active || Math.abs(val) > 0.004) walletsBreakdown.push({ name: udName(u.display_name, "user"), amount: val });
     });
 
+    const fc = getFreeCashParts(dStr, startDateStr, activeOutletsList);
+    const freeCash = totalWalletsEnd + fc.outletCash - fc.salaryDebt - fc.supplierDebt;
+
     liveRowsData.push({
       date: dStr,
       isArchive: false,
@@ -747,9 +789,10 @@ async function renderDailyReport(includeDrafts) {
       generalExpDetails: generalExpDetails,
       profit: totalProfit,
       stockSellEnd: totalStockSell,
-      walletsEnd: totalWalletsEnd,
+      walletsEnd: freeCash,
+      cashParts: { holders: totalWalletsEnd, ...fc },
       walletsBreakdown: walletsBreakdown,
-      totalAssetsEnd: totalStockSell + totalWalletsEnd,
+      totalAssetsEnd: totalStockSell + freeCash,
       perOutlet: activeOutletsList.map(o => perOutlet[o.name]).filter((p, i) =>
         isWorking(activeOutletsList[i], dStr) || Math.abs(p.stockSellEnd) > 0.5 || p.kasa || p.expenses || p.writeoffLoss || p.specDiff)
     });

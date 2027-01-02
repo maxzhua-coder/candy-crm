@@ -4,6 +4,13 @@ function formatDailyModalPct(val) {
   return `${num.toFixed(1).replace(".", ",")}%`;
 }
 
+// розклад вільних грошей (є тільки в днях після старту обліку)
+function dailyCashPartsHtml(dayObj) {
+  const p = dayObj.cashParts;
+  if (!p) return "";
+  return `<div style="font-size:12px; color:#64748b; text-align:right; margin-bottom:4px;">У відповідальних: ${formatDailyInt(p.holders)} • На точках: ${formatDailyInt(p.outletCash)} • Борги ЗП: −${formatDailyInt(p.salaryDebt)} • Борги пост.: −${formatDailyInt(p.supplierDebt)}</div>`;
+}
+
 function openDailyNetworkDayCard(dateStr) {
   const dayObj = lastCalculatedDailyMap[dateStr];
   if (!dayObj) return;
@@ -67,8 +74,8 @@ function openDailyNetworkDayCard(dateStr) {
 
       <div style="${secTitle}">Активи на кінець дня</div>
       <div style="${rowCss}"><span>Товар (прод. ціни):</span><b style="color:${stockColor};">${formatDailyInt(dayObj.stockSellEnd)} грн</b></div>
-      ${dayObj.walletsEnd !== null && dayObj.walletsEnd !== undefined ? `<div style="${rowCss}"><span>Гроші в гаманцях:</span><b style="color:${walletsColor};">${formatDailyInt(dayObj.walletsEnd)} грн</b></div>${walletsDetailHtml}` : ""}
-      ${dayObj.totalAssetsEnd !== null && dayObj.totalAssetsEnd !== undefined ? `<div style="${rowCss}"><span>Товар + гаманці:</span><b style="color:${totalAssetsColor};">${formatDailyInt(dayObj.totalAssetsEnd)} грн</b></div>` : ""}
+      ${dayObj.walletsEnd !== null && dayObj.walletsEnd !== undefined ? `<div style="${rowCss}"><span>Вільні гроші:</span><b style="color:${walletsColor};">${formatDailyInt(dayObj.walletsEnd)} грн</b></div>${walletsDetailHtml}${dailyCashPartsHtml(dayObj)}` : ""}
+      ${dayObj.totalAssetsEnd !== null && dayObj.totalAssetsEnd !== undefined ? `<div style="${rowCss}"><span>Товар + вільні гроші:</span><b style="color:${totalAssetsColor};">${formatDailyInt(dayObj.totalAssetsEnd)} грн</b></div>` : ""}
 
       <div style="margin-top:11px; padding:9px 11px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; display:flex; justify-content:space-between; align-items:center; font-size:15px;">
         <span><b>Заробіток дня:</b></span>
@@ -233,8 +240,8 @@ function openDailyArchiveDayModal(dateStr, outletName, fromNetwork) {
       <div style="${rowCss}"><span>ЗП продавців:</span><b style="color:${zpColor};">${formatDailyInt(dayObj.zp)} грн</b></div>
       <div style="${rowCss}"><span>Витрати дня:</span><b style="color:${expColor};">${formatDailyInt(dayObj.expenses)} грн</b></div>
       <div style="${rowCss}"><span>Залишок товару:</span><b style="color:${stockColor};">${formatDailyInt(dayObj.stockSellEnd)} грн</b></div>
-      ${dayObj.walletsEnd !== null && dayObj.walletsEnd !== undefined ? `<div style="${rowCss}"><span>Гроші в гаманцях:</span><b>${formatDailyInt(dayObj.walletsEnd)} грн</b></div>` : ""}
-      ${dayObj.totalAssetsEnd !== null && dayObj.totalAssetsEnd !== undefined ? `<div style="${rowCss}"><span>Товар + гаманці:</span><b>${formatDailyInt(dayObj.totalAssetsEnd)} грн</b></div>` : ""}
+      ${dayObj.walletsEnd !== null && dayObj.walletsEnd !== undefined ? `<div style="${rowCss}"><span>Вільні гроші:</span><b>${formatDailyInt(dayObj.walletsEnd)} грн</b></div>${dailyCashPartsHtml(dayObj)}` : ""}
+      ${dayObj.totalAssetsEnd !== null && dayObj.totalAssetsEnd !== undefined ? `<div style="${rowCss}"><span>Товар + вільні гроші:</span><b>${formatDailyInt(dayObj.totalAssetsEnd)} грн</b></div>` : ""}
 
       <div style="margin-top:11px; padding:9px 11px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; display:flex; justify-content:space-between; font-size:15px;">
         <span><b>Заробіток дня:</b></span>
