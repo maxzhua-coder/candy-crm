@@ -243,6 +243,20 @@ function fitStartBalance() {
 
 window.addEventListener("resize", fitStartBalance);
 
+const SB_SPLIT = ["buyMain", "sellMain", "buySide", "sellSide"];
+
+function sbMoneySum(a, b) {
+  return Math.round(((+a || 0) + (+b || 0)) * 100) / 100;
+}
+
+// перераховує «Разом» у рядку під час введення
+function sbSumRow(inp) {
+  const row = inp.closest("tr");
+  const get = f => parseNum(row.querySelector(`[data-f="${f}"]`).value);
+  row.querySelector(".sb-sum-buy").innerHTML = "<b>" + formatSbViewMoney(sbMoneySum(get("buyMain"), get("buySide"))) + "</b>";
+  row.querySelector(".sb-sum-sell").innerHTML = "<b>" + formatSbViewMoney(sbMoneySum(get("sellMain"), get("sellSide"))) + "</b>";
+}
+
 const SB_CSS = `<style>
   #sbScroll { overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; }
   #sbScroll .dir-box { margin-bottom:16px; }
@@ -287,17 +301,19 @@ function renderStartBalanceTab() {
 
   const outletRows = (allOutlets || []).map(o => {
     const cur = (cfg.outlets && cfg.outlets[o.name]) || { buy: 0, sell: 0 };
-    if (!isEdit) {
-      return `<tr>
-        <td><b>${o.name}</b></td>
-        <td style="${numCellStyle}">${formatSbViewMoney(cur.buy)}</td>
-        <td style="${numCellStyle}">${formatSbViewMoney(cur.sell)}</td>
-      </tr>`;
-    }
+    // старі записи без поділу показуємо як основний товар
+    const v = {
+      buyMain: cur.buyMain ?? cur.buy ?? 0, sellMain: cur.sellMain ?? cur.sell ?? 0,
+      buySide: cur.buySide ?? 0, sellSide: cur.sellSide ?? 0
+    };
+    const cells = SB_SPLIT.map(k => isEdit
+      ? `<td><input class="num-only sb-tt" data-tt="${escAttr(o.name)}" data-f="${k}" style="text-align:center; width:95px;" oninput="startBalanceDirty=true; sbSumRow(this)" value="${fmtEditNum(v[k])}"></td>`
+      : `<td style="${numCellStyle}">${formatSbViewMoney(v[k])}</td>`).join("");
     return `<tr>
-      <td><b>${o.name}</b></td>
-      <td><input class="num-only sb-tt-buy" data-tt="${escAttr(o.name)}" style="text-align:center;" oninput="startBalanceDirty=true" value="${fmtEditNum(cur.buy)}"></td>
-      <td><input class="num-only sb-tt-sell" data-tt="${escAttr(o.name)}" style="text-align:center;" oninput="startBalanceDirty=true" value="${fmtEditNum(cur.sell)}"></td>
+      <td class="sb-sticky-col"><b>${o.name}</b></td>
+      ${cells}
+      <td class="sb-sum-buy" style="${numCellStyle}"><b>${formatSbViewMoney(cur.buy || 0)}</b></td>
+      <td class="sb-sum-sell" style="${numCellStyle}"><b>${formatSbViewMoney(cur.sell || 0)}</b></td>
     </tr>`;
   }).join("");
 
@@ -440,12 +456,18 @@ function renderStartBalanceTab() {
     </div>
 
     <h4 style="${subTitleStyle}">1. Залишки товару на точках</h4>
-    <div class="dir-box">
+    <div class="dir-box" style="overflow-x:auto;">
       <table class="tbl-compact">
         <tr>
-          <th>Точка</th>
-          <th style="${numCellStyle}">Закупівля, грн</th>
-          <th style="${numCellStyle}">Прод. ціни, грн</th>
+          <th rowspan="2" class="sb-sticky-col">Точка</th>
+          <th colspan="2">Основний, грн</th>
+          <th colspan="2">Супутка, грн</th>
+          <th colspan="2">Разом, грн</th>
+        </tr>
+        <tr>
+          <th>Закупівля</th><th>Продаж</th>
+          <th>Закупівля</th><th>Продаж</th>
+          <th>Закупівля</th><th>Продаж</th>
         </tr>
         ${outletRows}
       </table>
@@ -512,15 +534,15 @@ function collectStartBalanceFormValues() {
     monthlyExpenses: {}
   };
 
-  document.querySelectorAll(".sb-tt-buy").forEach(inp => {
+  document.querySelectorAll(".sb-tt").forEach(inp => {
     const tt = inp.dataset.tt;
-    if (!newCfg.outlets[tt]) newCfg.outlets[tt] = { buy: 0, sell: 0 };
-    newCfg.outlets[tt].buy = parseNum(inp.value);
+    if (!newCfg.outlets[tt]) newCfg.outlets[tt] = {};
+    newCfg.outlets[tt][inp.dataset.f] = parseNum(inp.value);
   });
-  document.querySelectorAll(".sb-tt-sell").forEach(inp => {
-    const tt = inp.dataset.tt;
-    if (!newCfg.outlets[tt]) newCfg.outlets[tt] = { buy: 0, sell: 0 };
-    newCfg.outlets[tt].sell = parseNum(inp.value);
+  // «Разом» бере вся програма: залишки, звіти, головна
+  Object.values(newCfg.outlets).forEach(t => {
+    t.buy = sbMoneySum(t.buyMain, t.buySide);
+    t.sell = sbMoneySum(t.sellMain, t.sellSide);
   });
   document.querySelectorAll(".sb-wallet").forEach(inp => {
     newCfg.wallets[inp.dataset.user] = parseNum(inp.value);
