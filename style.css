@@ -1236,7 +1236,7 @@ input[type="date"]::-webkit-date-and-time-value { margin: 0; text-align: left; }
   .nav button.active .draft-dot-pc { background: #eab308; box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.35); }
 }
 
-/* Менші екрани (ноутбук): компактне бокове меню. 1440px — межа */
-@media (max-width: 1440px) {
-  :root { --nav-w: 74px; --nav-ico: 21px; --nav-font: 10px; --nav-gap: 7px; --nav-user-gap: 14px; --nav-user-font: 11px; --nav-line: 3px; }
+/* Менші екрани (ноутбук): компактне бокове меню. 1600px — межа */
+@media (max-width: 1600px) {
+  :root { --nav-w: 88px; --nav-ico: 27px; --nav-font: 9.6px; --nav-gap: 10.4px; --nav-user-gap: 19.2px; --nav-user-font: 12px; --nav-line: 4.8px; }
 }
