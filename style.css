@@ -1238,5 +1238,5 @@ input[type="date"]::-webkit-date-and-time-value { margin: 0; text-align: left; }
 
 /* Менші екрани (ноутбук): компактне бокове меню. 1440px — межа */
 @media (max-width: 1440px) {
-  :root { --nav-w: 90px; --nav-ico: 26px; --nav-font: 11px; --nav-gap: 8px; --nav-user-gap: 18px; --nav-user-font: 13px; --nav-line: 4px; }
+  :root { --nav-w: 74px; --nav-ico: 21px; --nav-font: 10px; --nav-gap: 7px; --nav-user-gap: 14px; --nav-user-font: 11px; --nav-line: 3px; }
 }
