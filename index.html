@@ -127,6 +127,31 @@
     });
   })();
 </script>
+<!-- ТИМЧАСОВО: повзунок розміру бокової панелі, 100% = як на моніторі 21,5" -->
+<script>
+  (function() {
+    if (!window.matchMedia("(min-width: 769px) and (hover: hover) and (pointer: fine)").matches) return;
+    var base = { "--nav-w": 110, "--nav-ico": 34, "--nav-font": 12, "--nav-gap": 13, "--nav-user-gap": 24, "--nav-user-font": 15, "--nav-line": 6 };
+    var box = document.createElement("div");
+    box.style.cssText = "position:fixed; right:12px; bottom:12px; z-index:900; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:8px 12px; box-shadow:0 4px 12px rgba(0,0,0,.15); font-size:13px;";
+    box.innerHTML = 'Панель: <b></b><br><input type="range" min="50" max="110" step="1" style="width:200px;">';
+    var r = box.querySelector("input"), b = box.querySelector("b");
+    function apply(v) {
+      b.textContent = v + "%";
+      for (var n in base) document.documentElement.style.setProperty(n, (base[n] * v / 100).toFixed(1) + "px");
+    }
+    var saved = null;
+    try { saved = localStorage.getItem("navScaleTest"); } catch (e) {}
+    r.value = saved || 100;
+    b.textContent = r.value + "%";
+    if (saved) apply(saved);
+    r.oninput = function() {
+      apply(r.value);
+      try { localStorage.setItem("navScaleTest", r.value); } catch (e) {}
+    };
+    document.body.appendChild(box);
+  })();
+</script>
 <div id="modalBg" class="modal-bg">
   <div class="modal" id="modalBody"></div>
 </div>
